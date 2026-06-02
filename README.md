@@ -92,5 +92,9 @@ Built in phases, each a self-contained commit:
    driver assign), zones (CRUD), drivers. _(gift orders to follow)_
 5. ✅ **Finance** — transactions (+summary, record), daily cash (reconcile),
    budgets (vs-actual), vendors (CRUD), vendor invoices.
-6. Growth & ops — reports, SMS, coupons, credits, feedback, public links,
-   users, roles, feature flags. ← next
+6. ✅ **Growth & ops (core)** — users (CRUD + reset password), reports hub
+   (top products, by category, payment methods, top customers, low stock),
+   coupons (list/create/status), credits (wallet + activity + packages).
+   _Remaining tail: SMS campaign suite, feedback form builder, roles/permissions
+   editor, public-link analytics, gift orders — these are large, self-contained
+   admin tools that follow the same model→repository→provider→page pattern._

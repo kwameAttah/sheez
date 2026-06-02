@@ -46,29 +46,41 @@ class AppShell extends ConsumerWidget {
         return Scaffold(
           body: Row(
             children: [
-              NavigationRail(
-                extended: extended,
-                minExtendedWidth: 212,
-                selectedIndex: railIndex < 0 ? null : railIndex,
-                onDestinationSelected: (i) => context.go(all[i].path),
-                leading: _RailHeader(extended: extended),
-                trailing: Expanded(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _AccountButton(auth: auth, extended: extended),
+              // Scrollable rail (canonical pattern): the ConstrainedBox +
+              // IntrinsicHeight let the `Expanded` trailing pin the account
+              // button to the bottom while still allowing the destination list
+              // to scroll when it is taller than the viewport.
+              SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: NavigationRail(
+                      extended: extended,
+                      minExtendedWidth: 212,
+                      selectedIndex: railIndex < 0 ? null : railIndex,
+                      onDestinationSelected: (i) => context.go(all[i].path),
+                      leading: _RailHeader(extended: extended),
+                      trailing: Expanded(
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child:
+                                _AccountButton(auth: auth, extended: extended),
+                          ),
+                        ),
+                      ),
+                      destinations: [
+                        for (final d in all)
+                          NavigationRailDestination(
+                            icon: Icon(d.icon),
+                            selectedIcon: Icon(d.selectedIcon),
+                            label: Text(d.label),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-                destinations: [
-                  for (final d in all)
-                    NavigationRailDestination(
-                      icon: Icon(d.icon),
-                      selectedIcon: Icon(d.selectedIcon),
-                      label: Text(d.label),
-                    ),
-                ],
               ),
               const VerticalDivider(width: 1),
               Expanded(child: child),

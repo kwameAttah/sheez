@@ -6,10 +6,14 @@ import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/change_password_page.dart';
 import '../features/auth/presentation/login_page.dart';
 import '../features/categories/presentation/categories_page.dart';
+import '../features/coupons/presentation/coupons_page.dart';
+import '../features/credits/presentation/credits_page.dart';
 import '../features/customers/presentation/customers_page.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/delivery/presentation/delivery_page.dart';
 import '../features/finance/presentation/finance_page.dart';
+import '../features/reports/presentation/reports_page.dart';
+import '../features/users/presentation/users_page.dart';
 import '../features/inventory/presentation/inventory_page.dart';
 import '../features/kds/presentation/kds_page.dart';
 import '../features/kitchen/presentation/kitchen_page.dart';
@@ -105,6 +109,22 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/finance',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: FinancePage())),
+          GoRoute(
+              path: '/reports',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: ReportsPage())),
+          GoRoute(
+              path: '/coupons',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: CouponsPage())),
+          GoRoute(
+              path: '/credits',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: CreditsPage())),
+          GoRoute(
+              path: '/users',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: UsersPage())),
         ],
       ),
     ],

@@ -84,6 +84,35 @@ enum SessionStatus {
       .firstWhere((e) => e.wire == v, orElse: () => SessionStatus.closed);
 }
 
+enum CouponType {
+  fixedAmount('FIXED_AMOUNT', 'Fixed amount'),
+  percentage('PERCENTAGE', 'Percentage'),
+  freeItem('FREE_ITEM', 'Free item'),
+  deliveryFee('DELIVERY_FEE', 'Free delivery');
+
+  const CouponType(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static CouponType fromWire(String? v) => CouponType.values
+      .firstWhere((e) => e.wire == v, orElse: () => CouponType.percentage);
+}
+
+enum CouponStatus {
+  draft('DRAFT', 'Draft'),
+  active('ACTIVE', 'Active'),
+  paused('PAUSED', 'Paused'),
+  expired('EXPIRED', 'Expired'),
+  archived('ARCHIVED', 'Archived');
+
+  const CouponStatus(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static CouponStatus fromWire(String? v) => CouponStatus.values
+      .firstWhere((e) => e.wire == v, orElse: () => CouponStatus.draft);
+}
+
 enum TransactionType {
   income('INCOME', 'Income'),
   expense('EXPENSE', 'Expense');

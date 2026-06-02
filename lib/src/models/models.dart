@@ -2,6 +2,8 @@
 library;
 
 export 'category.dart';
+export 'coupon.dart';
+export 'credit.dart';
 export 'customer.dart';
 export 'dashboard.dart';
 export 'delivery.dart';
