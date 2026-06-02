@@ -84,6 +84,49 @@ enum SessionStatus {
       .firstWhere((e) => e.wire == v, orElse: () => SessionStatus.closed);
 }
 
+enum OrderChannel {
+  phone('PHONE', 'Phone'),
+  walkIn('WALK_IN', 'Walk-in'),
+  online('ONLINE', 'Online');
+
+  const OrderChannel(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static OrderChannel fromWire(String? v) => OrderChannel.values
+      .firstWhere((e) => e.wire == v, orElse: () => OrderChannel.phone);
+}
+
+enum DeliveryOrderStatus {
+  pending('PENDING', 'Pending'),
+  confirmed('CONFIRMED', 'Confirmed'),
+  preparing('PREPARING', 'Preparing'),
+  ready('READY', 'Ready'),
+  dispatched('DISPATCHED', 'Dispatched'),
+  delivered('DELIVERED', 'Delivered'),
+  cancelled('CANCELLED', 'Cancelled');
+
+  const DeliveryOrderStatus(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static DeliveryOrderStatus fromWire(String? v) => DeliveryOrderStatus.values
+      .firstWhere((e) => e.wire == v, orElse: () => DeliveryOrderStatus.pending);
+}
+
+enum DriverStatus {
+  available('AVAILABLE', 'Available'),
+  onDelivery('ON_DELIVERY', 'On delivery'),
+  offline('OFFLINE', 'Offline');
+
+  const DriverStatus(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static DriverStatus fromWire(String? v) => DriverStatus.values
+      .firstWhere((e) => e.wire == v, orElse: () => DriverStatus.offline);
+}
+
 enum TableStatus {
   available('AVAILABLE', 'Available'),
   occupied('OCCUPIED', 'Occupied'),

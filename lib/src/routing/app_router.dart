@@ -6,7 +6,9 @@ import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/change_password_page.dart';
 import '../features/auth/presentation/login_page.dart';
 import '../features/categories/presentation/categories_page.dart';
+import '../features/customers/presentation/customers_page.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
+import '../features/delivery/presentation/delivery_page.dart';
 import '../features/inventory/presentation/inventory_page.dart';
 import '../features/kds/presentation/kds_page.dart';
 import '../features/kitchen/presentation/kitchen_page.dart';
@@ -90,6 +92,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/kitchen',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: KitchenPage())),
+          GoRoute(
+              path: '/delivery',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: DeliveryPage())),
+          GoRoute(
+              path: '/customers',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: CustomersPage())),
         ],
       ),
     ],

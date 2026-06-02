@@ -88,7 +88,8 @@ Built in phases, each a self-contained commit:
    adjustments), store/POS settings. _(modifiers, media, tax screens to follow)_
 3. ✅ **Kitchen & KDS** — kitchen (ingredients/recipes/preparations/waste tabs),
    Kitchen Display board, tables.
-4. Delivery — customers, tiers, zones, orders, drivers, gifts. ← next
-5. Finance — transactions, daily-cash, budgets, vendors, invoices, reports.
+4. ✅ **Delivery** — customers (CRUD + tiers), delivery orders (status flow +
+   driver assign), zones (CRUD), drivers. _(gift orders to follow)_
+5. Finance — transactions, daily-cash, budgets, vendors, invoices, reports. ← next
 6. Growth & ops — reports, SMS, coupons, credits, feedback, public links,
    users, roles, feature flags.

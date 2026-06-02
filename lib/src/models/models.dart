@@ -2,7 +2,10 @@
 library;
 
 export 'category.dart';
+export 'customer.dart';
 export 'dashboard.dart';
+export 'delivery.dart';
+export 'driver.dart';
 export 'enums.dart';
 export 'kds.dart';
 export 'kitchen.dart';

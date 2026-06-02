@@ -67,6 +67,18 @@ const secondaryDestinations = <NavDestination>[
     selectedIcon: Icons.table_restaurant_rounded,
   ),
   NavDestination(
+    label: 'Delivery',
+    path: '/delivery',
+    icon: Icons.delivery_dining_outlined,
+    selectedIcon: Icons.delivery_dining_rounded,
+  ),
+  NavDestination(
+    label: 'Customers',
+    path: '/customers',
+    icon: Icons.people_outline_rounded,
+    selectedIcon: Icons.people_rounded,
+  ),
+  NavDestination(
     label: 'Categories',
     path: '/categories',
     icon: Icons.category_outlined,
