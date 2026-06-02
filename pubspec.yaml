@@ -35,6 +35,13 @@ dependencies:
   collection: ^1.18.0
   cached_network_image: ^3.4.1
 
+  # Offline POS — local cache + outbox queue (Hive), connectivity detection,
+  # and client-generated idempotency keys. See lib/src/features/offline/.
+  hive_ce: ^2.0.0
+  hive_ce_flutter: ^2.0.0
+  connectivity_plus: ^6.0.0
+  uuid: ^4.0.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

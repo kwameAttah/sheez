@@ -1,18 +1,31 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../models/store_settings.dart';
+import '../../offline/application/offline_providers.dart';
+import '../../offline/data/cache_store.dart';
 
-/// Port of `../client/src/api/settings.ts` (store + POS settings).
+/// Port of `../client/src/api/settings.ts` (store + POS settings), with an
+/// offline cache fallback so the POS keeps currency/tax config without network.
 class SettingsRepository {
-  SettingsRepository(this._api);
+  SettingsRepository(this._api, this._cache);
   final ApiClient _api;
+  final CacheStore? Function() _cache;
 
-  Future<StoreSettings> get() => _api.get<StoreSettings>(
+  Future<StoreSettings> get() async {
+    try {
+      return await _api.get<StoreSettings>(
         '/settings',
         parse: (d) => StoreSettings.fromJson(d as Map<String, dynamic>),
       );
+    } on ApiException catch (e) {
+      final cached = _cache()?.settings();
+      if (!e.isNetworkError || cached == null) rethrow;
+      return StoreSettings.fromJson(cached);
+    }
+  }
 
   Future<StoreSettings> update(Map<String, dynamic> patch) =>
       _api.put<StoreSettings>(
@@ -23,7 +36,7 @@ class SettingsRepository {
 }
 
 final settingsRepositoryProvider = Provider<SettingsRepository>(
-  (ref) => SettingsRepository(ref.watch(apiClientProvider)),
+  (ref) => SettingsRepository(ref.watch(apiClientProvider), () => readCache(ref)),
 );
 
 /// Shared store settings — used by the settings screen and (later) the POS for

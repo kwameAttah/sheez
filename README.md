@@ -100,3 +100,17 @@ Built in phases, each a self-contained commit:
 All six phases are in. The web feedback *form builder* (question/option editing)
 and SMS *segment builder* remain web-only authoring tools; the mobile app
 manages/lists/sends against what they produce.
+
+7. ✅ **Offline POS** — the register keeps selling with no internet and syncs on
+   reconnect. A Hive **cache + outbox** (`lib/src/features/offline/`) backs it:
+   catalog/session/settings read from the local cache when offline; checkout
+   queues a `CREATE_SALE` mutation with a client UUID idempotency key and an
+   `OFF-YYYYMMDD-NNNN` receipt, optimistically decrementing cached stock. A
+   `SyncController` flushes the outbox FIFO (with retry/backoff) the moment
+   connectivity returns, replaying to `POST /sync/push` — the same idempotent
+   endpoint the web client uses, so the server dedups replays and reassigns the
+   canonical `RCP-…` receipt. A status chip in the app chrome shows Online /
+   Offline / Syncing / *N pending*. Sessions still require connectivity to
+   open/close. _Note: offline manual stock-adjustment sync is not included — the
+   backend `/sync/push` has no `UPDATE_STOCK` handler (would need a small server
+   change)._

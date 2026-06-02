@@ -7,8 +7,12 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../models/enums.dart';
+import '../../../models/sale.dart';
+import '../../../models/store_settings.dart';
 import '../../dashboard/data/dashboard_repository.dart';
+import '../../offline/application/sync_controller.dart';
 import '../../sales/data/sales_repository.dart';
+import '../../settings/data/settings_repository.dart';
 import '../application/cart_controller.dart';
 import '../data/pos_repository.dart';
 
@@ -65,27 +69,61 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       amountPaid: _method == PaymentMethod.cash ? _amountPaid : widget.total,
     );
 
+    final online = ref.read(syncControllerProvider).isOnline;
+
     try {
-      final sale = await ref.read(posRepositoryProvider).createSale(input);
-      ref.read(cartControllerProvider.notifier).clear();
-      ref.invalidate(currentSessionProvider);
-      ref.invalidate(posProductsProvider);
-      ref.invalidate(salesListProvider);
-      ref.invalidate(dashboardStatsProvider);
-      if (mounted) {
-        Navigator.pop(context);
-        showDialog<void>(
-          context: context,
-          builder: (_) => _SaleSuccessDialog(
-            receiptNumber: sale.receiptNumber,
-            change: sale.change,
-          ),
-        );
+      if (online) {
+        // Try live; if the network drops mid-request, fall back to offline.
+        try {
+          final sale = await ref.read(posRepositoryProvider).createSale(input);
+          _onComplete(sale, offline: false);
+          return;
+        } on ApiException catch (e) {
+          if (!e.isNetworkError) rethrow;
+        }
       }
+      final sale = await _completeOffline(input, cart);
+      if (sale == null) {
+        setState(() => _error =
+            'Offline cache is not ready yet — connect once to enable offline sales.');
+        return;
+      }
+      _onComplete(sale, offline: true);
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<Sale?> _completeOffline(CreateSaleInput input, CartState cart) async {
+    final sync = ref.read(syncControllerProvider.notifier);
+    final checkout = sync.checkout();
+    if (checkout == null) return null;
+    final settings =
+        ref.read(storeSettingsProvider).valueOrNull ?? StoreSettings.fromJson(const {});
+    final sale = await checkout.enqueueSale(
+        input: input, cart: cart, settings: settings);
+    await sync.notifyEnqueued();
+    return sale;
+  }
+
+  void _onComplete(Sale sale, {required bool offline}) {
+    ref.read(cartControllerProvider.notifier).clear();
+    ref.invalidate(currentSessionProvider);
+    ref.invalidate(posProductsProvider);
+    ref.invalidate(salesListProvider);
+    ref.invalidate(dashboardStatsProvider);
+    if (mounted) {
+      Navigator.pop(context);
+      showDialog<void>(
+        context: context,
+        builder: (_) => _SaleSuccessDialog(
+          receiptNumber: sale.receiptNumber,
+          change: sale.change,
+          offline: offline,
+        ),
+      );
     }
   }
 
@@ -187,27 +225,42 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
 }
 
 class _SaleSuccessDialog extends StatelessWidget {
-  const _SaleSuccessDialog({required this.receiptNumber, required this.change});
+  const _SaleSuccessDialog({
+    required this.receiptNumber,
+    required this.change,
+    this.offline = false,
+  });
   final String receiptNumber;
   final double change;
+  final bool offline;
 
   @override
   Widget build(BuildContext context) {
+    final accent = offline ? AppColors.warning : AppColors.sage600;
     return AlertDialog(
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: const BoxDecoration(
-                color: AppColors.sage100, shape: BoxShape.circle),
-            child: const Icon(Icons.check_rounded, color: AppColors.sage600, size: 36),
+            decoration: BoxDecoration(
+                color: offline ? const Color(0xFFFBF1DD) : AppColors.sage100,
+                shape: BoxShape.circle),
+            child: Icon(offline ? Icons.cloud_off_rounded : Icons.check_rounded,
+                color: accent, size: 36),
           ),
           const SizedBox(height: 16),
-          Text('Sale complete', style: AppTypography.display(size: 22)),
+          Text(offline ? 'Saved offline' : 'Sale complete',
+              style: AppTypography.display(size: 22)),
           const SizedBox(height: 4),
           Text(receiptNumber,
               style: AppTypography.mono(size: 13, color: AppColors.charcoal500)),
+          if (offline) ...[
+            const SizedBox(height: 6),
+            const Text('Will sync automatically when back online.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: AppColors.charcoal500)),
+          ],
           if (change > 0) ...[
             const SizedBox(height: 16),
             const Text('Change due', style: TextStyle(color: AppColors.charcoal600)),

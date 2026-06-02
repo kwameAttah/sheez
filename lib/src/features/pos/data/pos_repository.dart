@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../models/category.dart';
 import '../../../models/enums.dart';
@@ -8,6 +9,8 @@ import '../../../models/product.dart';
 import '../../../models/sale.dart';
 import '../../../models/session.dart';
 import '../../../models/store_settings.dart';
+import '../../offline/application/offline_providers.dart';
+import '../../offline/data/cache_store.dart';
 
 /// A single line to send when creating a sale.
 class CreateSaleLine {
@@ -59,13 +62,19 @@ class ReceiptData {
   final StoreSettings store;
 }
 
-/// Port of `../client/src/api/pos.ts`.
+/// Port of `../client/src/api/pos.ts`, with an **offline cache fallback**: when
+/// a request fails with a network error, catalog/session reads return the
+/// locally-cached copy populated by the sync layer (`features/offline`).
 class PosRepository {
-  PosRepository(this._api);
+  PosRepository(this._api, this._cache);
   final ApiClient _api;
 
-  Future<List<Product>> getProducts({String? search, String? categoryId}) =>
-      _api.get<List<Product>>(
+  /// Best-effort accessor for the tenant cache (null before login / cache open).
+  final CacheStore? Function() _cache;
+
+  Future<List<Product>> getProducts({String? search, String? categoryId}) async {
+    try {
+      return await _api.get<List<Product>>(
         '/pos/products',
         query: {
           if (search != null && search.isNotEmpty) 'search': search,
@@ -76,20 +85,74 @@ class PosRepository {
             .map(Product.fromJson)
             .toList(),
       );
+    } on ApiException catch (e) {
+      final cache = _cache();
+      if (!e.isNetworkError || cache == null) rethrow;
+      var list = cache.products().map(_productFromCache).toList();
+      if (search != null && search.isNotEmpty) {
+        final q = search.toLowerCase();
+        list = list
+            .where((p) =>
+                p.name.toLowerCase().contains(q) ||
+                (p.sku?.toLowerCase().contains(q) ?? false) ||
+                (p.barcode?.toLowerCase().contains(q) ?? false))
+            .toList();
+      }
+      if (categoryId != null) {
+        list = list.where((p) => p.categoryId == categoryId).toList();
+      }
+      return list;
+    }
+  }
 
-  Future<List<Category>> getCategories() => _api.get<List<Category>>(
+  Future<List<Category>> getCategories() async {
+    try {
+      return await _api.get<List<Category>>(
         '/pos/categories',
         parse: (d) => (d as List? ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(Category.fromJson)
             .toList(),
       );
+    } on ApiException catch (e) {
+      final cache = _cache();
+      if (!e.isNetworkError || cache == null) rethrow;
+      return cache.categories().map(Category.fromJson).toList();
+    }
+  }
 
-  Future<POSSession?> getCurrentSession() => _api.get<POSSession?>(
+  Future<POSSession?> getCurrentSession() async {
+    try {
+      final raw = await _api.get<Map<String, dynamic>?>(
         '/pos/sessions/current',
-        parse: (d) =>
-            d is Map<String, dynamic> ? POSSession.fromJson(d) : null,
+        parse: (d) => d is Map<String, dynamic> ? d : null,
       );
+      // Cache the open session so the register still opens when offline.
+      await _cache()?.putSession(raw);
+      return raw == null ? null : POSSession.fromJson(raw);
+    } on ApiException catch (e) {
+      final cache = _cache();
+      if (!e.isNetworkError || cache == null) rethrow;
+      final cached = cache.session();
+      return cached == null ? null : POSSession.fromJson(cached);
+    }
+  }
+
+  /// The `/sync` product shape carries category name/color flat; reshape into
+  /// the nested `category` object `Product.fromJson` expects.
+  Product _productFromCache(Map<String, dynamic> m) {
+    if (m['categoryId'] != null && m['category'] == null) {
+      m = {
+        ...m,
+        'category': {
+          'id': m['categoryId'],
+          'name': m['categoryName'],
+          'color': m['categoryColor'],
+        },
+      };
+    }
+    return Product.fromJson(m);
+  }
 
   Future<POSSession> openSession(double openingCash) => _api.post<POSSession>(
         '/pos/sessions/open',
@@ -111,8 +174,12 @@ class PosRepository {
       );
 }
 
-final posRepositoryProvider =
-    Provider<PosRepository>((ref) => PosRepository(ref.watch(apiClientProvider)));
+final posRepositoryProvider = Provider<PosRepository>(
+  (ref) => PosRepository(
+    ref.watch(apiClientProvider),
+    () => readCache(ref),
+  ),
+);
 
 final currentSessionProvider = FutureProvider.autoDispose<POSSession?>(
   (ref) => ref.watch(posRepositoryProvider).getCurrentSession(),

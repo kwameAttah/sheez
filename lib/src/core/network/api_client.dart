@@ -70,13 +70,14 @@ class ApiClient {
     String path, {
     Object? data,
     Map<String, dynamic>? query,
+    Map<String, dynamic>? headers,
   }) async {
     try {
       final res = await _dio.request<dynamic>(
         path,
         data: data,
         queryParameters: query,
-        options: Options(method: method),
+        options: Options(method: method, headers: headers),
       );
       _maybeHandleStatus(res, path);
       return res;
@@ -113,9 +114,10 @@ class ApiClient {
   Future<T> post<T>(
     String path, {
     Object? body,
+    Map<String, dynamic>? headers,
     required T Function(dynamic data) parse,
   }) async {
-    final res = await _request('POST', path, data: body);
+    final res = await _request('POST', path, data: body, headers: headers);
     return parse(_data(res));
   }
 
@@ -192,6 +194,14 @@ class ApiClient {
 
   ApiException _toApiException(DioException e) {
     if (e.response != null) return _fromErrorBody(e.response!);
+    final isNetwork = switch (e.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout ||
+      DioExceptionType.connectionError =>
+        true,
+      _ => false,
+    };
     final msg = switch (e.type) {
       DioExceptionType.connectionTimeout ||
       DioExceptionType.sendTimeout ||
@@ -201,6 +211,6 @@ class ApiClient {
         'Could not reach the server. Check your connection.',
       _ => e.message ?? 'Something went wrong. Please try again.',
     };
-    return ApiException(msg);
+    return ApiException(msg, isNetworkError: isNetwork);
   }
 }

@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../models/enums.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../offline/presentation/sync_status_bar.dart';
 import 'nav_destinations.dart';
 
 /// Adaptive chrome around the routed page:
@@ -120,6 +121,10 @@ class _PhoneScaffold extends StatelessWidget {
       appBar: AppBar(
         title: Text(auth?.tenant?.name ?? 'Foodbase'),
         actions: [
+          const Padding(
+            padding: EdgeInsets.only(right: 4),
+            child: Center(child: SyncStatusChip()),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: _AccountButton(auth: auth, extended: false),
@@ -165,23 +170,31 @@ class _RailHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
-      child: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                  colors: [AppColors.brand400, AppColors.brand600]),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: const Icon(Icons.restaurant_rounded, color: Colors.white, size: 20),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                      colors: [AppColors.brand400, AppColors.brand600]),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(Icons.restaurant_rounded,
+                    color: Colors.white, size: 20),
+              ),
+              if (extended) ...[
+                const SizedBox(width: 10),
+                Text('Foodbase', style: AppTypography.display(size: 20)),
+              ],
+            ],
           ),
-          if (extended) ...[
-            const SizedBox(width: 10),
-            Text('Foodbase', style: AppTypography.display(size: 20)),
-          ],
+          const SizedBox(height: 12),
+          const SyncStatusChip(),
         ],
       ),
     );
