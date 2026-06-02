@@ -7,6 +7,7 @@ export 'dashboard.dart';
 export 'delivery.dart';
 export 'driver.dart';
 export 'enums.dart';
+export 'finance.dart';
 export 'kds.dart';
 export 'kitchen.dart';
 export 'modifier.dart';

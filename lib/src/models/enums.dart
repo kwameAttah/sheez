@@ -84,6 +84,47 @@ enum SessionStatus {
       .firstWhere((e) => e.wire == v, orElse: () => SessionStatus.closed);
 }
 
+enum TransactionType {
+  income('INCOME', 'Income'),
+  expense('EXPENSE', 'Expense');
+
+  const TransactionType(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static TransactionType fromWire(String? v) => TransactionType.values
+      .firstWhere((e) => e.wire == v, orElse: () => TransactionType.expense);
+}
+
+enum ReconciliationStatus {
+  pending('PENDING', 'Pending'),
+  balanced('BALANCED', 'Balanced'),
+  variance('VARIANCE', 'Variance');
+
+  const ReconciliationStatus(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static ReconciliationStatus fromWire(String? v) => ReconciliationStatus.values
+      .firstWhere((e) => e.wire == v, orElse: () => ReconciliationStatus.pending);
+}
+
+enum InvoiceStatus {
+  draft('DRAFT', 'Draft'),
+  pending('PENDING', 'Pending'),
+  partiallyPaid('PARTIALLY_PAID', 'Part-paid'),
+  paid('PAID', 'Paid'),
+  overdue('OVERDUE', 'Overdue'),
+  cancelled('CANCELLED', 'Cancelled');
+
+  const InvoiceStatus(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static InvoiceStatus fromWire(String? v) => InvoiceStatus.values
+      .firstWhere((e) => e.wire == v, orElse: () => InvoiceStatus.pending);
+}
+
 enum OrderChannel {
   phone('PHONE', 'Phone'),
   walkIn('WALK_IN', 'Walk-in'),

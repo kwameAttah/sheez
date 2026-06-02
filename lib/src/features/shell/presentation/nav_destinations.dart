@@ -100,6 +100,13 @@ const secondaryDestinations = <NavDestination>[
     roles: [UserRole.admin, UserRole.manager],
   ),
   NavDestination(
+    label: 'Finance',
+    path: '/finance',
+    icon: Icons.account_balance_outlined,
+    selectedIcon: Icons.account_balance_rounded,
+    roles: [UserRole.admin, UserRole.manager],
+  ),
+  NavDestination(
     label: 'Settings',
     path: '/settings',
     icon: Icons.settings_outlined,

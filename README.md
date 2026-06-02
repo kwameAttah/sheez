@@ -90,6 +90,7 @@ Built in phases, each a self-contained commit:
    Kitchen Display board, tables.
 4. ✅ **Delivery** — customers (CRUD + tiers), delivery orders (status flow +
    driver assign), zones (CRUD), drivers. _(gift orders to follow)_
-5. Finance — transactions, daily-cash, budgets, vendors, invoices, reports. ← next
+5. ✅ **Finance** — transactions (+summary, record), daily cash (reconcile),
+   budgets (vs-actual), vendors (CRUD), vendor invoices.
 6. Growth & ops — reports, SMS, coupons, credits, feedback, public links,
-   users, roles, feature flags.
+   users, roles, feature flags. ← next

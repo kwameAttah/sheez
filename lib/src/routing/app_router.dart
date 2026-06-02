@@ -9,6 +9,7 @@ import '../features/categories/presentation/categories_page.dart';
 import '../features/customers/presentation/customers_page.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/delivery/presentation/delivery_page.dart';
+import '../features/finance/presentation/finance_page.dart';
 import '../features/inventory/presentation/inventory_page.dart';
 import '../features/kds/presentation/kds_page.dart';
 import '../features/kitchen/presentation/kitchen_page.dart';
@@ -100,6 +101,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/customers',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: CustomersPage())),
+          GoRoute(
+              path: '/finance',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: FinancePage())),
         ],
       ),
     ],
