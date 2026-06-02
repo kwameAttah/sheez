@@ -4,7 +4,9 @@ publish_to: "none"
 version: 1.0.0+1
 
 environment:
-  sdk: ">=3.4.0 <4.0.0"
+  # Uses modern Flutter APIs (Color.withValues, Switch.activeThumbColor), which
+  # require a recent stable Flutter (3.32+ / Dart 3.8+).
+  sdk: ">=3.8.0 <4.0.0"
 
 dependencies:
   flutter:

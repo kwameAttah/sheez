@@ -281,7 +281,7 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Active'),
                 value: _isActive,
-                activeColor: AppColors.brand500,
+                activeThumbColor: AppColors.brand500,
                 onChanged: (v) => setState(() => _isActive = v),
               ),
             const SizedBox(height: 18),

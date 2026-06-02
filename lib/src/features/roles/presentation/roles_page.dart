@@ -123,7 +123,7 @@ class _RolesPageState extends ConsumerState<RolesPage> {
                                     : null,
                                 value:
                                     _selected!.contains(g.permissions[i].key),
-                                activeColor: AppColors.brand500,
+                                activeThumbColor: AppColors.brand500,
                                 onChanged: (v) => setState(() {
                                   if (v) {
                                     _selected!.add(g.permissions[i].key);

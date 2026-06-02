@@ -8,6 +8,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../models/credit.dart';
+import '../data/credits_repository.dart';
 
 class CreditsPage extends ConsumerWidget {
   const CreditsPage({super.key});

@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/providers.dart';
-import '../../../core/utils/json_utils.dart';
 import '../../../models/dashboard.dart';
 
 /// Port of `../client/src/api/dashboard.ts`.

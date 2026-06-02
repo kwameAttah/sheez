@@ -138,7 +138,7 @@ class _TableCard extends ConsumerWidget {
             Text('Table ${table.number}',
                 style: AppTypography.display(size: 18, color: fg)),
             Text('${table.capacity} seats',
-                style: TextStyle(fontSize: 12, color: fg.withOpacity(0.8))),
+                style: TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.8))),
             const SizedBox(height: 4),
             Text(table.status.label,
                 style: TextStyle(

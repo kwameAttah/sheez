@@ -32,7 +32,7 @@ class AppShadows {
   /// `shadow-warm` — terracotta-tinted glow used on primary/hover states.
   static List<BoxShadow> warm = [
     BoxShadow(
-      color: AppColors.brand500.withOpacity(0.15),
+      color: AppColors.brand500.withValues(alpha: 0.15),
       blurRadius: 14,
       offset: const Offset(0, 4),
     ),
@@ -41,7 +41,7 @@ class AppShadows {
   /// `shadow-warm-lg`
   static List<BoxShadow> warmLg = [
     BoxShadow(
-      color: AppColors.brand500.withOpacity(0.25),
+      color: AppColors.brand500.withValues(alpha: 0.25),
       blurRadius: 40,
       spreadRadius: -10,
       offset: const Offset(0, 10),

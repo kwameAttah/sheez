@@ -129,7 +129,7 @@ class _StatCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
-              color: tone.withOpacity(0.12),
+              color: tone.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(icon, color: tone, size: 20),

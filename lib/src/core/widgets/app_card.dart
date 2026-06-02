@@ -33,7 +33,7 @@ class _AppCardState extends State<AppCard> {
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
       transform: _hovered && widget.onTap != null
-          ? (Matrix4.identity()..translate(0.0, -2.0))
+          ? Matrix4.translationValues(0, -2, 0)
           : Matrix4.identity(),
       padding: widget.padding,
       decoration: BoxDecoration(

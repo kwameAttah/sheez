@@ -94,7 +94,7 @@ class _FormsTab extends ConsumerWidget {
                 ),
                 Switch(
                   value: f.isActive,
-                  activeColor: AppColors.brand500,
+                  activeThumbColor: AppColors.brand500,
                   onChanged: (v) => _toggle(context, ref, f, v),
                 ),
               ],
