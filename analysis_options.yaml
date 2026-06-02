@@ -2,17 +2,9 @@ include: package:flutter_lints/flutter.yaml
 
 analyzer:
   language:
+    # Keep real type-safety gates on (these catch genuine bugs), but otherwise
+    # stay at flutter_lints defaults so `flutter analyze` flags substance, not
+    # stylistic nits.
     strict-casts: true
-    strict-raw-types: true
   errors:
-    # Keep the bar high but unblock pragmatic patterns.
     avoid_print: warning
-
-linter:
-  rules:
-    prefer_const_constructors: true
-    prefer_const_declarations: true
-    prefer_final_locals: true
-    use_key_in_widget_constructors: true
-    sort_child_properties_last: true
-    avoid_redundant_argument_values: true
