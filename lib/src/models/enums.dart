@@ -84,6 +84,68 @@ enum SessionStatus {
       .firstWhere((e) => e.wire == v, orElse: () => SessionStatus.closed);
 }
 
+enum TableStatus {
+  available('AVAILABLE', 'Available'),
+  occupied('OCCUPIED', 'Occupied'),
+  reserved('RESERVED', 'Reserved'),
+  cleaning('CLEANING', 'Cleaning');
+
+  const TableStatus(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static TableStatus fromWire(String? v) => TableStatus.values
+      .firstWhere((e) => e.wire == v, orElse: () => TableStatus.available);
+}
+
+enum IngredientUnit {
+  kg('KG', 'kg'),
+  g('G', 'g'),
+  l('L', 'L'),
+  ml('ML', 'ml'),
+  pcs('PCS', 'pcs'),
+  bag('BAG', 'bag'),
+  crate('CRATE', 'crate'),
+  carton('CARTON', 'carton');
+
+  const IngredientUnit(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static IngredientUnit fromWire(String? v) => IngredientUnit.values
+      .firstWhere((e) => e.wire == v, orElse: () => IngredientUnit.pcs);
+}
+
+enum PrepItemStatus {
+  active('ACTIVE', 'Active'),
+  depleted('DEPLETED', 'Depleted'),
+  expired('EXPIRED', 'Expired');
+
+  const PrepItemStatus(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static PrepItemStatus fromWire(String? v) => PrepItemStatus.values
+      .firstWhere((e) => e.wire == v, orElse: () => PrepItemStatus.active);
+}
+
+enum WasteReason {
+  spoilage('SPOILAGE', 'Spoilage'),
+  overPrep('OVER_PREP', 'Over-prep'),
+  customerReturn('CUSTOMER_RETURN', 'Customer return'),
+  damaged('DAMAGED', 'Damaged'),
+  expired('EXPIRED', 'Expired'),
+  spill('SPILL', 'Spill'),
+  other('OTHER', 'Other');
+
+  const WasteReason(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static WasteReason fromWire(String? v) => WasteReason.values
+      .firstWhere((e) => e.wire == v, orElse: () => WasteReason.other);
+}
+
 enum StockAdjustmentType {
   purchase('PURCHASE', 'Purchase'),
   sale('SALE', 'Sale'),

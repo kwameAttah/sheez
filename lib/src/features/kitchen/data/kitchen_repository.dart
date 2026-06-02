@@ -1,0 +1,147 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_response.dart';
+import '../../../core/providers.dart';
+import '../../../models/enums.dart';
+import '../../../models/kitchen.dart';
+import '../../../models/preparation.dart';
+import '../../../models/recipe.dart';
+import '../../../models/waste.dart';
+
+/// Port of the kitchen-management APIs: `kitchens`, `ingredients`, `recipes`,
+/// `preparations`, `waste`.
+class KitchenRepository {
+  KitchenRepository(this._api);
+  final ApiClient _api;
+
+  // ---- kitchens ----
+  Future<List<Kitchen>> listKitchens() => _api.get<List<Kitchen>>(
+        '/kitchens',
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(Kitchen.fromJson)
+            .toList(),
+      );
+
+  // ---- ingredients ----
+  Future<Paginated<Ingredient>> listIngredients({String? search, int page = 1}) =>
+      _api.getPaginated(
+        '/ingredients',
+        query: {if (search != null && search.isNotEmpty) 'search': search, 'page': page, 'limit': 50},
+        parseItem: Ingredient.fromJson,
+      );
+
+  Future<Ingredient> createIngredient(
+          {required String name, required IngredientUnit unit, required double costPerUnit}) =>
+      _api.post<Ingredient>('/ingredients',
+          body: {'name': name, 'unit': unit.wire, 'costPerUnit': costPerUnit},
+          parse: (d) => Ingredient.fromJson(d as Map<String, dynamic>));
+
+  Future<Ingredient> updateIngredient(String id,
+          {String? name, IngredientUnit? unit, double? costPerUnit}) =>
+      _api.put<Ingredient>('/ingredients/$id',
+          body: {
+            if (name != null) 'name': name,
+            if (unit != null) 'unit': unit.wire,
+            if (costPerUnit != null) 'costPerUnit': costPerUnit,
+          },
+          parse: (d) => Ingredient.fromJson(d as Map<String, dynamic>));
+
+  Future<void> deleteIngredient(String id) => _api.delete('/ingredients/$id');
+
+  // ---- recipes ----
+  Future<Paginated<Recipe>> listRecipes({String? search, int page = 1}) =>
+      _api.getPaginated(
+        '/recipes',
+        query: {if (search != null && search.isNotEmpty) 'search': search, 'page': page, 'limit': 50},
+        parseItem: Recipe.fromJson,
+      );
+
+  Future<Recipe> getRecipe(String id) => _api.get<Recipe>('/recipes/$id',
+      parse: (d) => Recipe.fromJson(d as Map<String, dynamic>));
+
+  // ---- preparations ----
+  Future<Paginated<Preparation>> listPreparations({int page = 1}) =>
+      _api.getPaginated('/preparations',
+          query: {'page': page, 'limit': 50}, parseItem: Preparation.fromJson);
+
+  Future<PreparationStats> preparationStats() => _api.get<PreparationStats>(
+        '/preparations/stats',
+        parse: (d) => PreparationStats.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<Preparation> createPreparation({
+    required String kitchenId,
+    String? recipeId,
+    String? productId,
+    required double quantityMade,
+    DateTime? expiresAt,
+  }) =>
+      _api.post<Preparation>('/preparations',
+          body: {
+            'kitchenId': kitchenId,
+            if (recipeId != null) 'recipeId': recipeId,
+            if (productId != null) 'productId': productId,
+            'quantityMade': quantityMade,
+            if (expiresAt != null) 'expiresAt': expiresAt.toIso8601String(),
+          },
+          parse: (d) => Preparation.fromJson(d as Map<String, dynamic>));
+
+  // ---- waste ----
+  Future<Paginated<WasteLog>> listWaste({int page = 1}) => _api.getPaginated(
+        '/waste',
+        query: {'page': page, 'limit': 50},
+        parseItem: WasteLog.fromJson,
+      );
+
+  Future<WasteStats> wasteStats() => _api.get<WasteStats>('/waste/stats',
+      parse: (d) => WasteStats.fromJson(d as Map<String, dynamic>));
+
+  Future<WasteLog> logWaste({
+    required String kitchenId,
+    required String ingredientId,
+    required double quantity,
+    required IngredientUnit unit,
+    required WasteReason reason,
+    String? notes,
+  }) =>
+      _api.post<WasteLog>('/waste',
+          body: {
+            'kitchenId': kitchenId,
+            'ingredientId': ingredientId,
+            'quantity': quantity,
+            'unit': unit.wire,
+            'reason': reason.wire,
+            if (notes != null) 'notes': notes,
+          },
+          parse: (d) => WasteLog.fromJson(d as Map<String, dynamic>));
+}
+
+final kitchenRepositoryProvider = Provider<KitchenRepository>(
+  (ref) => KitchenRepository(ref.watch(apiClientProvider)),
+);
+
+final kitchensProvider = FutureProvider<List<Kitchen>>(
+  (ref) => ref.watch(kitchenRepositoryProvider).listKitchens(),
+);
+final ingredientsProvider =
+    FutureProvider.autoDispose<Paginated<Ingredient>>(
+  (ref) => ref.watch(kitchenRepositoryProvider).listIngredients(),
+);
+final recipesProvider = FutureProvider.autoDispose<Paginated<Recipe>>(
+  (ref) => ref.watch(kitchenRepositoryProvider).listRecipes(),
+);
+final preparationsProvider =
+    FutureProvider.autoDispose<Paginated<Preparation>>(
+  (ref) => ref.watch(kitchenRepositoryProvider).listPreparations(),
+);
+final preparationStatsProvider = FutureProvider.autoDispose<PreparationStats>(
+  (ref) => ref.watch(kitchenRepositoryProvider).preparationStats(),
+);
+final wasteProvider = FutureProvider.autoDispose<Paginated<WasteLog>>(
+  (ref) => ref.watch(kitchenRepositoryProvider).listWaste(),
+);
+final wasteStatsProvider = FutureProvider.autoDispose<WasteStats>(
+  (ref) => ref.watch(kitchenRepositoryProvider).wasteStats(),
+);

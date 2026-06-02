@@ -8,10 +8,13 @@ import '../features/auth/presentation/login_page.dart';
 import '../features/categories/presentation/categories_page.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/inventory/presentation/inventory_page.dart';
+import '../features/kds/presentation/kds_page.dart';
+import '../features/kitchen/presentation/kitchen_page.dart';
 import '../features/pos/presentation/pos_page.dart';
 import '../features/products/presentation/products_page.dart';
 import '../features/sales/presentation/sales_page.dart';
 import '../features/settings/presentation/settings_page.dart';
+import '../features/tables/presentation/tables_page.dart';
 import '../features/shell/presentation/app_shell.dart';
 
 /// The app router. Its redirect guard is the analogue of the web app's
@@ -76,6 +79,17 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/settings',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: SettingsPage())),
+          GoRoute(
+              path: '/kds',
+              pageBuilder: (_, __) => const NoTransitionPage(child: KdsPage())),
+          GoRoute(
+              path: '/tables',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: TablesPage())),
+          GoRoute(
+              path: '/kitchen',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: KitchenPage())),
         ],
       ),
     ],

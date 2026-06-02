@@ -55,6 +55,18 @@ const primaryDestinations = <NavDestination>[
 /// Later phases append here (kitchen, delivery, finance, reports, users…).
 const secondaryDestinations = <NavDestination>[
   NavDestination(
+    label: 'Kitchen Display',
+    path: '/kds',
+    icon: Icons.monitor_outlined,
+    selectedIcon: Icons.monitor_rounded,
+  ),
+  NavDestination(
+    label: 'Tables',
+    path: '/tables',
+    icon: Icons.table_restaurant_outlined,
+    selectedIcon: Icons.table_restaurant_rounded,
+  ),
+  NavDestination(
     label: 'Categories',
     path: '/categories',
     icon: Icons.category_outlined,
@@ -66,6 +78,13 @@ const secondaryDestinations = <NavDestination>[
     path: '/inventory',
     icon: Icons.warehouse_outlined,
     selectedIcon: Icons.warehouse_rounded,
+    roles: [UserRole.admin, UserRole.manager],
+  ),
+  NavDestination(
+    label: 'Kitchen',
+    path: '/kitchen',
+    icon: Icons.soup_kitchen_outlined,
+    selectedIcon: Icons.soup_kitchen_rounded,
     roles: [UserRole.admin, UserRole.manager],
   ),
   NavDestination(

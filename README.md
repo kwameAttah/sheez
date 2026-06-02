@@ -86,8 +86,9 @@ Built in phases, each a self-contained commit:
    receipt), products, sales.
 2. ✅ **Inventory & catalog** — categories (CRUD), inventory (stock levels +
    adjustments), store/POS settings. _(modifiers, media, tax screens to follow)_
-3. Kitchen & KDS — ingredients, recipes, preparations, waste, kitchens, tables. ← next
-4. Delivery — customers, tiers, zones, orders, drivers, gifts.
+3. ✅ **Kitchen & KDS** — kitchen (ingredients/recipes/preparations/waste tabs),
+   Kitchen Display board, tables.
+4. Delivery — customers, tiers, zones, orders, drivers, gifts. ← next
 5. Finance — transactions, daily-cash, budgets, vendors, invoices, reports.
 6. Growth & ops — reports, SMS, coupons, credits, feedback, public links,
    users, roles, feature flags.
