@@ -1,0 +1,68 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../features/auth/application/auth_controller.dart';
+import '../features/auth/presentation/change_password_page.dart';
+import '../features/auth/presentation/login_page.dart';
+import '../features/dashboard/presentation/dashboard_page.dart';
+import '../features/pos/presentation/pos_page.dart';
+import '../features/products/presentation/products_page.dart';
+import '../features/sales/presentation/sales_page.dart';
+import '../features/shell/presentation/app_shell.dart';
+
+/// The app router. Its redirect guard is the analogue of the web app's
+/// `ProtectedRoute`, driven by [authControllerProvider] (itself fed by Firebase
+/// `authStateChanges`). The router refreshes whenever auth state changes.
+final goRouterProvider = Provider<GoRouter>((ref) {
+  final notifier = ValueNotifier<int>(0);
+  ref.listen(authControllerProvider, (_, __) => notifier.value++);
+  ref.onDispose(notifier.dispose);
+
+  return GoRouter(
+    initialLocation: '/dashboard',
+    refreshListenable: notifier,
+    redirect: (context, state) {
+      final auth = ref.read(authControllerProvider);
+      // While the first auth resolution is in flight, don't bounce routes.
+      if (auth.isLoading && !auth.hasValue) return null;
+
+      final session = auth.valueOrNull ?? AuthState.empty;
+      final loggedIn = session.isAuthenticated;
+      final mustChange = session.mustChangePassword;
+      final loc = state.matchedLocation;
+
+      final onLogin = loc == '/login';
+      final onChange = loc == '/change-password';
+
+      if (!loggedIn) return onLogin ? null : '/login';
+      if (mustChange) return onChange ? null : '/change-password';
+      if (onLogin || onChange) return '/dashboard';
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
+      GoRoute(
+          path: '/change-password',
+          builder: (_, __) => const ChangePasswordPage()),
+      ShellRoute(
+        builder: (context, state, child) =>
+            AppShell(location: state.matchedLocation, child: child),
+        routes: [
+          GoRoute(
+              path: '/dashboard',
+              pageBuilder: (_, __) => const NoTransitionPage(child: DashboardPage())),
+          GoRoute(
+              path: '/pos',
+              pageBuilder: (_, __) => const NoTransitionPage(child: PosPage())),
+          GoRoute(
+              path: '/sales',
+              pageBuilder: (_, __) => const NoTransitionPage(child: SalesPage())),
+          GoRoute(
+              path: '/products',
+              pageBuilder: (_, __) => const NoTransitionPage(child: ProductsPage())),
+        ],
+      ),
+    ],
+  );
+});

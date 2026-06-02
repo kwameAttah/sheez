@@ -1,0 +1,97 @@
+import 'package:firebase_auth/firebase_auth.dart' as fb;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/providers.dart';
+import '../../../models/user.dart';
+import '../data/auth_repository.dart';
+
+/// App-level session state, the analogue of the web app's `authStore` (Zustand).
+///
+/// Firebase's `authStateChanges` is the source of truth for *whether* a user is
+/// signed in; when it emits a user we hydrate the app `User` + `TenantInfo`
+/// from the backend.
+class AuthState {
+  const AuthState({this.user, this.tenant, this.firebaseUid});
+
+  final User? user;
+  final TenantInfo? tenant;
+  final String? firebaseUid;
+
+  bool get isAuthenticated => user != null && tenant != null;
+  bool get mustChangePassword => user?.mustChangePassword ?? false;
+
+  AuthState copyWith({User? user, TenantInfo? tenant, String? firebaseUid}) =>
+      AuthState(
+        user: user ?? this.user,
+        tenant: tenant ?? this.tenant,
+        firebaseUid: firebaseUid ?? this.firebaseUid,
+      );
+
+  static const empty = AuthState();
+}
+
+class AuthController extends AsyncNotifier<AuthState> {
+  AuthRepository get _repo => ref.read(authRepositoryProvider);
+
+  @override
+  Future<AuthState> build() async {
+    // Re-run whenever Firebase auth state flips (sign-in / sign-out / token).
+    final fbUser = ref.watch(authStateChangesProvider).valueOrNull;
+    if (fbUser == null) return AuthState.empty;
+    return _hydrate(fbUser);
+  }
+
+  Future<AuthState> _hydrate(fb.User fbUser) async {
+    final token = await fbUser.getIdTokenResult();
+    final claims = token.claims ?? const {};
+    if (claims['tenantId'] == null) {
+      // Signed into Firebase but no tenant claim — treat as unauthenticated.
+      return AuthState.empty;
+    }
+    final user = await _repo.getMe();
+    return AuthState(
+      user: user,
+      tenant: TenantInfo.fromClaims(Map<String, dynamic>.from(claims)),
+      firebaseUid: fbUser.uid,
+    );
+  }
+
+  /// Sign in. The authStateChanges stream will trigger [build] to hydrate, but
+  /// we also set state eagerly for a snappy transition.
+  Future<void> login(String email, String password) async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() async {
+      final result = await _repo.login(email, password);
+      return AuthState(
+        user: result.user,
+        tenant: result.tenant,
+        firebaseUid: result.firebaseUid,
+      );
+    });
+  }
+
+  Future<void> logout() async {
+    await _repo.logout();
+    state = const AsyncData(AuthState.empty);
+  }
+
+  Future<void> completeForcedPasswordChange(String newPassword) async {
+    await _repo.forceChangePassword(newPassword);
+    final current = state.valueOrNull;
+    final user = current?.user?.copyWith(mustChangePassword: false);
+    if (current != null && user != null) {
+      state = AsyncData(current.copyWith(user: user));
+    }
+  }
+
+  /// Re-fetch `/auth/me` (e.g. after a profile/role change).
+  Future<void> refreshUser() async {
+    final current = state.valueOrNull;
+    if (current == null || !current.isAuthenticated) return;
+    final user = await _repo.getMe();
+    state = AsyncData(current.copyWith(user: user));
+  }
+}
+
+final authControllerProvider =
+    AsyncNotifierProvider<AuthController, AuthState>(AuthController.new);

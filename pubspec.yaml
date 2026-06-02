@@ -1,0 +1,42 @@
+name: foodbase_mobile
+description: "Foodbase tenant POS & management app (mobile / tablet / desktop)."
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Firebase — same project as the web client (gofoodbase).
+  firebase_core: ^3.6.0
+  firebase_auth: ^5.3.1
+  cloud_firestore: ^5.4.4
+  firebase_storage: ^12.3.4
+
+  # Networking — Dio mirrors the web client's axios setup, including the
+  # Firebase ID-token request interceptor (see src/core/network/api_client.dart).
+  dio: ^5.7.0
+
+  # State management — Riverpod is the idiomatic analogue of the web app's
+  # Zustand stores (client state) + TanStack Query (server cache).
+  flutter_riverpod: ^2.5.1
+
+  # Routing with an auth-aware redirect guard.
+  go_router: ^14.2.7
+
+  # UI / utilities
+  google_fonts: ^6.2.1
+  intl: ^0.19.0
+  collection: ^1.18.0
+  cached_network_image: ^3.4.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

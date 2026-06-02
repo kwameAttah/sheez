@@ -1,0 +1,29 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Generated platform folders are created by `flutter create .` locally.
+# They are intentionally NOT committed here (this repo only owns lib/ + meta).
+/android/
+/ios/
+/linux/
+/macos/
+/windows/
+/web/
+
+# Firebase native config (added by `flutterfire configure`)
+google-services.json
+GoogleService-Info.plist
+firebase_app_id_file.json
+
+# Env / secrets
+*.env
