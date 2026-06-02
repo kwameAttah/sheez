@@ -1,0 +1,67 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/providers.dart';
+import '../../../core/utils/json_utils.dart';
+
+class PermissionItem {
+  const PermissionItem({required this.key, required this.name, this.description});
+  final String key;
+  final String name;
+  final String? description;
+
+  factory PermissionItem.fromJson(Map<String, dynamic> json) => PermissionItem(
+        key: (json['key'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        description: asStringOrNull(json['description']),
+      );
+}
+
+class PermissionGroup {
+  const PermissionGroup({required this.group, required this.permissions});
+  final String group;
+  final List<PermissionItem> permissions;
+
+  factory PermissionGroup.fromJson(Map<String, dynamic> json) => PermissionGroup(
+        group: (json['group'] ?? '').toString(),
+        permissions:
+            asMapList(json['permissions']).map(PermissionItem.fromJson).toList(),
+      );
+}
+
+/// Port of `../client/src/api/permissions.ts`.
+class RolesRepository {
+  RolesRepository(this._api);
+  final ApiClient _api;
+
+  Future<List<PermissionGroup>> listPermissions() => _api.get<List<PermissionGroup>>(
+        '/permissions',
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(PermissionGroup.fromJson)
+            .toList(),
+      );
+
+  Future<Set<String>> rolePermissions(String role) => _api.get<Set<String>>(
+        '/permissions/roles/$role',
+        parse: (d) =>
+            (d as List? ?? const []).map((e) => e.toString()).toSet(),
+      );
+
+  Future<void> setRolePermissions(String role, Set<String> permissions) =>
+      _api.put<void>('/permissions/roles/$role',
+          body: {'permissions': permissions.toList()}, parse: (_) {});
+}
+
+final rolesRepositoryProvider =
+    Provider<RolesRepository>((ref) => RolesRepository(ref.watch(apiClientProvider)));
+
+final permissionGroupsProvider =
+    FutureProvider.autoDispose<List<PermissionGroup>>(
+  (ref) => ref.watch(rolesRepositoryProvider).listPermissions(),
+);
+
+final rolePermissionsProvider =
+    FutureProvider.autoDispose.family<Set<String>, String>(
+  (ref, role) => ref.watch(rolesRepositoryProvider).rolePermissions(role),
+);

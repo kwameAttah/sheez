@@ -19,6 +19,7 @@ export 'recipe.dart';
 export 'restaurant_table.dart';
 export 'sale.dart';
 export 'session.dart';
+export 'sms.dart';
 export 'stock_adjustment.dart';
 export 'store_settings.dart';
 export 'user.dart';

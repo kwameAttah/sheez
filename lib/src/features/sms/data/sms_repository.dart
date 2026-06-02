@@ -1,0 +1,99 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_response.dart';
+import '../../../core/providers.dart';
+import '../../../models/enums.dart';
+import '../../../models/sms.dart';
+
+/// Port of `../client/src/api/sms.ts`.
+class SmsRepository {
+  SmsRepository(this._api);
+  final ApiClient _api;
+
+  // ---- dashboard ----
+  Future<SmsDashboardStats> dashboard() => _api.get<SmsDashboardStats>(
+        '/sms/dashboard/stats',
+        parse: (d) => SmsDashboardStats.fromJson(d as Map<String, dynamic>),
+      );
+
+  // ---- wallet ----
+  Future<SmsWallet> wallet() => _api.get<SmsWallet>('/sms/wallet',
+      parse: (d) => SmsWallet.fromJson(d as Map<String, dynamic>));
+
+  Future<Paginated<SmsWalletTransaction>> walletTransactions({int page = 1}) =>
+      _api.getPaginated('/sms/wallet/transactions',
+          query: {'page': page, 'limit': 30},
+          parseItem: SmsWalletTransaction.fromJson);
+
+  // ---- templates ----
+  Future<List<SmsTemplate>> templates() => _api.get<List<SmsTemplate>>(
+        '/sms/templates',
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(SmsTemplate.fromJson)
+            .toList(),
+      );
+
+  Future<SmsTemplate> createTemplate(
+          {required String name, required String content, SmsTemplateType type = SmsTemplateType.marketing}) =>
+      _api.post<SmsTemplate>('/sms/templates',
+          body: {'name': name, 'content': content, 'type': type.wire},
+          parse: (d) => SmsTemplate.fromJson(d as Map<String, dynamic>));
+
+  Future<void> deleteTemplate(String id) => _api.delete('/sms/templates/$id');
+
+  // ---- segments ----
+  Future<List<CustomerSegment>> segments() => _api.get<List<CustomerSegment>>(
+        '/sms/segments',
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(CustomerSegment.fromJson)
+            .toList(),
+      );
+
+  // ---- campaigns ----
+  Future<Paginated<SmsCampaign>> campaigns({int page = 1}) =>
+      _api.getPaginated('/sms/campaigns',
+          query: {'page': page, 'limit': 25}, parseItem: SmsCampaign.fromJson);
+
+  Future<SmsCampaign> createCampaign(
+          {required String name, required String message, List<String> segmentIds = const []}) =>
+      _api.post<SmsCampaign>('/sms/campaigns',
+          body: {
+            'name': name,
+            'message': message,
+            if (segmentIds.isNotEmpty) 'segmentIds': segmentIds,
+          },
+          parse: (d) => SmsCampaign.fromJson(d as Map<String, dynamic>));
+
+  Future<void> sendCampaign(String id) =>
+      _api.post<void>('/sms/campaigns/$id/send', parse: (_) {});
+
+  Future<void> cancelCampaign(String id) =>
+      _api.post<void>('/sms/campaigns/$id/cancel', parse: (_) {});
+}
+
+final smsRepositoryProvider =
+    Provider<SmsRepository>((ref) => SmsRepository(ref.watch(apiClientProvider)));
+
+final smsDashboardProvider = FutureProvider.autoDispose<SmsDashboardStats>(
+  (ref) => ref.watch(smsRepositoryProvider).dashboard(),
+);
+final smsWalletProvider = FutureProvider.autoDispose<SmsWallet>(
+  (ref) => ref.watch(smsRepositoryProvider).wallet(),
+);
+final smsWalletTxnsProvider =
+    FutureProvider.autoDispose<Paginated<SmsWalletTransaction>>(
+  (ref) => ref.watch(smsRepositoryProvider).walletTransactions(),
+);
+final smsTemplatesProvider = FutureProvider.autoDispose<List<SmsTemplate>>(
+  (ref) => ref.watch(smsRepositoryProvider).templates(),
+);
+final smsSegmentsProvider = FutureProvider.autoDispose<List<CustomerSegment>>(
+  (ref) => ref.watch(smsRepositoryProvider).segments(),
+);
+final smsCampaignsProvider =
+    FutureProvider.autoDispose<Paginated<SmsCampaign>>(
+  (ref) => ref.watch(smsRepositoryProvider).campaigns(),
+);

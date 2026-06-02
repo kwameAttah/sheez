@@ -11,8 +11,13 @@ import '../features/credits/presentation/credits_page.dart';
 import '../features/customers/presentation/customers_page.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/delivery/presentation/delivery_page.dart';
+import '../features/feedback/presentation/feedback_page.dart';
 import '../features/finance/presentation/finance_page.dart';
+import '../features/gifts/presentation/gifts_page.dart';
+import '../features/publiclinks/presentation/publiclinks_page.dart';
 import '../features/reports/presentation/reports_page.dart';
+import '../features/roles/presentation/roles_page.dart';
+import '../features/sms/presentation/sms_page.dart';
 import '../features/users/presentation/users_page.dart';
 import '../features/inventory/presentation/inventory_page.dart';
 import '../features/kds/presentation/kds_page.dart';
@@ -125,6 +130,25 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/users',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: UsersPage())),
+          GoRoute(
+              path: '/sms',
+              pageBuilder: (_, __) => const NoTransitionPage(child: SmsPage())),
+          GoRoute(
+              path: '/gifts',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: GiftsPage())),
+          GoRoute(
+              path: '/feedback',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: FeedbackPage())),
+          GoRoute(
+              path: '/public-links',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: PublicLinksPage())),
+          GoRoute(
+              path: '/roles',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: RolesPage())),
         ],
       ),
     ],

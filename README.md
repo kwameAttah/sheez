@@ -92,9 +92,11 @@ Built in phases, each a self-contained commit:
    driver assign), zones (CRUD), drivers. _(gift orders to follow)_
 5. ✅ **Finance** — transactions (+summary, record), daily cash (reconcile),
    budgets (vs-actual), vendors (CRUD), vendor invoices.
-6. ✅ **Growth & ops (core)** — users (CRUD + reset password), reports hub
-   (top products, by category, payment methods, top customers, low stock),
-   coupons (list/create/status), credits (wallet + activity + packages).
-   _Remaining tail: SMS campaign suite, feedback form builder, roles/permissions
-   editor, public-link analytics, gift orders — these are large, self-contained
-   admin tools that follow the same model→repository→provider→page pattern._
+6. ✅ **Growth & ops** — users (CRUD + reset password), reports hub, coupons,
+   credits, **SMS** (dashboard/campaigns/templates/wallet), **roles &
+   permissions** editor, **feedback** (forms + responses), **online-store**
+   (public-link analytics), **gift packages**.
+
+All six phases are in. The web feedback *form builder* (question/option editing)
+and SMS *segment builder* remain web-only authoring tools; the mobile app
+manages/lists/sends against what they produce.

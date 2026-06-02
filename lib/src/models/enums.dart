@@ -84,6 +84,35 @@ enum SessionStatus {
       .firstWhere((e) => e.wire == v, orElse: () => SessionStatus.closed);
 }
 
+enum SmsCampaignStatus {
+  draft('DRAFT', 'Draft'),
+  scheduled('SCHEDULED', 'Scheduled'),
+  sending('SENDING', 'Sending'),
+  completed('COMPLETED', 'Completed'),
+  cancelled('CANCELLED', 'Cancelled'),
+  failed('FAILED', 'Failed');
+
+  const SmsCampaignStatus(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static SmsCampaignStatus fromWire(String? v) => SmsCampaignStatus.values
+      .firstWhere((e) => e.wire == v, orElse: () => SmsCampaignStatus.draft);
+}
+
+enum SmsTemplateType {
+  marketing('MARKETING', 'Marketing'),
+  orderCash('ORDER_CASH', 'Order (cash)'),
+  orderPaid('ORDER_PAID', 'Order (paid)');
+
+  const SmsTemplateType(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static SmsTemplateType fromWire(String? v) => SmsTemplateType.values
+      .firstWhere((e) => e.wire == v, orElse: () => SmsTemplateType.marketing);
+}
+
 enum CouponType {
   fixedAmount('FIXED_AMOUNT', 'Fixed amount'),
   percentage('PERCENTAGE', 'Percentage'),
