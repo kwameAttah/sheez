@@ -9,8 +9,8 @@ import '../../auth/application/auth_controller.dart';
 import 'nav_destinations.dart';
 
 /// Adaptive chrome around the routed page:
-///  - phones (< 720): bottom [NavigationBar] + a drawer for overflow
-///  - tablets (720–1100): collapsed [NavigationRail]
+///  - phones (< 720): bottom [NavigationBar] (core items + "More") + a drawer
+///  - tablets (720–1100): collapsed [NavigationRail] with every destination
 ///  - desktop (> 1100): extended [NavigationRail] with labels
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.child, required this.location});
@@ -22,12 +22,9 @@ class AppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authControllerProvider).valueOrNull;
     final role = auth?.user?.role ?? UserRole.cashier;
-    final destinations =
-        primaryDestinations.where((d) => d.visibleFor(role)).toList();
 
-    final selectedIndex = _selectedIndex(destinations);
-
-    void go(int index) => context.go(destinations[index].path);
+    final primary = primaryDestinations.where((d) => d.visibleFor(role)).toList();
+    final all = allDestinationsFor(role);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -36,33 +33,24 @@ class AppShell extends ConsumerWidget {
         final extended = width >= 1100;
 
         if (isPhone) {
-          return Scaffold(
-            appBar: _MobileAppBar(auth: auth),
-            drawer: _AppDrawer(destinations: destinations, location: location),
-            body: child,
-            bottomNavigationBar: NavigationBar(
-              selectedIndex: selectedIndex.clamp(0, destinations.length - 1),
-              onDestinationSelected: go,
-              destinations: [
-                for (final d in destinations)
-                  NavigationDestination(
-                    icon: Icon(d.icon),
-                    selectedIcon: Icon(d.selectedIcon),
-                    label: d.label,
-                  ),
-              ],
-            ),
+          return _PhoneScaffold(
+            primary: primary,
+            all: all,
+            location: location,
+            auth: auth,
+            child: child,
           );
         }
 
+        final railIndex = all.indexWhere((d) => location.startsWith(d.path));
         return Scaffold(
           body: Row(
             children: [
               NavigationRail(
                 extended: extended,
                 minExtendedWidth: 212,
-                selectedIndex: selectedIndex < 0 ? null : selectedIndex,
-                onDestinationSelected: go,
+                selectedIndex: railIndex < 0 ? null : railIndex,
+                onDestinationSelected: (i) => context.go(all[i].path),
                 leading: _RailHeader(extended: extended),
                 trailing: Expanded(
                   child: Align(
@@ -74,7 +62,7 @@ class AppShell extends ConsumerWidget {
                   ),
                 ),
                 destinations: [
-                  for (final d in destinations)
+                  for (final d in all)
                     NavigationRailDestination(
                       icon: Icon(d.icon),
                       selectedIcon: Icon(d.selectedIcon),
@@ -90,10 +78,70 @@ class AppShell extends ConsumerWidget {
       },
     );
   }
+}
 
-  int _selectedIndex(List<NavDestination> destinations) {
-    final i = destinations.indexWhere((d) => location.startsWith(d.path));
-    return i;
+class _PhoneScaffold extends StatelessWidget {
+  const _PhoneScaffold({
+    required this.primary,
+    required this.all,
+    required this.location,
+    required this.auth,
+    required this.child,
+  });
+
+  final List<NavDestination> primary;
+  final List<NavDestination> all;
+  final String location;
+  final AuthState? auth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final primaryIndex = primary.indexWhere((d) => location.startsWith(d.path));
+    final onPrimary = primaryIndex >= 0;
+    final hasMore = all.length > primary.length;
+
+    // When the active route isn't a primary one, highlight the "More" slot.
+    final selectedIndex = onPrimary ? primaryIndex : (hasMore ? primary.length : 0);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(auth?.tenant?.name ?? 'Foodbase'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: _AccountButton(auth: auth, extended: false),
+          ),
+        ],
+      ),
+      drawer: _AppDrawer(destinations: all, location: location),
+      body: child,
+      bottomNavigationBar: Builder(
+        builder: (scaffoldContext) => NavigationBar(
+          selectedIndex: selectedIndex,
+          onDestinationSelected: (i) {
+            if (hasMore && i == primary.length) {
+              Scaffold.of(scaffoldContext).openDrawer();
+            } else {
+              context.go(primary[i].path);
+            }
+          },
+          destinations: [
+            for (final d in primary)
+              NavigationDestination(
+                icon: Icon(d.icon),
+                selectedIcon: Icon(d.selectedIcon),
+                label: d.label,
+              ),
+            if (hasMore)
+              const NavigationDestination(
+                icon: Icon(Icons.menu_rounded),
+                label: 'More',
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -124,27 +172,6 @@ class _RailHeader extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _MobileAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _MobileAppBar({required this.auth});
-  final AuthState? auth;
-
-  @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
-
-  @override
-  Widget build(BuildContext context) {
-    return AppBar(
-      title: Text(auth?.tenant?.name ?? 'Foodbase'),
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: _AccountButton(auth: auth, extended: false),
-        ),
-      ],
     );
   }
 }

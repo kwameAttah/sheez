@@ -5,10 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/change_password_page.dart';
 import '../features/auth/presentation/login_page.dart';
+import '../features/categories/presentation/categories_page.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
+import '../features/inventory/presentation/inventory_page.dart';
 import '../features/pos/presentation/pos_page.dart';
 import '../features/products/presentation/products_page.dart';
 import '../features/sales/presentation/sales_page.dart';
+import '../features/settings/presentation/settings_page.dart';
 import '../features/shell/presentation/app_shell.dart';
 
 /// The app router. Its redirect guard is the analogue of the web app's
@@ -61,6 +64,18 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: '/products',
               pageBuilder: (_, __) => const NoTransitionPage(child: ProductsPage())),
+          GoRoute(
+              path: '/categories',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: CategoriesPage())),
+          GoRoute(
+              path: '/inventory',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: InventoryPage())),
+          GoRoute(
+              path: '/settings',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SettingsPage())),
         ],
       ),
     ],

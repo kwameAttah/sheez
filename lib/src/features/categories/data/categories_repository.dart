@@ -1,0 +1,68 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/providers.dart';
+import '../../../models/category.dart';
+
+/// Port of `../client/src/api/categories.ts`.
+class CategoriesRepository {
+  CategoriesRepository(this._api);
+  final ApiClient _api;
+
+  Future<List<Category>> list({bool includeInactive = false}) =>
+      _api.get<List<Category>>(
+        '/categories',
+        query: {'includeInactive': includeInactive},
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(Category.fromJson)
+            .toList(),
+      );
+
+  Future<Category> create({
+    required String name,
+    String? description,
+    String? color,
+    int? sortOrder,
+  }) =>
+      _api.post<Category>(
+        '/categories',
+        body: {
+          'name': name,
+          if (description != null) 'description': description,
+          if (color != null) 'color': color,
+          if (sortOrder != null) 'sortOrder': sortOrder,
+        },
+        parse: (d) => Category.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<Category> update(
+    String id, {
+    String? name,
+    String? description,
+    String? color,
+    int? sortOrder,
+    bool? isActive,
+  }) =>
+      _api.put<Category>(
+        '/categories/$id',
+        body: {
+          if (name != null) 'name': name,
+          if (description != null) 'description': description,
+          if (color != null) 'color': color,
+          if (sortOrder != null) 'sortOrder': sortOrder,
+          if (isActive != null) 'isActive': isActive,
+        },
+        parse: (d) => Category.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<void> delete(String id) => _api.delete('/categories/$id');
+}
+
+final categoriesRepositoryProvider = Provider<CategoriesRepository>(
+  (ref) => CategoriesRepository(ref.watch(apiClientProvider)),
+);
+
+final categoriesListProvider = FutureProvider.autoDispose<List<Category>>(
+  (ref) => ref.watch(categoriesRepositoryProvider).list(includeInactive: true),
+);

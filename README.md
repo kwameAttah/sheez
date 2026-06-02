@@ -82,10 +82,11 @@ flutter test        # model JSON round-trips + cart math
 
 Built in phases, each a self-contained commit:
 
-1. **Foundation + core** — auth, dashboard, POS (session/cart/checkout/receipt),
-   products, sales. ← current
-2. Inventory & catalog — categories, modifiers, inventory, media, tax, settings.
-3. Kitchen & KDS — ingredients, recipes, preparations, waste, kitchens, tables.
+1. ✅ **Foundation + core** — auth, dashboard, POS (session/cart/checkout/
+   receipt), products, sales.
+2. ✅ **Inventory & catalog** — categories (CRUD), inventory (stock levels +
+   adjustments), store/POS settings. _(modifiers, media, tax screens to follow)_
+3. Kitchen & KDS — ingredients, recipes, preparations, waste, kitchens, tables. ← next
 4. Delivery — customers, tiers, zones, orders, drivers, gifts.
 5. Finance — transactions, daily-cash, budgets, vendors, invoices, reports.
 6. Growth & ops — reports, SMS, coupons, credits, feedback, public links,

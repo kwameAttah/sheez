@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/enums.dart';
 
-/// A primary navigation destination shown in the rail / bottom bar.
+/// A primary navigation destination shown in the rail / bottom bar / drawer.
 class NavDestination {
   const NavDestination({
     required this.label,
@@ -23,8 +23,7 @@ class NavDestination {
   bool visibleFor(UserRole role) => roles == null || roles!.contains(role);
 }
 
-/// Phase 1 destinations. Later phases append to this list (inventory, kitchen,
-/// delivery, finance, reports, settings, …) — see the roadmap in README.
+/// Core destinations — shown in the mobile bottom bar and at the top of the rail.
 const primaryDestinations = <NavDestination>[
   NavDestination(
     label: 'Dashboard',
@@ -49,6 +48,36 @@ const primaryDestinations = <NavDestination>[
     path: '/products',
     icon: Icons.inventory_2_outlined,
     selectedIcon: Icons.inventory_2_rounded,
-    roles: [UserRole.admin, UserRole.manager, UserRole.cashier],
   ),
 ];
+
+/// Secondary destinations — shown in the rail and the "More" drawer on phones.
+/// Later phases append here (kitchen, delivery, finance, reports, users…).
+const secondaryDestinations = <NavDestination>[
+  NavDestination(
+    label: 'Categories',
+    path: '/categories',
+    icon: Icons.category_outlined,
+    selectedIcon: Icons.category_rounded,
+    roles: [UserRole.admin, UserRole.manager],
+  ),
+  NavDestination(
+    label: 'Inventory',
+    path: '/inventory',
+    icon: Icons.warehouse_outlined,
+    selectedIcon: Icons.warehouse_rounded,
+    roles: [UserRole.admin, UserRole.manager],
+  ),
+  NavDestination(
+    label: 'Settings',
+    path: '/settings',
+    icon: Icons.settings_outlined,
+    selectedIcon: Icons.settings_rounded,
+    roles: [UserRole.admin, UserRole.manager],
+  ),
+];
+
+List<NavDestination> allDestinationsFor(UserRole role) => [
+      ...primaryDestinations.where((d) => d.visibleFor(role)),
+      ...secondaryDestinations.where((d) => d.visibleFor(role)),
+    ];

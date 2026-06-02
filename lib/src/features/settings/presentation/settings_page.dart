@@ -1,0 +1,248 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/async_value_view.dart';
+import '../../../models/enums.dart';
+import '../../../models/store_settings.dart';
+import '../data/settings_repository.dart';
+
+class SettingsPage extends ConsumerWidget {
+  const SettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(storeSettingsProvider);
+    return Scaffold(
+      body: AsyncValueView<StoreSettings>(
+        value: settings,
+        onRetry: () => ref.invalidate(storeSettingsProvider),
+        data: (s) => _SettingsForm(settings: s),
+      ),
+    );
+  }
+}
+
+class _SettingsForm extends ConsumerStatefulWidget {
+  const _SettingsForm({required this.settings});
+  final StoreSettings settings;
+
+  @override
+  ConsumerState<_SettingsForm> createState() => _SettingsFormState();
+}
+
+class _SettingsFormState extends ConsumerState<_SettingsForm> {
+  late final _name = TextEditingController(text: widget.settings.name);
+  late final _address = TextEditingController(text: widget.settings.address ?? '');
+  late final _phone = TextEditingController(text: widget.settings.phone ?? '');
+  late final _email = TextEditingController(text: widget.settings.email ?? '');
+  late final _symbol = TextEditingController(text: widget.settings.currencySymbol);
+  late final _taxRate =
+      TextEditingController(text: widget.settings.taxRate.toString());
+
+  late bool _taxEnabled = widget.settings.taxEnabled;
+  late OrderType _defaultOrderType = widget.settings.posDefaultOrderType;
+  late PaymentMethod _defaultPayment = widget.settings.posDefaultPayment;
+  late final Map<String, bool> _toggles = {
+    'posShowOrderType': widget.settings.posShowOrderType,
+    'posShowTableSelect': widget.settings.posShowTableSelect,
+    'posShowKitchenNotes': widget.settings.posShowKitchenNotes,
+    'posShowCustomer': widget.settings.posShowCustomer,
+    'posShowPaymentMethod': widget.settings.posShowPaymentMethod,
+    'posShowSplitPayment': widget.settings.posShowSplitPayment,
+    'posShowSmsReceipt': widget.settings.posShowSmsReceipt,
+    'posShowSalesTotal': widget.settings.posShowSalesTotal,
+    'modifiersEnabled': widget.settings.modifiersEnabled,
+    'kitchenRecipesEnabled': widget.settings.kitchenRecipesEnabled,
+  };
+
+  static const _toggleLabels = {
+    'posShowOrderType': 'Show order type on POS',
+    'posShowTableSelect': 'Show table selector',
+    'posShowKitchenNotes': 'Show kitchen notes',
+    'posShowCustomer': 'Show customer field',
+    'posShowPaymentMethod': 'Show payment method',
+    'posShowSplitPayment': 'Allow split payments',
+    'posShowSmsReceipt': 'Offer SMS receipts',
+    'posShowSalesTotal': 'Show running sales total',
+    'modifiersEnabled': 'Enable product modifiers',
+    'kitchenRecipesEnabled': 'Enable kitchen recipes',
+  };
+
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _address, _phone, _email, _symbol, _taxRate]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final patch = {
+      'name': _name.text.trim(),
+      'address': _address.text.trim(),
+      'phone': _phone.text.trim(),
+      'email': _email.text.trim(),
+      'currencySymbol': _symbol.text.trim(),
+      'taxRate': double.tryParse(_taxRate.text.trim()) ?? 0,
+      'taxEnabled': _taxEnabled,
+      'posDefaultOrderType': _defaultOrderType.wire,
+      'posDefaultPayment': _defaultPayment.wire,
+      ..._toggles,
+    };
+    try {
+      await ref.read(settingsRepositoryProvider).update(patch);
+      ref.invalidate(storeSettingsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Settings saved.')));
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        ListView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
+          children: [
+            Text('Settings', style: AppTypography.display(size: 26)),
+            const SizedBox(height: 20),
+            _section('Store details', [
+              _field('Store name', _name),
+              _field('Address', _address),
+              _field('Phone', _phone, keyboard: TextInputType.phone),
+              _field('Email', _email, keyboard: TextInputType.emailAddress),
+            ]),
+            const SizedBox(height: 16),
+            _section('Tax & currency', [
+              Row(
+                children: [
+                  Expanded(child: _field('Currency symbol', _symbol)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      child: _field('Tax rate (%)', _taxRate,
+                          keyboard: TextInputType.number)),
+                ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Charge tax on sales'),
+                value: _taxEnabled,
+                activeColor: AppColors.brand500,
+                onChanged: (v) => setState(() => _taxEnabled = v),
+              ),
+            ]),
+            const SizedBox(height: 16),
+            _section('POS defaults', [
+              _dropdown<OrderType>(
+                'Default order type',
+                _defaultOrderType,
+                OrderType.values,
+                (t) => t.label,
+                (t) => setState(() => _defaultOrderType = t),
+              ),
+              const SizedBox(height: 8),
+              _dropdown<PaymentMethod>(
+                'Default payment',
+                _defaultPayment,
+                PaymentMethod.values,
+                (t) => t.label,
+                (t) => setState(() => _defaultPayment = t),
+              ),
+            ]),
+            const SizedBox(height: 16),
+            _section('POS & feature toggles', [
+              for (final entry in _toggles.entries)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(_toggleLabels[entry.key] ?? entry.key),
+                  value: entry.value,
+                  activeColor: AppColors.brand500,
+                  onChanged: (v) => setState(() => _toggles[entry.key] = v),
+                ),
+            ]),
+          ],
+        ),
+        Positioned(
+          left: 20,
+          right: 20,
+          bottom: 16,
+          child: SizedBox(
+            height: 52,
+            child: FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: _saving
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2.4, color: Colors.white))
+                  : const Icon(Icons.save_rounded),
+              label: const Text('Save changes'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _section(String title, List<Widget> children) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: AppTypography.display(size: 18)),
+          const SizedBox(height: 8),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _field(String label, TextEditingController controller,
+      {TextInputType? keyboard}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboard,
+        decoration: InputDecoration(labelText: label),
+      ),
+    );
+  }
+
+  Widget _dropdown<T>(String label, T value, List<T> options,
+      String Function(T) labelOf, ValueChanged<T> onChanged) {
+    return InputDecorator(
+      decoration: InputDecoration(labelText: label),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          isExpanded: true,
+          value: value,
+          items: [
+            for (final o in options)
+              DropdownMenuItem(value: o, child: Text(labelOf(o))),
+          ],
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
+        ),
+      ),
+    );
+  }
+}
