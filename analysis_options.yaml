@@ -15,3 +15,7 @@ analyzer:
     prefer_const_constructors_in_immutables: ignore
     prefer_const_declarations: ignore
     prefer_const_literals_to_create_immutables: ignore
+    # Deprecation notices are informational on a fast-moving SDK (e.g. Switch
+    # activeColor, ReorderableListView.onReorder). Don't fail CI on them — when a
+    # deprecated member is actually *removed* it becomes a fatal undefined error.
+    deprecated_member_use: ignore
