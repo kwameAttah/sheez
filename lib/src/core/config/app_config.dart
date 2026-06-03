@@ -16,6 +16,21 @@ class AppConfig {
     defaultValue: 'https://gofoodbase.web.app/api',
   );
 
+  /// Origin of the public web storefront (the site that serves `/order/:slug`,
+  /// which customers reach by scanning a store's QR code). Override when the
+  /// public site and API live on different origins:
+  ///
+  /// ```sh
+  /// flutter run --dart-define=PUBLIC_SITE_BASE_URL=https://your-domain
+  /// ```
+  static const String publicSiteBaseUrl = String.fromEnvironment(
+    'PUBLIC_SITE_BASE_URL',
+    defaultValue: 'https://gofoodbase.web.app',
+  );
+
+  /// The public ordering URL a customer lands on after scanning [slug]'s QR.
+  static String publicOrderUrl(String slug) => '$publicSiteBaseUrl/order/$slug';
+
   /// Network timeout for API requests.
   static const Duration requestTimeout = Duration(seconds: 30);
 }

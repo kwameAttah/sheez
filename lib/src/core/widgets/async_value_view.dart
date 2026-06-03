@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../network/api_exception.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import 'skeletons.dart';
 
 /// Renders an [AsyncValue] with consistent loading / error / empty states —
 /// the professional-polish baseline applied across every data screen.
@@ -28,7 +29,7 @@ class AsyncValueView<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return value.when(
-      loading: () => loading ?? const Center(child: CircularProgressIndicator()),
+      loading: () => loading ?? const SkeletonList(),
       error: (err, _) => ErrorState(
         message: err is ApiException ? err.message : 'Something went wrong.',
         onRetry: onRetry,

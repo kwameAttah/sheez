@@ -8,6 +8,7 @@ import '../../../core/utils/json_utils.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/skeletons.dart';
 import '../data/reports_repository.dart';
 
 class ReportsPage extends ConsumerWidget {
@@ -109,8 +110,7 @@ class _ReportSection extends ConsumerWidget {
           const SizedBox(height: 10),
           AsyncValueView<List<Map<String, dynamic>>>(
             value: data,
-            loading: const SizedBox(
-                height: 80, child: Center(child: CircularProgressIndicator())),
+            loading: const SizedBox(height: 80, child: SkeletonLines(lines: 2)),
             isEmpty: (d) => d.isEmpty,
             empty: const _EmptyRow(),
             data: (rows) => AppCard(

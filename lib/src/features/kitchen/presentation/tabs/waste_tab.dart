@@ -8,6 +8,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/async_value_view.dart';
 import '../../../../core/widgets/money_text.dart';
+import '../../../../core/widgets/skeletons.dart';
 import '../../../../models/enums.dart';
 import '../../../../models/kitchen.dart';
 import '../../../../models/waste.dart';
@@ -207,7 +208,7 @@ class _WasteEditorState extends ConsumerState<_WasteEditor> {
             kitchens.maybeWhen(
               data: (list) => _idDropdown<Kitchen>('Kitchen', list, _kitchenId,
                   (k) => k.id, (k) => k.name, (id) => setState(() => _kitchenId = id)),
-              orElse: () => const LinearProgressIndicator(),
+              orElse: () => const SkeletonField(),
             ),
             const SizedBox(height: 14),
             ingredients.maybeWhen(
@@ -219,7 +220,7 @@ class _WasteEditorState extends ConsumerState<_WasteEditor> {
                   _unit = ing.unit;
                 });
               }),
-              orElse: () => const LinearProgressIndicator(),
+              orElse: () => const SkeletonField(),
             ),
             const SizedBox(height: 14),
             Row(

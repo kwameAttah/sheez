@@ -8,30 +8,33 @@ class AppColors {
   const AppColors._();
 
   // ---- brand (terracotta) — primary ----
-  static const brand50 = Color(0xFFFEF7F0);
-  static const brand100 = Color(0xFFFCEEDE);
-  static const brand200 = Color(0xFFF8D9BA);
-  static const brand300 = Color(0xFFF3BF8C);
-  static const brand400 = Color(0xFFEC9C5C);
-  static const brand500 = Color(0xFFE67E3A);
-  static const brand600 = Color(0xFFD7632E);
-  static const brand700 = Color(0xFFB34B27);
-  static const brand800 = Color(0xFF8F3D27);
-  static const brand900 = Color(0xFF743423);
-  static const brand950 = Color(0xFF3E1810);
+  // Re-centered on the goFoodBase logo terracotta (#E04818); the darkest stop
+  // is the logo's wordmark/bowl brown (#381000).
+  static const brand50 = Color(0xFFFEF3EE);
+  static const brand100 = Color(0xFFFCE1D4);
+  static const brand200 = Color(0xFFF9C2A6);
+  static const brand300 = Color(0xFFF49A6E);
+  static const brand400 = Color(0xFFEC6E3A);
+  static const brand500 = Color(0xFFE04818);
+  static const brand600 = Color(0xFFC03A12);
+  static const brand700 = Color(0xFF9C2F12);
+  static const brand800 = Color(0xFF7A2814);
+  static const brand900 = Color(0xFF5C2113);
+  static const brand950 = Color(0xFF381000);
 
   // ---- sage (green) — secondary ----
-  static const sage50 = Color(0xFFF6F7F4);
-  static const sage100 = Color(0xFFE3E7DC);
-  static const sage200 = Color(0xFFC8D0BC);
-  static const sage300 = Color(0xFFA6B394);
-  static const sage400 = Color(0xFF859671);
-  static const sage500 = Color(0xFF677A54);
-  static const sage600 = Color(0xFF506141);
-  static const sage700 = Color(0xFF404C35);
-  static const sage800 = Color(0xFF353F2E);
-  static const sage900 = Color(0xFF2E3628);
-  static const sage950 = Color(0xFF171C13);
+  // Re-centered on the goFoodBase logo leaf green (#186838).
+  static const sage50 = Color(0xFFEEF6F0);
+  static const sage100 = Color(0xFFD6EADD);
+  static const sage200 = Color(0xFFABD3B9);
+  static const sage300 = Color(0xFF75B68C);
+  static const sage400 = Color(0xFF3F9460);
+  static const sage500 = Color(0xFF186838);
+  static const sage600 = Color(0xFF14542E);
+  static const sage700 = Color(0xFF124426);
+  static const sage800 = Color(0xFF103820);
+  static const sage900 = Color(0xFF0E2E1B);
+  static const sage950 = Color(0xFF06160C);
 
   // ---- cream — surfaces / background ----
   static const cream50 = Color(0xFFFEFDFB);
@@ -65,7 +68,7 @@ class AppColors {
   static const danger = Color(0xFFC23B3B);
   static const info = Color(0xFF3B7BC2);
 
-  static const MaterialColor brand = MaterialColor(0xFFE67E3A, {
+  static const MaterialColor brand = MaterialColor(0xFFE04818, {
     50: brand50,
     100: brand100,
     200: brand200,

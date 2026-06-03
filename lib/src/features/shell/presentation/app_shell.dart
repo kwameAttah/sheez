@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_typography.dart';
 import '../../../models/enums.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../offline/presentation/offline_banner.dart';
 import '../../offline/presentation/sync_status_bar.dart';
 import 'nav_destinations.dart';
 
@@ -84,7 +84,14 @@ class AppShell extends ConsumerWidget {
                 ),
               ),
               const VerticalDivider(width: 1),
-              Expanded(child: child),
+              Expanded(
+                child: Column(
+                  children: [
+                    const OfflineBanner(),
+                    Expanded(child: child),
+                  ],
+                ),
+              ),
             ],
           ),
         );
@@ -119,7 +126,7 @@ class _PhoneScaffold extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(auth?.tenant?.name ?? 'Foodbase'),
+        title: Text(auth?.tenant?.name ?? 'goFoodBase'),
         actions: [
           const Padding(
             padding: EdgeInsets.only(right: 4),
@@ -132,7 +139,12 @@ class _PhoneScaffold extends StatelessWidget {
         ],
       ),
       drawer: _AppDrawer(destinations: all, location: location),
-      body: child,
+      body: Column(
+        children: [
+          const OfflineBanner(),
+          Expanded(child: child),
+        ],
+      ),
       bottomNavigationBar: Builder(
         builder: (scaffoldContext) => NavigationBar(
           selectedIndex: selectedIndex,
@@ -173,27 +185,15 @@ class _RailHeader extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                      colors: [AppColors.brand400, AppColors.brand600]),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: const Icon(Icons.restaurant_rounded,
-                    color: Colors.white, size: 20),
-              ),
-              if (extended) ...[
-                const SizedBox(width: 10),
-                Text('Foodbase', style: AppTypography.display(size: 20)),
-              ],
-            ],
-          ),
-          const SizedBox(height: 12),
+          // Only render the wide logo lockup when the rail is expanded;
+          // collapsed, the strip is too narrow for it, so we hide it.
+          if (extended)
+            Image.asset(
+              'assets/go-foodbase-logo.png',
+              height: 28,
+              fit: BoxFit.contain,
+            ),
+          if (extended) const SizedBox(height: 12),
           const SyncStatusChip(),
         ],
       ),

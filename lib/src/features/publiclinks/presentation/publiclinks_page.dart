@@ -7,6 +7,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../data/publiclinks_repository.dart';
+import 'storefront_qr_card.dart';
 
 class PublicLinksPage extends ConsumerWidget {
   const PublicLinksPage({super.key});
@@ -23,9 +24,13 @@ class PublicLinksPage extends ConsumerWidget {
         padding: const EdgeInsets.all(20),
         children: [
           Text('Online store', style: AppTypography.display(size: 26)),
-          const Text('Public ordering link analytics',
+          const Text('Your public QR ordering link and its analytics',
               style: TextStyle(color: AppColors.charcoal500)),
           const SizedBox(height: 20),
+          const StorefrontQrCard(),
+          const SizedBox(height: 24),
+          Text('Performance', style: AppTypography.display(size: 18)),
+          const SizedBox(height: 12),
           AsyncValueView<PublicLinkDashboard>(
             value: dash,
             onRetry: () => ref.invalidate(publicLinkDashboardProvider),

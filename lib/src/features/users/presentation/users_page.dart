@@ -120,7 +120,9 @@ class _UserTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.cream100),
       ),
-      child: ListTile(
+      child: Material(
+        color: Colors.transparent,
+        child: ListTile(
         onTap: onTap,
         leading: CircleAvatar(
           backgroundColor: AppColors.brand50,
@@ -147,6 +149,7 @@ class _UserTile extends StatelessWidget {
           tooltip: 'Reset password',
           onPressed: onReset,
         ),
+      ),
       ),
     );
   }

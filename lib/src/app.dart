@@ -11,7 +11,7 @@ class FoodbaseApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(goRouterProvider);
     return MaterialApp.router(
-      title: 'Foodbase',
+      title: 'goFoodBase',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       routerConfig: router,

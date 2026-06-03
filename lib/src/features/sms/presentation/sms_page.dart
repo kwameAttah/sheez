@@ -9,6 +9,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/skeletons.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/enums.dart';
 import '../../../models/sms.dart';
@@ -363,7 +364,7 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                     ),
                 ],
               ),
-              orElse: () => const LinearProgressIndicator(),
+              orElse: () => const SkeletonField(),
             ),
             const SizedBox(height: 20),
             SizedBox(
@@ -511,8 +512,7 @@ class _WalletTab extends ConsumerWidget {
         AsyncValueView<SmsWallet>(
           value: wallet,
           onRetry: () => ref.invalidate(smsWalletProvider),
-          loading: const SizedBox(
-              height: 120, child: Center(child: CircularProgressIndicator())),
+          loading: const SizedBox(height: 120, child: SkeletonLines(lines: 2)),
           data: (w) => Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(

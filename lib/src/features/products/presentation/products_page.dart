@@ -10,6 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/skeletons.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/category.dart';
 import '../../../models/product.dart';
@@ -455,7 +456,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
                 ],
                 onChanged: (v) => setState(() => _categoryId = v),
               ),
-              loading: () => const LinearProgressIndicator(),
+              loading: () => const SkeletonField(),
               error: (_, __) => const SizedBox.shrink(),
             ),
             const SizedBox(height: 12),

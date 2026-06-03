@@ -7,6 +7,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/skeletons.dart';
 import '../../../models/credit.dart';
 import '../data/credits_repository.dart';
 
@@ -33,8 +34,7 @@ class CreditsPage extends ConsumerWidget {
           AsyncValueView<CreditWallet>(
             value: wallet,
             onRetry: () => ref.invalidate(creditWalletProvider),
-            loading: const SizedBox(
-                height: 120, child: Center(child: CircularProgressIndicator())),
+            loading: const SizedBox(height: 120, child: SkeletonLines(lines: 2)),
             data: (w) => Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(

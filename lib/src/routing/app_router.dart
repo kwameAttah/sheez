@@ -27,6 +27,7 @@ import '../features/pos/presentation/pos_page.dart';
 import '../features/products/presentation/products_page.dart';
 import '../features/sales/presentation/sales_page.dart';
 import '../features/settings/presentation/settings_page.dart';
+import '../features/splash/presentation/splash_page.dart';
 import '../features/tables/presentation/tables_page.dart';
 import '../features/shell/presentation/app_shell.dart';
 
@@ -39,9 +40,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
   ref.onDispose(notifier.dispose);
 
   return GoRouter(
-    initialLocation: '/dashboard',
+    initialLocation: '/splash',
     refreshListenable: notifier,
     redirect: (context, state) {
+      // The splash screen owns leaving itself (see SplashPage); never bounce it.
+      if (state.matchedLocation == '/splash') return null;
+
       final auth = ref.read(authControllerProvider);
       // While the first auth resolution is in flight, don't bounce routes.
       if (auth.isLoading && !auth.hasValue) return null;
@@ -60,6 +64,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(path: '/splash', builder: (_, __) => const SplashPage()),
       GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
       GoRoute(
           path: '/change-password',

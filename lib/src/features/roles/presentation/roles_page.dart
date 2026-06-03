@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/skeletons.dart';
 import '../../../models/enums.dart';
 import '../data/roles_repository.dart';
 
@@ -95,7 +96,7 @@ class _RolesPageState extends ConsumerState<RolesPage> {
               onRetry: () => ref.invalidate(permissionGroupsProvider),
               data: (list) {
                 if (_selected == null) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const SkeletonList();
                 }
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
@@ -112,7 +113,9 @@ class _RolesPageState extends ConsumerState<RolesPage> {
                       ),
                       AppCard(
                         padding: EdgeInsets.zero,
-                        child: Column(
+                        child: Material(
+                          color: Colors.transparent,
+                          child: Column(
                           children: [
                             for (var i = 0; i < g.permissions.length; i++) ...[
                               if (i > 0) const Divider(height: 1),
@@ -134,6 +137,7 @@ class _RolesPageState extends ConsumerState<RolesPage> {
                               ),
                             ],
                           ],
+                          ),
                         ),
                       ),
                     ],

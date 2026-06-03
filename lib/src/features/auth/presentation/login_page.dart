@@ -100,7 +100,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         children: [
                           Text('Welcome back', style: AppTypography.display(size: 26)),
                           const SizedBox(height: 4),
-                          const Text('Sign in to your Foodbase store',
+                          const Text('Sign in to your goFoodBase store',
                               style: TextStyle(color: AppColors.charcoal500)),
                           const SizedBox(height: 24),
                           if (_error != null) _errorBanner(_error!),
@@ -170,22 +170,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Widget _brandMark() {
-    return Column(
-      children: [
-        Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppColors.brand400, AppColors.brand600],
-            ),
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: const Icon(Icons.restaurant_rounded, color: Colors.white, size: 32),
-        ),
-        const SizedBox(height: 14),
-        Text('Foodbase', style: AppTypography.display(size: 30)),
-      ],
+    return Image.asset(
+      'assets/go-foodbase-logo.png',
+      width: 220,
+      fit: BoxFit.contain,
     );
   }
 

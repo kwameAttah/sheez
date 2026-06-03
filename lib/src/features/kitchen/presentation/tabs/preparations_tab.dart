@@ -8,6 +8,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/async_value_view.dart';
 import '../../../../core/widgets/money_text.dart';
+import '../../../../core/widgets/skeletons.dart';
 import '../../../../core/widgets/status_chip.dart';
 import '../../../../models/enums.dart';
 import '../../../../models/kitchen.dart';
@@ -234,7 +235,7 @@ class _PrepEditorState extends ConsumerState<_PrepEditor> {
               (k) => k.name,
               (id) => setState(() => _kitchenId = id),
             ),
-            orElse: () => const LinearProgressIndicator(),
+            orElse: () => const SkeletonField(),
           ),
           const SizedBox(height: 14),
           recipes.maybeWhen(
@@ -246,7 +247,7 @@ class _PrepEditorState extends ConsumerState<_PrepEditor> {
               (r) => r.name,
               (id) => setState(() => _recipeId = id),
             ),
-            orElse: () => const LinearProgressIndicator(),
+            orElse: () => const SkeletonField(),
           ),
           const SizedBox(height: 14),
           TextField(
