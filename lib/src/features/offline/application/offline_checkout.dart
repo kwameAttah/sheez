@@ -8,7 +8,7 @@ import '../../pos/data/pos_repository.dart';
 import '../data/cache_store.dart';
 import '../data/sync_models.dart';
 
-final _uuid = Uuid();
+const _uuid = Uuid();
 
 /// Builds offline transactions and writes them to the outbox + local cache.
 /// Authoritative totals/receipt are (re)computed server-side at sync time; the

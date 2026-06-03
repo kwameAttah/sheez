@@ -97,8 +97,8 @@ void main() {
       ]);
 
       final cart = CartState(lines: [CartLine(product: p, quantity: 2)]);
-      final input = CreateSaleInput(
-        items: const [CreateSaleLine(productId: 'p1', quantity: 2)],
+      const input = CreateSaleInput(
+        items: [CreateSaleLine(productId: 'p1', quantity: 2)],
         paymentMethod: PaymentMethod.cash,
         amountPaid: 25,
       );
@@ -134,8 +134,8 @@ void main() {
       ]);
       final cart = CartState(lines: [CartLine(product: p, quantity: 1)]);
       final sale = await OfflineCheckout(cache).enqueueSale(
-        input: CreateSaleInput(
-          items: const [CreateSaleLine(productId: 'p1', quantity: 1)],
+        input: const CreateSaleInput(
+          items: [CreateSaleLine(productId: 'p1', quantity: 1)],
           paymentMethod: PaymentMethod.cash,
           amountPaid: 10,
         ),
