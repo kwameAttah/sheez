@@ -58,44 +58,60 @@ class _StatsContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cards = <Widget>[
+      _StatCard(
+        label: "Today's sales",
+        value: Formatters.money(stats.todaySales),
+        icon: Icons.payments_rounded,
+        tone: AppColors.brand500,
+      ),
+      _StatCard(
+        label: 'Transactions',
+        value: Formatters.number(stats.todayTransactions),
+        icon: Icons.receipt_long_rounded,
+        tone: AppColors.sage500,
+      ),
+      _StatCard(
+        label: 'This week',
+        value: Formatters.money(stats.weekSales),
+        icon: Icons.calendar_view_week_rounded,
+        tone: AppColors.info,
+      ),
+      _StatCard(
+        label: 'Low stock',
+        value: Formatters.number(stats.lowStockCount),
+        icon: Icons.warning_amber_rounded,
+        tone: AppColors.warning,
+      ),
+    ];
     return Column(
       children: [
         LayoutBuilder(
           builder: (context, c) {
-            final cols = c.maxWidth > 900 ? 4 : (c.maxWidth > 560 ? 2 : 1);
+            // Mobile: horizontal carousel of stat cards.
+            if (c.maxWidth <= 560) {
+              return SizedBox(
+                height: 140,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.zero,
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: cards.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  itemBuilder: (_, i) => SizedBox(width: 150, child: cards[i]),
+                ),
+              );
+            }
+            // Tablet / desktop: responsive grid.
+            final cols = c.maxWidth > 900 ? 4 : 2;
             return GridView.count(
               crossAxisCount: cols,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               mainAxisSpacing: 14,
               crossAxisSpacing: 14,
-              childAspectRatio: cols == 1 ? 3.4 : 1.7,
-              children: [
-                _StatCard(
-                  label: "Today's sales",
-                  value: Formatters.money(stats.todaySales),
-                  icon: Icons.payments_rounded,
-                  tone: AppColors.brand500,
-                ),
-                _StatCard(
-                  label: 'Transactions',
-                  value: Formatters.number(stats.todayTransactions),
-                  icon: Icons.receipt_long_rounded,
-                  tone: AppColors.sage500,
-                ),
-                _StatCard(
-                  label: 'This week',
-                  value: Formatters.money(stats.weekSales),
-                  icon: Icons.calendar_view_week_rounded,
-                  tone: AppColors.info,
-                ),
-                _StatCard(
-                  label: 'Low stock',
-                  value: Formatters.number(stats.lowStockCount),
-                  icon: Icons.warning_amber_rounded,
-                  tone: AppColors.warning,
-                ),
-              ],
+              childAspectRatio: 1.6,
+              children: cards,
             );
           },
         ),

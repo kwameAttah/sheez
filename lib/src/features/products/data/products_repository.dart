@@ -46,6 +46,23 @@ class ProductsRepository {
             .map(Product.fromJson)
             .toList(),
       );
+
+  // ---- write paths (POST/PUT/DELETE /products) ----
+
+  Future<Product> create(Map<String, dynamic> input) => _api.post<Product>(
+        '/products',
+        body: input,
+        parse: (d) => Product.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<Product> update(String id, Map<String, dynamic> input) =>
+      _api.put<Product>(
+        '/products/$id',
+        body: input,
+        parse: (d) => Product.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<void> deleteProduct(String id) => _api.delete('/products/$id');
 }
 
 final productsRepositoryProvider = Provider<ProductsRepository>(

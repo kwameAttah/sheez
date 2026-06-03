@@ -93,6 +93,13 @@ const secondaryDestinations = <NavDestination>[
     roles: [UserRole.admin, UserRole.manager],
   ),
   NavDestination(
+    label: 'Media',
+    path: '/media',
+    icon: Icons.photo_library_outlined,
+    selectedIcon: Icons.photo_library_rounded,
+    roles: [UserRole.admin, UserRole.manager],
+  ),
+  NavDestination(
     label: 'Kitchen',
     path: '/kitchen',
     icon: Icons.soup_kitchen_outlined,

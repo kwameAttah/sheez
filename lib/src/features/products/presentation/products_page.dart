@@ -4,13 +4,17 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/status_chip.dart';
+import '../../../models/category.dart';
 import '../../../models/product.dart';
+import '../../categories/data/categories_repository.dart';
+import '../../media/presentation/media_picker.dart';
 import '../data/products_repository.dart';
 
 class ProductsPage extends ConsumerStatefulWidget {
@@ -51,6 +55,11 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
               Expanded(
                 child: Text('Products', style: AppTypography.display(size: 26)),
               ),
+              FilledButton.icon(
+                onPressed: () => _openProductForm(context),
+                icon: const Icon(Icons.add_rounded, size: 20),
+                label: const Text('Add'),
+              ),
             ],
           ),
         ),
@@ -81,7 +90,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
             isEmpty: (d) => d.items.isEmpty,
             empty: const EmptyState(
               title: 'No products found',
-              message: 'Try a different search, or add products from the web admin.',
+              message: 'Try a different search, or tap Add to create a product.',
               icon: Icons.inventory_2_rounded,
             ),
             data: (page) => RefreshIndicator(
@@ -93,7 +102,11 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                 itemCount: page.items.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (_, i) => _ProductTile(product: page.items[i]),
+                itemBuilder: (_, i) => InkWell(
+                  onTap: () => _openProductForm(context, product: page.items[i]),
+                  borderRadius: BorderRadius.circular(16),
+                  child: _ProductTile(product: page.items[i]),
+                ),
               ),
             ),
           ),
@@ -189,4 +202,327 @@ class _ProductTile extends StatelessWidget {
         color: AppColors.cream100,
         child: const Icon(Icons.fastfood_rounded, color: AppColors.cream700),
       );
+}
+
+/// Opens the create/edit product sheet. Pass [product] to edit, omit to create.
+void _openProductForm(BuildContext context, {Product? product}) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (_) => _ProductFormSheet(product: product),
+  );
+}
+
+class _ProductFormSheet extends ConsumerStatefulWidget {
+  const _ProductFormSheet({this.product});
+  final Product? product;
+
+  @override
+  ConsumerState<_ProductFormSheet> createState() => _ProductFormSheetState();
+}
+
+class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
+  late final TextEditingController _name;
+  late final TextEditingController _sku;
+  late final TextEditingController _barcode;
+  late final TextEditingController _cost;
+  late final TextEditingController _price;
+  late final TextEditingController _qty;
+  late final TextEditingController _minStock;
+  String? _categoryId;
+  String? _imageUrl;
+  late bool _giftOnly;
+  bool _submitting = false;
+  String? _error;
+
+  bool get _isEdit => widget.product != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.product;
+    _name = TextEditingController(text: p?.name ?? '');
+    _sku = TextEditingController(text: p?.sku ?? '');
+    _barcode = TextEditingController(text: p?.barcode ?? '');
+    _cost = TextEditingController(text: p != null ? _fmt(p.costPrice) : '');
+    _price = TextEditingController(text: p != null ? _fmt(p.sellingPrice) : '');
+    _qty = TextEditingController(text: p != null ? _fmt(p.quantity) : '');
+    _minStock = TextEditingController(text: p != null ? _fmt(p.minStock) : '5');
+    _categoryId = p?.categoryId;
+    _imageUrl = p?.image;
+    _giftOnly = p?.giftOnly ?? false;
+  }
+
+  String _fmt(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _sku.dispose();
+    _barcode.dispose();
+    _cost.dispose();
+    _price.dispose();
+    _qty.dispose();
+    _minStock.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    final price = double.tryParse(_price.text.trim());
+    if (name.isEmpty) {
+      setState(() => _error = 'Name is required.');
+      return;
+    }
+    if (price == null) {
+      setState(() => _error = 'Enter a valid selling price.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    final input = <String, dynamic>{
+      'name': name,
+      'sellingPrice': price,
+      'giftOnly': _giftOnly,
+      if (_sku.text.trim().isNotEmpty) 'sku': _sku.text.trim(),
+      if (_barcode.text.trim().isNotEmpty) 'barcode': _barcode.text.trim(),
+      if (_cost.text.trim().isNotEmpty)
+        'costPrice': double.tryParse(_cost.text.trim()) ?? 0,
+      if (_qty.text.trim().isNotEmpty)
+        'quantity': double.tryParse(_qty.text.trim()) ?? 0,
+      if (_minStock.text.trim().isNotEmpty)
+        'minStock': double.tryParse(_minStock.text.trim()) ?? 0,
+      if (_categoryId != null) 'categoryId': _categoryId,
+      if (_isEdit) 'image': _imageUrl ?? '',
+      if (!_isEdit && _imageUrl != null && _imageUrl!.isNotEmpty)
+        'image': _imageUrl,
+    };
+    try {
+      final repo = ref.read(productsRepositoryProvider);
+      if (_isEdit) {
+        await repo.update(widget.product!.id, input);
+      } else {
+        await repo.create(input);
+      }
+      ref.invalidate(productListProvider);
+      if (mounted) Navigator.pop(context);
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete product?'),
+        content: Text('"${widget.product!.name}" will be removed.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await ref.read(productsRepositoryProvider).deleteProduct(widget.product!.id);
+      ref.invalidate(productListProvider);
+      if (mounted) Navigator.pop(context);
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _pickImage() async {
+    final url = await pickMediaUrl(context);
+    if (url != null && mounted) setState(() => _imageUrl = url);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final categories = ref.watch(categoriesListProvider);
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(_isEdit ? 'Edit product' : 'New product',
+                style: AppTypography.display(size: 22)),
+            const SizedBox(height: 16),
+            if (_error != null) ...[
+              Text(_error!, style: const TextStyle(color: AppColors.danger)),
+              const SizedBox(height: 12),
+            ],
+            // Product image — chosen from the media library (no inline upload).
+            Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 56,
+                    height: 56,
+                    color: AppColors.cream100,
+                    child: (_imageUrl != null && _imageUrl!.isNotEmpty)
+                        ? CachedNetworkImage(
+                            imageUrl: _imageUrl!,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => const Icon(
+                                Icons.broken_image_rounded,
+                                color: AppColors.cream700),
+                          )
+                        : const Icon(Icons.image_outlined,
+                            color: AppColors.cream700),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    (_imageUrl != null && _imageUrl!.isNotEmpty)
+                        ? 'Image selected'
+                        : 'No image',
+                    style: const TextStyle(color: AppColors.charcoal500),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _pickImage,
+                  child: Text((_imageUrl != null && _imageUrl!.isNotEmpty)
+                      ? 'Change'
+                      : 'Choose from media'),
+                ),
+                if (_imageUrl != null && _imageUrl!.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Remove image',
+                    onPressed: () => setState(() => _imageUrl = null),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Name *')),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                  child: TextField(
+                      controller: _sku,
+                      decoration: const InputDecoration(labelText: 'SKU'))),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: TextField(
+                      controller: _barcode,
+                      decoration:
+                          const InputDecoration(labelText: 'Barcode'))),
+            ]),
+            const SizedBox(height: 12),
+            categories.when(
+              data: (cats) => DropdownButtonFormField<String?>(
+                initialValue: _categoryId,
+                decoration: const InputDecoration(labelText: 'Category'),
+                items: [
+                  const DropdownMenuItem<String?>(
+                      value: null, child: Text('No category')),
+                  for (final Category c in cats)
+                    DropdownMenuItem<String?>(
+                        value: c.id, child: Text(c.name)),
+                ],
+                onChanged: (v) => setState(() => _categoryId = v),
+              ),
+              loading: () => const LinearProgressIndicator(),
+              error: (_, __) => const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                  child: TextField(
+                      controller: _cost,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true),
+                      decoration:
+                          const InputDecoration(labelText: 'Cost price'))),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: TextField(
+                      controller: _price,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true),
+                      decoration: const InputDecoration(
+                          labelText: 'Selling price *'))),
+            ]),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                  child: TextField(
+                      controller: _qty,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true),
+                      decoration:
+                          const InputDecoration(labelText: 'Current stock'))),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: TextField(
+                      controller: _minStock,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true),
+                      decoration:
+                          const InputDecoration(labelText: 'Min stock'))),
+            ]),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Gift only'),
+              subtitle:
+                  const Text('Only appears in gift packages, not in POS'),
+              value: _giftOnly,
+              onChanged: (v) => setState(() => _giftOnly = v),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _submitting ? null : _save,
+              child: _submitting
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text(_isEdit ? 'Save changes' : 'Create product'),
+            ),
+            if (_isEdit) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _submitting ? null : _delete,
+                child: const Text('Delete product',
+                    style: TextStyle(color: AppColors.danger)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

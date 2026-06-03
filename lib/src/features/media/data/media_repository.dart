@@ -1,0 +1,65 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_response.dart';
+import '../../../core/providers.dart';
+import '../../../models/media.dart';
+
+/// Port of `../client/src/api/media.ts`. All endpoints run inside the tenant
+/// context server-side, so media is isolated per tenant automatically.
+class MediaRepository {
+  MediaRepository(this._api);
+  final ApiClient _api;
+
+  Future<Paginated<Media>> list({String? search, int page = 1, int limit = 60}) =>
+      _api.getPaginated<Media>(
+        '/media',
+        query: {
+          if (search != null && search.isNotEmpty) 'search': search,
+          'page': page,
+          'limit': limit,
+        },
+        parseItem: Media.fromJson,
+      );
+
+  /// Upload a file's bytes to the tenant's media library.
+  Future<Media> upload(
+    Uint8List bytes,
+    String filename, {
+    String? mimeType,
+    String? folder,
+    String? alt,
+  }) {
+    final form = FormData.fromMap({
+      'file': MultipartFile.fromBytes(
+        bytes,
+        filename: filename,
+        contentType: mimeType != null ? DioMediaType.parse(mimeType) : null,
+      ),
+      if (folder != null && folder.isNotEmpty) 'folder': folder,
+      if (alt != null && alt.isNotEmpty) 'alt': alt,
+    });
+    return _api.post<Media>(
+      '/media/upload',
+      body: form,
+      parse: (d) => Media.fromJson(d as Map<String, dynamic>),
+    );
+  }
+
+  Future<void> deleteMedia(String id) => _api.delete('/media/$id');
+}
+
+final mediaRepositoryProvider = Provider<MediaRepository>(
+  (ref) => MediaRepository(ref.watch(apiClientProvider)),
+);
+
+/// Current media search query (client state).
+final mediaSearchProvider = StateProvider.autoDispose<String>((ref) => '');
+
+final mediaListProvider = FutureProvider.autoDispose<Paginated<Media>>((ref) {
+  final search = ref.watch(mediaSearchProvider);
+  return ref.watch(mediaRepositoryProvider).list(search: search);
+});

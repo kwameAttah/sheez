@@ -35,6 +35,9 @@ dependencies:
   collection: ^1.18.0
   cached_network_image: ^3.4.1
 
+  # Image selection for the media-library upload (web + mobile + desktop).
+  image_picker: ^1.1.2
+
   # Offline POS — local cache + outbox queue (Hive), connectivity detection,
   # and client-generated idempotency keys. See lib/src/features/offline/.
   hive_ce: ^2.0.0

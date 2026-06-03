@@ -22,6 +22,7 @@ import '../features/users/presentation/users_page.dart';
 import '../features/inventory/presentation/inventory_page.dart';
 import '../features/kds/presentation/kds_page.dart';
 import '../features/kitchen/presentation/kitchen_page.dart';
+import '../features/media/presentation/media_gallery_page.dart';
 import '../features/pos/presentation/pos_page.dart';
 import '../features/products/presentation/products_page.dart';
 import '../features/sales/presentation/sales_page.dart';
@@ -79,6 +80,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: '/products',
               pageBuilder: (_, __) => const NoTransitionPage(child: ProductsPage())),
+          GoRoute(
+              path: '/media',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: MediaGalleryPage())),
           GoRoute(
               path: '/categories',
               pageBuilder: (_, __) =>

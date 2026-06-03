@@ -123,8 +123,16 @@ class PosRepository {
 
   Future<POSSession?> getCurrentSession() async {
     try {
-      final raw = await _api.get<Map<String, dynamic>?>(
+      // Prefer the signed-in user's own session; if they have none, fall back
+      // to the store's open session so an already-running register is picked
+      // up (and can be continued/closed) instead of prompting to open a new
+      // one — only a single session can be open at a time.
+      var raw = await _api.get<Map<String, dynamic>?>(
         '/pos/sessions/current',
+        parse: (d) => d is Map<String, dynamic> ? d : null,
+      );
+      raw ??= await _api.get<Map<String, dynamic>?>(
+        '/pos/sessions/open',
         parse: (d) => d is Map<String, dynamic> ? d : null,
       );
       // Cache the open session so the register still opens when offline.
