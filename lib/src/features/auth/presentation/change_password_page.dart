@@ -108,6 +108,15 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
                             : const Text('Update password'),
                       ),
                     ),
+                    const SizedBox(height: 4),
+                    TextButton(
+                      onPressed: _submitting
+                          ? null
+                          : () => ref
+                              .read(authControllerProvider.notifier)
+                              .logout(),
+                      child: const Text('Sign out'),
+                    ),
                   ],
                 ),
               ),

@@ -7,7 +7,13 @@ import '../../../models/enums.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../offline/presentation/offline_banner.dart';
 import '../../offline/presentation/sync_status_bar.dart';
+import '../../roles/data/roles_repository.dart';
 import 'nav_destinations.dart';
+
+/// Whether the nav chrome is revealed while on the immersive POS screen.
+/// POS hides the rail / bottom bar by default for a full-screen register; the
+/// in-page menu button flips this to bring navigation back.
+final posMenuRevealedProvider = StateProvider<bool>((_) => false);
 
 /// Adaptive chrome around the routed page:
 ///  - phones (< 720): bottom [NavigationBar] (core items + "More") + a drawer
@@ -23,9 +29,23 @@ class AppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authControllerProvider).valueOrNull;
     final role = auth?.user?.role ?? UserRole.cashier;
+    final permissions =
+        ref.watch(myPermissionsProvider).valueOrNull ?? const <String>{};
 
-    final primary = primaryDestinations.where((d) => d.visibleFor(role)).toList();
-    final all = allDestinationsFor(role);
+    final primary = primaryDestinations
+        .where((d) => d.visibleFor(role, permissions))
+        .toList();
+    final all = allDestinationsFor(role, permissions);
+
+    final onPos = location.startsWith('/pos');
+    final revealed = ref.watch(posMenuRevealedProvider);
+    final immersive = onPos && !revealed;
+    // Leaving POS clears the reveal so the register is immersive again next time.
+    if (!onPos && revealed) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => ref.read(posMenuRevealedProvider.notifier).state = false,
+      );
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -39,7 +59,43 @@ class AppShell extends ConsumerWidget {
             all: all,
             location: location,
             auth: auth,
+            immersive: immersive,
             child: child,
+          );
+        }
+
+        // Immersive POS on tablet/desktop: collapse the rail to a slim strip
+        // with just a menu button that brings the full rail back.
+        if (immersive) {
+          return Scaffold(
+            body: Row(
+              children: [
+                SizedBox(
+                  width: 48,
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 8),
+                      IconButton(
+                        tooltip: 'Show menu',
+                        icon: const Icon(Icons.menu_rounded),
+                        onPressed: () => ref
+                            .read(posMenuRevealedProvider.notifier)
+                            .state = true,
+                      ),
+                    ],
+                  ),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: Column(
+                    children: [
+                      const OfflineBanner(),
+                      Expanded(child: child),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           );
         }
 
@@ -106,6 +162,7 @@ class _PhoneScaffold extends StatelessWidget {
     required this.all,
     required this.location,
     required this.auth,
+    required this.immersive,
     required this.child,
   });
 
@@ -113,6 +170,7 @@ class _PhoneScaffold extends StatelessWidget {
   final List<NavDestination> all;
   final String location;
   final AuthState? auth;
+  final bool immersive;
   final Widget child;
 
   @override
@@ -125,19 +183,39 @@ class _PhoneScaffold extends StatelessWidget {
     final selectedIndex = onPrimary ? primaryIndex : (hasMore ? primary.length : 0);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(auth?.tenant?.name ?? 'goFoodBase'),
-        actions: [
-          const Padding(
-            padding: EdgeInsets.only(right: 4),
-            child: Center(child: SyncStatusChip()),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: _AccountButton(auth: auth, extended: false),
-          ),
-        ],
-      ),
+      appBar: immersive
+          ? AppBar(
+              toolbarHeight: 44,
+              elevation: 0,
+              backgroundColor: Colors.transparent,
+              automaticallyImplyLeading: false,
+              leading: Builder(
+                builder: (ctx) => IconButton(
+                  tooltip: 'Show menu',
+                  icon: const Icon(Icons.menu_rounded),
+                  onPressed: () => Scaffold.of(ctx).openDrawer(),
+                ),
+              ),
+              actions: const [
+                Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: Center(child: SyncStatusChip()),
+                ),
+              ],
+            )
+          : AppBar(
+              title: Text(auth?.tenant?.name ?? 'goFoodBase'),
+              actions: [
+                const Padding(
+                  padding: EdgeInsets.only(right: 4),
+                  child: Center(child: SyncStatusChip()),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: _AccountButton(auth: auth, extended: false),
+                ),
+              ],
+            ),
       drawer: _AppDrawer(destinations: all, location: location),
       body: Column(
         children: [
@@ -145,7 +223,9 @@ class _PhoneScaffold extends StatelessWidget {
           Expanded(child: child),
         ],
       ),
-      bottomNavigationBar: Builder(
+      bottomNavigationBar: immersive
+          ? null
+          : Builder(
         builder: (scaffoldContext) => NavigationBar(
           selectedIndex: selectedIndex,
           onDestinationSelected: (i) {

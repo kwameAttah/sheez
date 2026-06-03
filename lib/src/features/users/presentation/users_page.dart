@@ -8,6 +8,8 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/enums.dart';
 import '../../../models/user.dart';
+import '../../auth/application/auth_controller.dart';
+import '../../roles/data/roles_repository.dart';
 import '../data/users_repository.dart';
 
 class UsersPage extends ConsumerWidget {
@@ -16,12 +18,15 @@ class UsersPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final users = ref.watch(usersListProvider);
+    final perms = ref.watch(permissionsProvider);
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(context, ref),
-        icon: const Icon(Icons.person_add_alt_1_rounded),
-        label: const Text('User'),
-      ),
+      floatingActionButton: perms.can('users.create')
+          ? FloatingActionButton.extended(
+              onPressed: () => _edit(context, ref),
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: const Text('User'),
+            )
+          : null,
       body: Column(
         children: [
           Padding(
@@ -44,6 +49,7 @@ class UsersPage extends ConsumerWidget {
                 separatorBuilder: (_, __) => const SizedBox(height: 8),
                 itemBuilder: (_, i) => _UserTile(
                   user: items[i],
+                  canEdit: perms.can('users.edit'),
                   onTap: () => _edit(context, ref, existing: items[i]),
                   onReset: () => _resetPassword(context, ref, items[i]),
                 ),
@@ -107,8 +113,12 @@ class UsersPage extends ConsumerWidget {
 
 class _UserTile extends StatelessWidget {
   const _UserTile(
-      {required this.user, required this.onTap, required this.onReset});
+      {required this.user,
+      required this.canEdit,
+      required this.onTap,
+      required this.onReset});
   final User user;
+  final bool canEdit;
   final VoidCallback onTap;
   final VoidCallback onReset;
 
@@ -123,7 +133,7 @@ class _UserTile extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: ListTile(
-        onTap: onTap,
+        onTap: canEdit ? onTap : null,
         leading: CircleAvatar(
           backgroundColor: AppColors.brand50,
           child: Text(user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
@@ -144,11 +154,13 @@ class _UserTile extends StatelessWidget {
           ],
         ]),
         subtitle: Text(user.email),
-        trailing: IconButton(
-          icon: const Icon(Icons.lock_reset_rounded),
-          tooltip: 'Reset password',
-          onPressed: onReset,
-        ),
+        trailing: canEdit
+            ? IconButton(
+                icon: const Icon(Icons.lock_reset_rounded),
+                tooltip: 'Reset password',
+                onPressed: onReset,
+              )
+            : null,
       ),
       ),
     );
@@ -211,6 +223,41 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
             phone: _phone.text.trim(),
             isActive: _isActive);
       }
+      ref.invalidate(usersListProvider);
+      if (mounted) Navigator.pop(context);
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _deactivate() async {
+    final user = widget.existing!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Deactivate ${user.name}?'),
+        content: const Text(
+            'They will no longer be able to log in. You can reactivate them '
+            'later by switching "Active" back on.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Deactivate')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref.read(usersRepositoryProvider).delete(user.id);
       ref.invalidate(usersListProvider);
       if (mounted) Navigator.pop(context);
     } on ApiException catch (e) {
@@ -301,6 +348,17 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                     : const Text('Save'),
               ),
             ),
+            if (!_isNew &&
+                ref.watch(permissionsProvider).can('users.delete') &&
+                widget.existing!.id !=
+                    ref.watch(authControllerProvider).valueOrNull?.user?.id) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _saving ? null : _deactivate,
+                child: const Text('Deactivate account',
+                    style: TextStyle(color: AppColors.danger)),
+              ),
+            ],
           ],
         ),
       ),

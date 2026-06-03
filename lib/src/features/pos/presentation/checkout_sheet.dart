@@ -15,6 +15,7 @@ import '../../sales/data/sales_repository.dart';
 import '../../settings/data/settings_repository.dart';
 import '../application/cart_controller.dart';
 import '../data/pos_repository.dart';
+import 'receipt_document.dart';
 
 /// Payment capture: choose a method, (for cash) enter tender to compute change,
 /// then create the sale via `/pos/sales`.
@@ -29,6 +30,8 @@ class CheckoutSheet extends ConsumerStatefulWidget {
 class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   PaymentMethod _method = PaymentMethod.cash;
   final _tendered = TextEditingController();
+  final _custName = TextEditingController();
+  final _custPhone = TextEditingController();
   bool _submitting = false;
   String? _error;
 
@@ -41,6 +44,8 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   @override
   void dispose() {
     _tendered.dispose();
+    _custName.dispose();
+    _custPhone.dispose();
     super.dispose();
   }
 
@@ -67,6 +72,8 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       ],
       paymentMethod: _method,
       amountPaid: _method == PaymentMethod.cash ? _amountPaid : widget.total,
+      customerName: _custName.text.trim(),
+      customerPhone: _custPhone.text.trim(),
     );
 
     final online = ref.read(syncControllerProvider).isOnline;
@@ -114,14 +121,18 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     ref.invalidate(posProductsProvider);
     ref.invalidate(salesListProvider);
     ref.invalidate(dashboardStatsProvider);
+    final settings = ref.read(storeSettingsProvider).valueOrNull ??
+        StoreSettings.fromJson(const {});
+    final phone = _custPhone.text.trim();
     if (mounted) {
       Navigator.pop(context);
       showDialog<void>(
         context: context,
         builder: (_) => _SaleSuccessDialog(
-          receiptNumber: sale.receiptNumber,
-          change: sale.change,
+          sale: sale,
+          settings: settings,
           offline: offline,
+          initialPhone: phone,
         ),
       );
     }
@@ -129,6 +140,8 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final showCustomer =
+        ref.watch(storeSettingsProvider).valueOrNull?.posShowCustomer ?? false;
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -199,6 +212,25 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
               ],
             ),
           ],
+          if (showCustomer) ...[
+            const SizedBox(height: 16),
+            const Text('Customer (optional)',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _custName,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Name'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _custPhone,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'Phone (for SMS receipt)',
+              ),
+            ),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(_error!, style: const TextStyle(color: AppColors.danger)),
@@ -224,49 +256,187 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   }
 }
 
-class _SaleSuccessDialog extends StatelessWidget {
+class _SaleSuccessDialog extends ConsumerStatefulWidget {
   const _SaleSuccessDialog({
-    required this.receiptNumber,
-    required this.change,
+    required this.sale,
+    required this.settings,
+    required this.initialPhone,
     this.offline = false,
   });
-  final String receiptNumber;
-  final double change;
+  final Sale sale;
+  final StoreSettings settings;
+  final String initialPhone;
   final bool offline;
 
   @override
+  ConsumerState<_SaleSuccessDialog> createState() => _SaleSuccessDialogState();
+}
+
+class _SaleSuccessDialogState extends ConsumerState<_SaleSuccessDialog> {
+  late final TextEditingController _phone =
+      TextEditingController(text: widget.initialPhone);
+  bool _printing = false;
+  bool _smsing = false;
+  bool _smsSent = false;
+  String? _message;
+  bool _messageError = false;
+
+  Sale get sale => widget.sale;
+  StoreSettings get settings => widget.settings;
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _print() async {
+    setState(() => _printing = true);
+    try {
+      await printReceipt(sale, settings);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _message = 'Could not open the print dialog.';
+          _messageError = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
+  }
+
+  Future<void> _sendSms() async {
+    final phone = _phone.text.trim();
+    if (phone.replaceAll(RegExp(r'[^0-9]'), '').length < 10) {
+      setState(() {
+        _message = 'Enter a valid phone number.';
+        _messageError = true;
+      });
+      return;
+    }
+    setState(() {
+      _smsing = true;
+      _message = null;
+    });
+    try {
+      await ref.read(posRepositoryProvider).sendSmsReceipt(sale.id, phone);
+      if (mounted) {
+        setState(() {
+          _smsSent = true;
+          _message = 'Receipt sent to $phone.';
+          _messageError = false;
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _message = e.message;
+          _messageError = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _smsing = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final offline = widget.offline;
     final accent = offline ? AppColors.warning : AppColors.sage600;
+    final canSms = settings.posShowSmsReceipt && !offline;
     return AlertDialog(
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-                color: offline ? const Color(0xFFFBF1DD) : AppColors.sage100,
-                shape: BoxShape.circle),
-            child: Icon(offline ? Icons.cloud_off_rounded : Icons.check_rounded,
-                color: accent, size: 36),
-          ),
-          const SizedBox(height: 16),
-          Text(offline ? 'Saved offline' : 'Sale complete',
-              style: AppTypography.display(size: 22)),
-          const SizedBox(height: 4),
-          Text(receiptNumber,
-              style: AppTypography.mono(size: 13, color: AppColors.charcoal500)),
-          if (offline) ...[
-            const SizedBox(height: 6),
-            const Text('Will sync automatically when back online.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: AppColors.charcoal500)),
-          ],
-          if (change > 0) ...[
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                  color: offline ? const Color(0xFFFBF1DD) : AppColors.sage100,
+                  shape: BoxShape.circle),
+              child: Icon(
+                  offline ? Icons.cloud_off_rounded : Icons.check_rounded,
+                  color: accent,
+                  size: 36),
+            ),
             const SizedBox(height: 16),
-            const Text('Change due', style: TextStyle(color: AppColors.charcoal600)),
-            MoneyText(change, size: 24, color: AppColors.sage600),
+            Text(offline ? 'Saved offline' : 'Sale complete',
+                style: AppTypography.display(size: 22)),
+            const SizedBox(height: 4),
+            Text(sale.receiptNumber,
+                style:
+                    AppTypography.mono(size: 13, color: AppColors.charcoal500)),
+            if (offline) ...[
+              const SizedBox(height: 6),
+              const Text('Will sync automatically when back online.',
+                  textAlign: TextAlign.center,
+                  style:
+                      TextStyle(fontSize: 12, color: AppColors.charcoal500)),
+            ],
+            if (sale.change > 0) ...[
+              const SizedBox(height: 16),
+              const Text('Change due',
+                  style: TextStyle(color: AppColors.charcoal600)),
+              MoneyText(sale.change, size: 24, color: AppColors.sage600),
+            ],
+            if (settings.posPrintReceipt) ...[
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _printing ? null : _print,
+                  icon: _printing
+                      ? const SizedBox(
+                          height: 16,
+                          width: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.print_rounded),
+                  label: const Text('Print receipt'),
+                ),
+              ),
+            ],
+            if (canSms) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                enabled: !_smsSent,
+                decoration: const InputDecoration(
+                  labelText: 'Customer phone',
+                  prefixIcon: Icon(Icons.sms_outlined),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  onPressed: (_smsing || _smsSent) ? null : _sendSms,
+                  icon: _smsing
+                      ? const SizedBox(
+                          height: 16,
+                          width: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : Icon(_smsSent
+                          ? Icons.check_rounded
+                          : Icons.send_rounded),
+                  label:
+                      Text(_smsSent ? 'Receipt sent' : 'Send SMS receipt'),
+                ),
+              ),
+            ],
+            if (_message != null) ...[
+              const SizedBox(height: 10),
+              Text(_message!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: _messageError
+                          ? AppColors.danger
+                          : AppColors.sage600)),
+            ],
           ],
-        ],
+        ),
       ),
       actions: [
         FilledButton(

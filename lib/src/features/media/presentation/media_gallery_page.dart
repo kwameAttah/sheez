@@ -11,6 +11,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../models/media.dart';
+import '../../roles/data/roles_repository.dart';
 import '../data/media_repository.dart';
 
 class MediaGalleryPage extends ConsumerStatefulWidget {
@@ -69,6 +70,7 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
   @override
   Widget build(BuildContext context) {
     final media = ref.watch(mediaListProvider);
+    final perms = ref.watch(permissionsProvider);
     return Column(
       children: [
         Padding(
@@ -79,8 +81,9 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
                 child: Text('Media library',
                     style: AppTypography.display(size: 26)),
               ),
-              FilledButton.icon(
-                onPressed: _uploading ? null : _upload,
+              if (perms.can('media.upload'))
+                FilledButton.icon(
+                  onPressed: _uploading ? null : _upload,
                 icon: _uploading
                     ? const SizedBox(
                         height: 18,
@@ -254,6 +257,7 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final m = widget.media;
+    final perms = ref.watch(permissionsProvider);
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -280,8 +284,9 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
           Text('${m.prettySize} · ${m.folder}',
               style: const TextStyle(color: AppColors.charcoal500)),
           const SizedBox(height: 20),
-          OutlinedButton.icon(
-            onPressed: _deleting ? null : _delete,
+          if (perms.can('media.delete'))
+            OutlinedButton.icon(
+              onPressed: _deleting ? null : _delete,
             icon: _deleting
                 ? const SizedBox(
                     height: 18,

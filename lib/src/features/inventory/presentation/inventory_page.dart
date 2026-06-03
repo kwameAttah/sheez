@@ -14,6 +14,7 @@ import '../../../models/enums.dart';
 import '../../../models/product.dart';
 import '../../../models/stock_adjustment.dart';
 import '../../products/data/products_repository.dart';
+import '../../roles/data/roles_repository.dart';
 import '../data/inventory_repository.dart';
 
 class InventoryPage extends ConsumerWidget {
@@ -159,14 +160,17 @@ class _StockRow extends ConsumerWidget {
             ),
           ),
           MoneyText(product.sellingPrice * product.quantity, size: 14),
-          const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: () => _openAdjust(context, ref, product),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          if (ref.watch(permissionsProvider).can('inventory.adjust')) ...[
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: () => _openAdjust(context, ref, product),
+              style: OutlinedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+              child: const Text('Adjust'),
             ),
-            child: const Text('Adjust'),
-          ),
+          ],
         ],
       ),
     );

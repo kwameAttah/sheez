@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/providers.dart';
+import '../../../core/utils/json_utils.dart';
 
 /// Port of the read-only `../client/src/api/reports.ts` endpoints. Report rows
 /// are returned as decoded maps and rendered by the reports screen — the web
@@ -30,38 +31,120 @@ class ReportsRepository {
   Future<List<Map<String, dynamic>>> salesByCategory(DateTime s, DateTime e) =>
       _list('/reports/sales/by-category', _range(s, e));
 
-  Future<List<Map<String, dynamic>>> paymentMethods(DateTime s, DateTime e) =>
-      _list('/reports/sales/payment-methods', _range(s, e));
+  /// `/reports/sales/payment-methods` returns an object `{ summary, trend }`
+  /// (unlike the other endpoints, which return flat lists), so it needs its own
+  /// parse — feeding it through [_list] would throw a cast error.
+  Future<PaymentMethodsReport> paymentMethods(DateTime s, DateTime e) =>
+      _api.get<PaymentMethodsReport>(
+        '/reports/sales/payment-methods',
+        query: _range(s, e),
+        parse: (d) {
+          final m = d as Map<String, dynamic>?;
+          return PaymentMethodsReport(
+            summary: asMapList(m?['summary']),
+            trend: asMapList(m?['trend']),
+          );
+        },
+      );
 
   Future<List<Map<String, dynamic>>> lowStock() =>
       _list('/reports/inventory/low-stock');
 
   Future<List<Map<String, dynamic>>> topCustomers(DateTime s, DateTime e) =>
       _list('/reports/customers/top', _range(s, e));
+
+  /// `/reports/sales/trends` returns `{ current, prior }`; we only need the
+  /// `current` period rows (`{ period, revenue, count, avgOrder }`).
+  Future<List<Map<String, dynamic>>> salesTrends(DateTime s, DateTime e) =>
+      _api.get<List<Map<String, dynamic>>>(
+        '/reports/sales/trends',
+        query: _range(s, e),
+        parse: (d) => asMapList((d as Map<String, dynamic>?)?['current']),
+      );
+
+  /// `/reports/sales/heatmap` returns `{ year, metric, days: [{date, value}] }`
+  /// — one entry per calendar date for the whole [year].
+  Future<List<Map<String, dynamic>>> salesHeatmap(int year, String metric) =>
+      _api.get<List<Map<String, dynamic>>>(
+        '/reports/sales/heatmap',
+        query: {'year': year, 'metric': metric},
+        parse: (d) => asMapList((d as Map<String, dynamic>?)?['days']),
+      );
+}
+
+/// `{ summary, trend }` payload from `/reports/sales/payment-methods`.
+class PaymentMethodsReport {
+  const PaymentMethodsReport({required this.summary, required this.trend});
+
+  /// One row per method: `{ method, total, count, percentage }`.
+  final List<Map<String, dynamic>> summary;
+
+  /// One row per period: `{ period, <method>: amount, ... }`.
+  final List<Map<String, dynamic>> trend;
+}
+
+/// Totals for the selected period, derived from the sales-trends rows.
+class SalesSummary {
+  const SalesSummary({
+    required this.revenue,
+    required this.orders,
+    required this.avgOrder,
+  });
+
+  final double revenue;
+  final int orders;
+  final double avgOrder;
+}
+
+/// Sales bucketed by day of week (index 0 = Monday … 6 = Sunday).
+class WeekdayHeatmap {
+  const WeekdayHeatmap({required this.totals, required this.max});
+
+  /// Length-7 list of metric totals, Monday → Sunday.
+  final List<double> totals;
+  final double max;
 }
 
 final reportsRepositoryProvider = Provider<ReportsRepository>(
   (ref) => ReportsRepository(ref.watch(apiClientProvider)),
 );
 
-({DateTime start, DateTime end}) _defaultRange() {
-  final end = DateTime.now();
-  return (start: end.subtract(const Duration(days: 30)), end: end);
+/// Calendar period the reports screen is scoped to.
+enum ReportPeriod { day, month, year, allTime }
+
+/// The currently selected report period (drives every date-based provider).
+/// Defaults to `month` — the closest calendar equivalent to the old
+/// hard-coded "last 30 days" window.
+final reportPeriodProvider =
+    StateProvider<ReportPeriod>((ref) => ReportPeriod.month);
+
+/// Calendar-period date range. `day` = since midnight today, `month` = since
+/// the 1st, `year` = since Jan 1, `allTime` = everything.
+({DateTime start, DateTime end}) rangeFor(ReportPeriod p) {
+  final now = DateTime.now();
+  final end = now;
+  final start = switch (p) {
+    ReportPeriod.day => DateTime(now.year, now.month, now.day),
+    ReportPeriod.month => DateTime(now.year, now.month, 1),
+    ReportPeriod.year => DateTime(now.year, 1, 1),
+    ReportPeriod.allTime => DateTime(2000),
+  };
+  return (start: start, end: end);
 }
 
 final salesByProductReportProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
-  final r = _defaultRange();
+  final r = rangeFor(ref.watch(reportPeriodProvider));
   return ref.watch(reportsRepositoryProvider).salesByProduct(r.start, r.end);
 });
 final salesByCategoryReportProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
-  final r = _defaultRange();
+  final r = rangeFor(ref.watch(reportPeriodProvider));
   return ref.watch(reportsRepositoryProvider).salesByCategory(r.start, r.end);
 });
 final paymentMethodsReportProvider =
-    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
-  final r = _defaultRange();
+    FutureProvider.autoDispose<PaymentMethodsReport>((ref) {
+  final r = rangeFor(ref.watch(reportPeriodProvider));
   return ref.watch(reportsRepositoryProvider).paymentMethods(r.start, r.end);
 });
 final lowStockReportProvider =
@@ -70,6 +153,53 @@ final lowStockReportProvider =
 );
 final topCustomersReportProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
-  final r = _defaultRange();
+  final r = rangeFor(ref.watch(reportPeriodProvider));
   return ref.watch(reportsRepositoryProvider).topCustomers(r.start, r.end);
+});
+
+/// Period totals (revenue / orders / avg order) summed from the trend rows.
+final salesSummaryProvider =
+    FutureProvider.autoDispose<SalesSummary>((ref) async {
+  final r = rangeFor(ref.watch(reportPeriodProvider));
+  final rows = await ref.watch(reportsRepositoryProvider).salesTrends(r.start, r.end);
+  var revenue = 0.0;
+  var orders = 0;
+  for (final row in rows) {
+    revenue += asDouble(row['revenue']);
+    orders += asInt(row['count']);
+  }
+  return SalesSummary(
+    revenue: revenue,
+    orders: orders,
+    avgOrder: orders > 0 ? revenue / orders : 0,
+  );
+});
+
+/// Sales grouped by day of week for the selected period.
+///
+/// Reuses the year-scoped `/reports/sales/heatmap` endpoint: it fetches the
+/// year of the range end, filters days into `[start, end]`, then buckets each
+/// day's value by weekday. The store runs in Ghana (UTC+0, no DST), so the
+/// server's UTC dates map cleanly onto local weekdays.
+///
+/// Limitation: with `allTime` selected the heatmap reflects only the current
+/// calendar year — we don't fan out a request per historical year.
+final weekdayHeatmapProvider =
+    FutureProvider.autoDispose<WeekdayHeatmap>((ref) async {
+  final r = rangeFor(ref.watch(reportPeriodProvider));
+  final days = await ref
+      .watch(reportsRepositoryProvider)
+      .salesHeatmap(r.end.year, 'count');
+  final totals = List<double>.filled(7, 0);
+  for (final day in days) {
+    final date = asDateOrNull(day['date']);
+    if (date == null) continue;
+    if (date.isBefore(DateTime(r.start.year, r.start.month, r.start.day)) ||
+        date.isAfter(r.end)) {
+      continue;
+    }
+    totals[date.weekday - 1] += asDouble(day['value']);
+  }
+  final max = totals.fold<double>(0, (m, v) => v > m ? v : m);
+  return WeekdayHeatmap(totals: totals, max: max);
 });

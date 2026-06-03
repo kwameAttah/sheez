@@ -41,35 +41,40 @@ class _ProductCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final disabled = product.isOutOfStock;
+    final cat = _categoryColor();
     return Opacity(
       opacity: disabled ? 0.5 : 1,
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          onTap: disabled ? null : () => onTap(product),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.cream100),
-            ),
+          border: Border.all(
+            color: cat?.withValues(alpha: 0.55) ?? AppColors.cream400,
+            width: 1.4,
+          ),
+          // Pronounced lift so cards clearly stand out from the cream page.
+          boxShadow: const [
+            BoxShadow(color: Color(0x1A000000), blurRadius: 8, offset: Offset(0, 3)),
+            BoxShadow(color: Color(0x38000000), blurRadius: 28, offset: Offset(0, 14)),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: disabled ? null : () => onTap(product),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                    child: product.image != null && product.image!.isNotEmpty
-                        ? CachedNetworkImage(
-                            imageUrl: product.image!,
-                            fit: BoxFit.cover,
-                            errorWidget: (_, __, ___) => _placeholder(),
-                            placeholder: (_, __) =>
-                                Container(color: AppColors.cream100),
-                          )
-                        : _placeholder(),
-                  ),
+                  child: product.image != null && product.image!.isNotEmpty
+                      ? CachedNetworkImage(
+                          imageUrl: product.image!,
+                          fit: BoxFit.cover,
+                          errorWidget: (_, __, ___) => _placeholder(cat),
+                          placeholder: (_, __) => _placeholder(cat),
+                        )
+                      : _placeholder(cat),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(10),
@@ -80,9 +85,15 @@ class _ProductCard extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontWeight: FontWeight.w600, height: 1.2)),
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              height: 1.2,
+                              color: AppColors.charcoal950)),
                       const SizedBox(height: 4),
-                      MoneyText(product.sellingPrice, size: 14),
+                      MoneyText(product.sellingPrice,
+                          size: 15,
+                          weight: FontWeight.w700,
+                          color: AppColors.brand700),
                     ],
                   ),
                 ),
@@ -94,10 +105,32 @@ class _ProductCard extends StatelessWidget {
     );
   }
 
-  Widget _placeholder() => Container(
-        color: AppColors.cream100,
-        child: const Center(
-          child: Icon(Icons.fastfood_rounded, color: AppColors.cream700, size: 30),
+  /// Colored stand-in for products without a photo: a category-tinted gradient
+  /// with a white icon, so empty cards read as vivid tiles instead of white
+  /// boxes. Falls back to the brand color when the category has no color.
+  Widget _placeholder([Color? cat]) {
+    final c = cat ?? AppColors.brand400;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [c.withValues(alpha: 0.55), c.withValues(alpha: 0.85)],
         ),
-      );
+      ),
+      child: const Center(
+        child: Icon(Icons.restaurant_menu_rounded, color: Colors.white, size: 32),
+      ),
+    );
+  }
+
+  /// Parses the denormalized `category.color` hex (e.g. `#F59E0B`) to a [Color].
+  Color? _categoryColor() {
+    final hex = product.category?.color;
+    if (hex == null) return null;
+    var h = hex.replaceFirst('#', '');
+    if (h.length == 6) h = 'FF$h';
+    final v = int.tryParse(h, radix: 16);
+    return v == null ? null : Color(v);
+  }
 }

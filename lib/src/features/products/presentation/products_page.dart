@@ -16,6 +16,7 @@ import '../../../models/category.dart';
 import '../../../models/product.dart';
 import '../../categories/data/categories_repository.dart';
 import '../../media/presentation/media_picker.dart';
+import '../../roles/data/roles_repository.dart';
 import '../data/products_repository.dart';
 
 class ProductsPage extends ConsumerStatefulWidget {
@@ -46,6 +47,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
   @override
   Widget build(BuildContext context) {
     final products = ref.watch(productListProvider);
+    final perms = ref.watch(permissionsProvider);
 
     return Column(
       children: [
@@ -56,11 +58,12 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
               Expanded(
                 child: Text('Products', style: AppTypography.display(size: 26)),
               ),
-              FilledButton.icon(
-                onPressed: () => _openProductForm(context),
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('Add'),
-              ),
+              if (perms.can('products.create'))
+                FilledButton.icon(
+                  onPressed: () => _openProductForm(context),
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  label: const Text('Add'),
+                ),
             ],
           ),
         ),
@@ -104,7 +107,10 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                 itemCount: page.items.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
                 itemBuilder: (_, i) => InkWell(
-                  onTap: () => _openProductForm(context, product: page.items[i]),
+                  onTap: perms.can('products.edit')
+                      ? () =>
+                          _openProductForm(context, product: page.items[i])
+                      : null,
                   borderRadius: BorderRadius.circular(16),
                   child: _ProductTile(product: page.items[i]),
                 ),
@@ -361,6 +367,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
   @override
   Widget build(BuildContext context) {
     final categories = ref.watch(categoriesListProvider);
+    final perms = ref.watch(permissionsProvider);
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -513,7 +520,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
                       child: CircularProgressIndicator(strokeWidth: 2))
                   : Text(_isEdit ? 'Save changes' : 'Create product'),
             ),
-            if (_isEdit) ...[
+            if (_isEdit && perms.can('products.delete')) ...[
               const SizedBox(height: 8),
               TextButton(
                 onPressed: _submitting ? null : _delete,

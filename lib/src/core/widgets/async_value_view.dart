@@ -31,7 +31,9 @@ class AsyncValueView<T> extends StatelessWidget {
     return value.when(
       loading: () => loading ?? const SkeletonList(),
       error: (err, _) => ErrorState(
-        message: err is ApiException ? err.message : 'Something went wrong.',
+        message: err is ApiException
+            ? err.message
+            : "We couldn't load this right now.",
         onRetry: onRetry,
       ),
       data: (d) {

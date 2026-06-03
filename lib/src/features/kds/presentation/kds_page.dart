@@ -8,14 +8,53 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../models/enums.dart';
 import '../../../models/kds.dart';
+import '../application/kds_alert_controller.dart';
 import '../data/kds_repository.dart';
 
-class KdsPage extends ConsumerWidget {
+/// Stage filter tabs. `null` == "All".
+const _kdsStages = <KitchenStatus?>[
+  null,
+  KitchenStatus.newOrder,
+  KitchenStatus.preparing,
+  KitchenStatus.ready,
+  KitchenStatus.served,
+];
+
+class KdsPage extends ConsumerStatefulWidget {
   const KdsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<KdsPage> createState() => _KdsPageState();
+}
+
+class _KdsPageState extends ConsumerState<KdsPage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tab =
+      TabController(length: _kdsStages.length, vsync: this)
+        ..addListener(_onTabChanged);
+
+  KitchenStatus? get _stage => _kdsStages[_tab.index];
+
+  void _onTabChanged() {
+    if (!_tab.indexIsChanging) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _tab.removeListener(_onTabChanged);
+    _tab.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final orders = ref.watch(kdsOrdersProvider);
+    final alert = ref.watch(kdsAlertControllerProvider);
+    final all = orders.valueOrNull ?? const <KdsOrder>[];
+
+    int countFor(KitchenStatus? stage) => stage == null
+        ? all.length
+        : all.where((o) => o.kitchenStatus == stage).length;
 
     return Scaffold(
       body: Column(
@@ -28,8 +67,19 @@ class KdsPage extends ConsumerWidget {
                     child: Text('Kitchen display',
                         style: AppTypography.display(size: 26))),
                 IconButton(
+                  onPressed: () =>
+                      ref.read(kdsAlertControllerProvider.notifier).toggle(),
+                  icon: Icon(alert.enabled
+                      ? Icons.volume_up_rounded
+                      : Icons.volume_off_rounded),
+                  color: alert.enabled ? AppColors.brand600 : null,
+                  tooltip: alert.enabled
+                      ? 'Sound alerts on'
+                      : 'Enable sound alerts',
+                ),
+                IconButton(
                   onPressed: () {
-                    ref.invalidate(kdsOrdersProvider);
+                    ref.read(kdsOrdersProvider.notifier).refresh();
                     ref.invalidate(kdsStatsProvider);
                   },
                   icon: const Icon(Icons.refresh_rounded),
@@ -38,6 +88,22 @@ class KdsPage extends ConsumerWidget {
               ],
             ),
           ),
+          TabBar(
+            controller: _tab,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelColor: AppColors.brand700,
+            indicatorColor: AppColors.brand500,
+            unselectedLabelColor: AppColors.charcoal500,
+            tabs: [
+              for (final stage in _kdsStages)
+                Tab(
+                  text: '${stage?.label ?? 'All'} ${countFor(stage)}',
+                ),
+            ],
+          ),
+          if (alert.alarmActive) _AlarmBanner(ref: ref),
+          if (!alert.enabled) _SoundHintBanner(ref: ref),
           Expanded(
             child: AsyncValueView<List<KdsOrder>>(
               value: orders,
@@ -48,25 +114,113 @@ class KdsPage extends ConsumerWidget {
                 message: 'No active kitchen orders right now.',
                 icon: Icons.restaurant_menu_rounded,
               ),
-              data: (items) => LayoutBuilder(
-                builder: (context, c) {
-                  final cols = (c.maxWidth / 320).floor().clamp(1, 4);
-                  return GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: cols,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 0.85,
-                    ),
-                    itemCount: items.length,
-                    itemBuilder: (_, i) => _OrderTicket(order: items[i]),
+              data: (items) {
+                final stage = _stage;
+                final filtered = stage == null
+                    ? items
+                    : items
+                        .where((o) => o.kitchenStatus == stage)
+                        .toList(growable: false);
+                if (filtered.isEmpty) {
+                  return EmptyState(
+                    title: 'Nothing ${stage?.label.toLowerCase() ?? ''}'.trim(),
+                    message: 'No orders in this stage right now.',
+                    icon: Icons.filter_list_rounded,
                   );
-                },
-              ),
+                }
+                return LayoutBuilder(
+                  builder: (context, c) {
+                    final cols = (c.maxWidth / 320).floor().clamp(1, 4);
+                    return GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: 0.85,
+                      ),
+                      itemCount: filtered.length,
+                      itemBuilder: (_, i) => _OrderTicket(order: filtered[i]),
+                    );
+                  },
+                );
+              },
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Loud "new order" banner shown while the alert is ringing.
+class _AlarmBanner extends StatelessWidget {
+  const _AlarmBanner({required this.ref});
+  final WidgetRef ref;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.danger.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.notifications_active_rounded,
+              color: AppColors.danger),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text('New order received',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, color: AppColors.danger)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () =>
+                ref.read(kdsAlertControllerProvider.notifier).acknowledge(),
+            child: const Text('Stop alert'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Slim prompt nudging staff to arm sound (also unlocks web audio on tap).
+class _SoundHintBanner extends StatelessWidget {
+  const _SoundHintBanner({required this.ref});
+  final WidgetRef ref;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () => ref.read(kdsAlertControllerProvider.notifier).enable(),
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.cream100,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.volume_off_rounded,
+                size: 18, color: AppColors.charcoal500),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text('Tap to enable sound alerts for new orders',
+                  style: TextStyle(
+                      fontSize: 13, color: AppColors.charcoal600)),
+            ),
+            Icon(Icons.chevron_right_rounded, color: AppColors.charcoal400),
+          ],
+        ),
       ),
     );
   }
@@ -225,7 +379,7 @@ class _OrderTicket extends ConsumerWidget {
       BuildContext context, WidgetRef ref, KitchenStatus next) async {
     try {
       await ref.read(kdsRepositoryProvider).setStatus(order.id, next);
-      ref.invalidate(kdsOrdersProvider);
+      await ref.read(kdsOrdersProvider.notifier).refresh();
       ref.invalidate(kdsStatsProvider);
     } on ApiException catch (e) {
       if (context.mounted) {

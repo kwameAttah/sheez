@@ -77,6 +77,7 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
             ),
           ),
         ),
+        const _CategoryChips(),
         Expanded(
           child: AsyncValueView<List<Product>>(
             value: products,
@@ -117,6 +118,125 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
               cart.isEmpty ? null : _CartBar(session: widget.session),
         );
       },
+    );
+  }
+}
+
+/// Horizontal category filter for the POS catalog: an "All" chip followed by
+/// one chip per active category. Selecting a chip drives [posCategoryProvider],
+/// which [posProductsProvider] watches to filter the grid. Renders nothing
+/// until categories load (the grid still works on its own).
+class _CategoryChips extends ConsumerWidget {
+  const _CategoryChips();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final categories = ref.watch(posCategoriesProvider);
+    final catalog = ref.watch(posCatalogProvider);
+    final selected = ref.watch(posCategoryProvider);
+
+    // Prefer the authoritative, sortOrder-ordered categories list; if it's
+    // unavailable, derive (alphabetically) from the loaded products so the
+    // chips still render.
+    final cats = categories.maybeWhen(
+      data: (cs) => cs.isNotEmpty
+          ? [for (final c in cs) (id: c.id, name: c.name, color: c.color)]
+          : _fromCatalog(catalog),
+      orElse: () => _fromCatalog(catalog),
+    );
+    if (cats.isEmpty) return const SizedBox.shrink();
+
+    return SizedBox(
+      height: 44,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: cats.length + 1,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          if (i == 0) {
+            return _CategoryChip(
+              label: 'All',
+              selected: selected == null,
+              onSelected: () =>
+                  ref.read(posCategoryProvider.notifier).state = null,
+            );
+          }
+          final c = cats[i - 1];
+          return _CategoryChip(
+            label: c.name,
+            color: _parseColor(c.color),
+            selected: selected == c.id,
+            onSelected: () =>
+                ref.read(posCategoryProvider.notifier).state = c.id,
+          );
+        },
+      ),
+    );
+  }
+
+  /// Fallback chip source: distinct categories present on the loaded catalog,
+  /// sorted by name. Each product carries its `category`, so chips still appear
+  /// when [posCategoriesProvider] is unavailable (offline / endpoint error).
+  List<({String id, String name, String? color})> _fromCatalog(
+      AsyncValue<List<Product>> catalog) {
+    return catalog.maybeWhen(
+      data: (products) {
+        final seen = <String>{};
+        final out = <({String id, String name, String? color})>[];
+        for (final p in products) {
+          final c = p.category;
+          if (c != null && c.id.isNotEmpty && seen.add(c.id)) {
+            out.add((id: c.id, name: c.name, color: c.color));
+          }
+        }
+        out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        return out;
+      },
+      orElse: () => const [],
+    );
+  }
+
+  Color? _parseColor(String? hex) {
+    if (hex == null) return null;
+    var h = hex.replaceFirst('#', '');
+    if (h.length == 6) h = 'FF$h';
+    final v = int.tryParse(h, radix: 16);
+    return v == null ? null : Color(v);
+  }
+}
+
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip({
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+    this.color,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onSelected;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onSelected(),
+      showCheckmark: false,
+      avatar: color == null
+          ? null
+          : CircleAvatar(backgroundColor: color, radius: 6),
+      labelStyle: TextStyle(
+        color: selected ? Colors.white : AppColors.charcoal700,
+        fontWeight: FontWeight.w600,
+      ),
+      backgroundColor: Colors.white,
+      selectedColor: AppColors.brand700,
+      side: BorderSide(color: selected ? AppColors.brand700 : AppColors.cream200),
+      shape: const StadiumBorder(),
     );
   }
 }

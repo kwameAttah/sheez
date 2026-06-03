@@ -25,6 +25,7 @@ class StoreSettings {
     this.posDefaultPayment = PaymentMethod.cash,
     this.posShowSplitPayment = false,
     this.posShowSmsReceipt = false,
+    this.posPrintReceipt = true,
     this.posShowSalesTotal = true,
     this.kitchenRecipesEnabled = false,
     this.modifiersEnabled = false,
@@ -52,6 +53,7 @@ class StoreSettings {
   final PaymentMethod posDefaultPayment;
   final bool posShowSplitPayment;
   final bool posShowSmsReceipt;
+  final bool posPrintReceipt;
   final bool posShowSalesTotal;
   final bool kitchenRecipesEnabled;
   final bool modifiersEnabled;
@@ -81,6 +83,7 @@ class StoreSettings {
             PaymentMethod.fromWire(json['posDefaultPayment'] as String?),
         posShowSplitPayment: asBool(json['posShowSplitPayment']),
         posShowSmsReceipt: asBool(json['posShowSmsReceipt']),
+        posPrintReceipt: asBool(json['posPrintReceipt'], true),
         posShowSalesTotal: asBool(json['posShowSalesTotal'], true),
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
         modifiersEnabled: asBool(json['modifiersEnabled']),

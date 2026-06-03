@@ -17,15 +17,17 @@ class AppConfig {
   );
 
   /// Origin of the public web storefront (the site that serves `/order/:slug`,
-  /// which customers reach by scanning a store's QR code). Override when the
-  /// public site and API live on different origins:
+  /// which customers reach by scanning a store's QR code). This is the same
+  /// origin that hosts this app (`gofoodbasev2.web.app`); the storefront is
+  /// co-hosted under the `/order` subpath. Override when the public site lives
+  /// on a different origin (e.g. a custom domain):
   ///
   /// ```sh
   /// flutter run --dart-define=PUBLIC_SITE_BASE_URL=https://your-domain
   /// ```
   static const String publicSiteBaseUrl = String.fromEnvironment(
     'PUBLIC_SITE_BASE_URL',
-    defaultValue: 'https://gofoodbase.web.app',
+    defaultValue: 'https://gofoodbasev2.web.app',
   );
 
   /// The public ordering URL a customer lands on after scanning [slug]'s QR.

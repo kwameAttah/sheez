@@ -37,6 +37,9 @@ class CreateSaleInput {
     this.orderType = OrderType.dineIn,
     this.discount,
     this.notes,
+    this.customerId,
+    this.customerName,
+    this.customerPhone,
   });
 
   final List<CreateSaleLine> items;
@@ -46,6 +49,14 @@ class CreateSaleInput {
   final double? discount;
   final String? notes;
 
+  /// Existing customer to attach to the sale.
+  final String? customerId;
+
+  /// Inline new-customer capture (POS "Show customer field"). The backend only
+  /// creates one when BOTH a name and phone are supplied.
+  final String? customerName;
+  final String? customerPhone;
+
   Map<String, dynamic> toJson() => {
         'items': items.map((e) => e.toJson()).toList(),
         'paymentMethod': paymentMethod.wire,
@@ -53,6 +64,11 @@ class CreateSaleInput {
         'orderType': orderType.wire,
         if (discount != null && discount! > 0) 'discount': discount,
         if (notes != null && notes!.isNotEmpty) 'notes': notes,
+        if ((customerId ?? '').isNotEmpty) 'customerId': customerId,
+        if ((customerId ?? '').isEmpty &&
+            (customerName ?? '').isNotEmpty &&
+            (customerPhone ?? '').isNotEmpty)
+          'newCustomer': {'name': customerName, 'phone': customerPhone},
       };
 }
 
@@ -180,6 +196,14 @@ class PosRepository {
         body: input.toJson(),
         parse: (d) => Sale.fromJson(d as Map<String, dynamic>),
       );
+
+  /// Sends the sale's receipt to [phone] over SMS (Hubtel, server-side). The
+  /// backend deducts from the tenant's SMS wallet/credits.
+  Future<void> sendSmsReceipt(String saleId, String phone) => _api.post<void>(
+        '/pos/sales/$saleId/sms-receipt',
+        body: {'phone': phone},
+        parse: (_) {},
+      );
 }
 
 final posRepositoryProvider = Provider<PosRepository>(
@@ -196,7 +220,27 @@ final currentSessionProvider = FutureProvider.autoDispose<POSSession?>(
 /// POS catalog search query (client state).
 final posSearchProvider = StateProvider.autoDispose<String>((ref) => '');
 
+/// Selected category filter on the POS register; `null` = "All".
+final posCategoryProvider = StateProvider.autoDispose<String?>((ref) => null);
+
+/// Active categories (in menu `sortOrder`) for the POS chip strip — the
+/// authoritative, ordered source. Offline-aware. The chip widget falls back to
+/// deriving categories from [posCatalogProvider] if this ever fails/empties.
+final posCategoriesProvider = FutureProvider.autoDispose<List<Category>>(
+  (ref) => ref.watch(posRepositoryProvider).getCategories(),
+);
+
+/// Full catalog (no search / no category filter), used as the FALLBACK source
+/// for the chip strip when [posCategoriesProvider] is unavailable — each
+/// product already embeds its `category`, so chips still render offline/degraded.
+final posCatalogProvider = FutureProvider.autoDispose<List<Product>>(
+  (ref) => ref.watch(posRepositoryProvider).getProducts(),
+);
+
 final posProductsProvider = FutureProvider.autoDispose<List<Product>>((ref) {
   final search = ref.watch(posSearchProvider);
-  return ref.watch(posRepositoryProvider).getProducts(search: search);
+  final categoryId = ref.watch(posCategoryProvider);
+  return ref
+      .watch(posRepositoryProvider)
+      .getProducts(search: search, categoryId: categoryId);
 });

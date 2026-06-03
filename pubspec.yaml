@@ -55,6 +55,14 @@ dependencies:
   connectivity_plus: ^6.0.0
   uuid: ^4.0.0
 
+  # Kitchen Display new-order alert tone (web + mobile + desktop).
+  audioplayers: ^6.1.0
+
+  # Receipt printing — builds an 80mm receipt PDF and opens the platform print
+  # dialog (browser print on web; native/thermal printers on mobile/desktop).
+  printing: ^5.13.3
+  pdf: ^3.11.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -64,3 +72,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/
+    - assets/sounds/

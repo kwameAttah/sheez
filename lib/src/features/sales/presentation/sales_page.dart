@@ -10,6 +10,9 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/sale.dart';
+import '../../../models/store_settings.dart';
+import '../../pos/presentation/receipt_document.dart';
+import '../../settings/data/settings_repository.dart';
 import '../data/sales_repository.dart';
 
 class SalesPage extends ConsumerWidget {
@@ -167,6 +170,16 @@ class _SaleDetailSheet extends ConsumerWidget {
           const SizedBox(height: 4),
           _totalRow('Total', sale.total, bold: true),
           const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: () {
+              final settings = ref.read(storeSettingsProvider).valueOrNull ??
+                  StoreSettings.fromJson(const {});
+              printReceipt(sale, settings);
+            },
+            icon: const Icon(Icons.print_rounded, size: 18),
+            label: const Text('Print receipt'),
+          ),
+          const SizedBox(height: 12),
           if (!sale.isVoided)
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
