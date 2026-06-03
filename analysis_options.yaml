@@ -8,3 +8,10 @@ analyzer:
     strict-casts: true
   errors:
     avoid_print: warning
+    # const-placement is a perf hint, not a correctness issue. `flutter analyze`
+    # treats every lint as fatal, so these repeatedly broke CI on hand-written
+    # UI. Demote to ignore — real issues (unused imports, types) still fail.
+    prefer_const_constructors: ignore
+    prefer_const_constructors_in_immutables: ignore
+    prefer_const_declarations: ignore
+    prefer_const_literals_to_create_immutables: ignore

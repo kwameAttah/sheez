@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
@@ -5,103 +6,218 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import '../../../models/receipt_config.dart';
 import '../../../models/sale.dart';
 import '../../../models/store_settings.dart';
 
-/// Builds an 80mm thermal-style receipt PDF from a completed [Sale] and the
-/// store [settings] (name, header/footer, currency symbol). Used both right
-/// after checkout and when reprinting from sales history.
-Future<Uint8List> buildReceiptPdf(Sale sale, StoreSettings settings) async {
-  final doc = pw.Document();
+/// Builds a receipt PDF for a completed [Sale], laid out per a single copy's
+/// [ReceiptConfig] — paper/printer type, font size, and which blocks print and
+/// in what order. Used after checkout, when reprinting from sales history, and
+/// for the live preview in receipt settings.
+Future<Uint8List> buildReceiptPdf(
+    Sale sale, StoreSettings settings, ReceiptConfig config) async {
+  final cfg = config.sections.isEmpty
+      ? ReceiptConfig.defaultFor(ReceiptCopy.customer)
+      : config;
+
+  // Kitchen-style tickets hide money: when Totals is off, drop line prices too.
+  final showLinePrices = cfg.isEnabled(ReceiptSection.totals);
+
+  final format = switch (cfg.paperType) {
+    ReceiptPaperType.thermal58 => PdfPageFormat.roll57,
+    ReceiptPaperType.thermal80 => PdfPageFormat.roll80,
+    ReceiptPaperType.a4 => PdfPageFormat.a4,
+  };
+  final scale = cfg.fontScale.factor;
+  double fs(double base) => base * scale;
+
   final symbol = settings.currencySymbol;
   String money(double v) => '$symbol${v.toStringAsFixed(2)}';
   final dateStr = DateFormat('dd MMM yyyy · HH:mm').format(sale.createdAt);
 
-  pw.Widget row(String label, String value, {bool bold = false}) => pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 1),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text(label,
-                style: pw.TextStyle(
-                    fontSize: 9,
-                    fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
-            pw.Text(value,
-                style: pw.TextStyle(
-                    fontSize: 9,
-                    fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
-          ],
-        ),
+  // Logo is async + may fail (bad URL / not an image) — load defensively.
+  pw.ImageProvider? logo;
+  if (cfg.isEnabled(ReceiptSection.logo)) {
+    logo = await _loadLogo(settings.logo);
+  }
+
+  pw.Widget line(String label, String value, {bool bold = false}) => pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(label,
+              style: pw.TextStyle(
+                  fontSize: fs(9),
+                  fontWeight:
+                      bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+          pw.Text(value,
+              style: pw.TextStyle(
+                  fontSize: fs(9),
+                  fontWeight:
+                      bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+        ],
       );
 
+  pw.Widget? section(ReceiptSection s) {
+    switch (s) {
+      case ReceiptSection.logo:
+        return logo == null
+            ? null
+            : pw.Center(child: pw.Image(logo, height: fs(38)));
+      case ReceiptSection.businessName:
+        return pw.Center(
+          child: pw.Text(settings.name,
+              style: pw.TextStyle(
+                  fontSize: fs(14), fontWeight: pw.FontWeight.bold)),
+        );
+      case ReceiptSection.businessInfo:
+        final parts = [
+          if ((settings.address ?? '').isNotEmpty) settings.address!,
+          if ((settings.phone ?? '').isNotEmpty) settings.phone!,
+        ];
+        if (parts.isEmpty) return null;
+        return pw.Center(
+          child: pw.Text(parts.join('\n'),
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(fontSize: fs(8))),
+        );
+      case ReceiptSection.headerText:
+        if ((settings.receiptHeader ?? '').isEmpty) return null;
+        return pw.Center(
+          child: pw.Text(settings.receiptHeader!,
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(fontSize: fs(8))),
+        );
+      case ReceiptSection.meta:
+        return pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(sale.receiptNumber, style: pw.TextStyle(fontSize: fs(9))),
+            pw.Text(dateStr, style: pw.TextStyle(fontSize: fs(8))),
+          ],
+        );
+      case ReceiptSection.cashier:
+        final name = sale.user?.name;
+        if (name == null || name.isEmpty) return null;
+        return pw.Text('Served by $name', style: pw.TextStyle(fontSize: fs(8)));
+      case ReceiptSection.customer:
+        final c = sale.customer;
+        if (c == null) return null;
+        final label =
+            [c.name, if ((c.phone ?? '').isNotEmpty) c.phone!].join(' · ');
+        return pw.Text('Customer: $label', style: pw.TextStyle(fontSize: fs(8)));
+      case ReceiptSection.items:
+        return pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Divider(thickness: 0.5),
+            for (final it in sale.items)
+              pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(vertical: 1),
+                child: pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                              '${it.quantity.toStringAsFixed(0)} x ${it.productName}',
+                              style: pw.TextStyle(fontSize: fs(9))),
+                          if (cfg.showItemSku && (it.productSku ?? '').isNotEmpty)
+                            pw.Text(it.productSku!,
+                                style: pw.TextStyle(
+                                    fontSize: fs(7), color: PdfColors.grey700)),
+                          for (final m in it.modifiers)
+                            pw.Text('  + ${m.modifierName}',
+                                style: pw.TextStyle(
+                                    fontSize: fs(7), color: PdfColors.grey700)),
+                        ],
+                      ),
+                    ),
+                    if (showLinePrices)
+                      pw.Text(money(it.total),
+                          style: pw.TextStyle(fontSize: fs(9))),
+                  ],
+                ),
+              ),
+            pw.Divider(thickness: 0.5),
+          ],
+        );
+      case ReceiptSection.totals:
+        return pw.Column(children: [
+          line('Subtotal', money(sale.subtotal)),
+          if (sale.discount > 0) line('Discount', '-${money(sale.discount)}'),
+          if (sale.tax > 0) line('Tax', money(sale.tax)),
+          line('Total', money(sale.total), bold: true),
+        ]);
+      case ReceiptSection.payment:
+        return pw.Column(children: [
+          line(sale.paymentMethod.label, money(sale.amountPaid)),
+          if (sale.change > 0) line('Change', money(sale.change)),
+        ]);
+      case ReceiptSection.footerText:
+        final text = (settings.receiptFooter ?? '').isNotEmpty
+            ? settings.receiptFooter!
+            : 'Thank you!';
+        return pw.Center(
+          child: pw.Text(text,
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(fontSize: fs(8))),
+        );
+      case ReceiptSection.qr:
+        return pw.Center(
+          child: pw.BarcodeWidget(
+            barcode: pw.Barcode.qrCode(),
+            data: sale.receiptNumber,
+            width: fs(58),
+            height: fs(58),
+            drawText: false,
+          ),
+        );
+    }
+  }
+
+  final blocks = <pw.Widget>[];
+  for (final entry in cfg.sections) {
+    if (!entry.enabled) continue;
+    final w = section(entry.section);
+    if (w == null) continue;
+    if (blocks.isNotEmpty) blocks.add(pw.SizedBox(height: fs(4)));
+    blocks.add(w);
+  }
+
+  final doc = pw.Document();
   doc.addPage(
     pw.Page(
-      pageFormat: PdfPageFormat.roll80,
+      pageFormat: format,
       margin: const pw.EdgeInsets.all(8),
       build: (context) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          pw.Center(
-            child: pw.Text(settings.name,
-                style:
-                    pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
-          ),
-          if ((settings.receiptHeader ?? '').isNotEmpty)
-            pw.Center(
-              child: pw.Text(settings.receiptHeader!,
-                  textAlign: pw.TextAlign.center,
-                  style: const pw.TextStyle(fontSize: 8)),
-            ),
-          pw.SizedBox(height: 6),
-          pw.Text(sale.receiptNumber, style: const pw.TextStyle(fontSize: 9)),
-          pw.Text(dateStr, style: const pw.TextStyle(fontSize: 8)),
-          if (sale.customer != null)
-            pw.Text(sale.customer!.name, style: const pw.TextStyle(fontSize: 8)),
-          pw.Divider(thickness: 0.5),
-          for (final it in sale.items)
-            pw.Padding(
-              padding: const pw.EdgeInsets.symmetric(vertical: 1),
-              child: pw.Row(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Expanded(
-                    child: pw.Text(
-                        '${it.quantity.toStringAsFixed(0)} x ${it.productName}',
-                        style: const pw.TextStyle(fontSize: 9)),
-                  ),
-                  pw.Text(money(it.total),
-                      style: const pw.TextStyle(fontSize: 9)),
-                ],
-              ),
-            ),
-          pw.Divider(thickness: 0.5),
-          row('Subtotal', money(sale.subtotal)),
-          if (sale.discount > 0) row('Discount', '-${money(sale.discount)}'),
-          if (sale.tax > 0) row('Tax', money(sale.tax)),
-          row('Total', money(sale.total), bold: true),
-          pw.SizedBox(height: 4),
-          row(sale.paymentMethod.label, money(sale.amountPaid)),
-          if (sale.change > 0) row('Change', money(sale.change)),
-          pw.SizedBox(height: 8),
-          if ((settings.receiptFooter ?? '').isNotEmpty)
-            pw.Center(
-              child: pw.Text(settings.receiptFooter!,
-                  textAlign: pw.TextAlign.center,
-                  style: const pw.TextStyle(fontSize: 8)),
-            )
-          else
-            pw.Center(
-              child: pw.Text('Thank you!',
-                  style: const pw.TextStyle(fontSize: 8)),
-            ),
-        ],
+        children: blocks,
       ),
     ),
   );
   return doc.save();
 }
 
-/// Opens the platform print dialog for [sale]'s receipt. On web this is the
-/// browser print preview; on mobile/desktop the native print sheet.
-Future<void> printReceipt(Sale sale, StoreSettings settings) =>
-    Printing.layoutPdf(onLayout: (_) => buildReceiptPdf(sale, settings));
+Future<pw.ImageProvider?> _loadLogo(String? logo) async {
+  if (logo == null || logo.isEmpty) return null;
+  try {
+    if (logo.startsWith('http')) {
+      return await networkImage(logo);
+    }
+    final b64 = logo.contains(',') ? logo.split(',').last : logo;
+    return pw.MemoryImage(base64Decode(b64));
+  } catch (_) {
+    return null; // never block a receipt on a bad logo
+  }
+}
+
+/// Opens the platform print dialog for a [copy] of [sale]'s receipt, using that
+/// copy's configured layout. On web this is the browser print preview; on
+/// mobile/desktop the native print sheet.
+Future<void> printReceipt(Sale sale, StoreSettings settings, ReceiptCopy copy) =>
+    Printing.layoutPdf(
+      onLayout: (_) =>
+          buildReceiptPdf(sale, settings, settings.receiptTemplates.forCopy(copy)),
+    );

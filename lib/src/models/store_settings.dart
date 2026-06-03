@@ -1,5 +1,6 @@
 import '../core/utils/json_utils.dart';
 import 'enums.dart';
+import 'receipt_config.dart';
 
 class StoreSettings {
   const StoreSettings({
@@ -15,6 +16,7 @@ class StoreSettings {
     this.logo,
     this.receiptHeader,
     this.receiptFooter,
+    this.receiptTemplates = const ReceiptTemplates({}),
     this.showLogoOnReceipt = false,
     this.posShowOrderType = true,
     this.posDefaultOrderType = OrderType.dineIn,
@@ -43,6 +45,7 @@ class StoreSettings {
   final String? logo;
   final String? receiptHeader;
   final String? receiptFooter;
+  final ReceiptTemplates receiptTemplates;
   final bool showLogoOnReceipt;
   final bool posShowOrderType;
   final OrderType posDefaultOrderType;
@@ -71,6 +74,8 @@ class StoreSettings {
         logo: asStringOrNull(json['logo']),
         receiptHeader: asStringOrNull(json['receiptHeader']),
         receiptFooter: asStringOrNull(json['receiptFooter']),
+        receiptTemplates: ReceiptTemplates.fromJson(
+            json['receiptTemplates'] as Map<String, dynamic>?),
         showLogoOnReceipt: asBool(json['showLogoOnReceipt']),
         posShowOrderType: asBool(json['posShowOrderType'], true),
         posDefaultOrderType:
@@ -87,5 +92,37 @@ class StoreSettings {
         posShowSalesTotal: asBool(json['posShowSalesTotal'], true),
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
         modifiersEnabled: asBool(json['modifiersEnabled']),
+      );
+
+  /// Used by the receipt settings live preview to swap in the in-progress
+  /// [ReceiptConfig] without persisting.
+  StoreSettings copyWith({ReceiptTemplates? receiptTemplates}) => StoreSettings(
+        id: id,
+        name: name,
+        currency: currency,
+        currencySymbol: currencySymbol,
+        taxRate: taxRate,
+        taxEnabled: taxEnabled,
+        address: address,
+        phone: phone,
+        email: email,
+        logo: logo,
+        receiptHeader: receiptHeader,
+        receiptFooter: receiptFooter,
+        receiptTemplates: receiptTemplates ?? this.receiptTemplates,
+        showLogoOnReceipt: showLogoOnReceipt,
+        posShowOrderType: posShowOrderType,
+        posDefaultOrderType: posDefaultOrderType,
+        posShowTableSelect: posShowTableSelect,
+        posShowKitchenNotes: posShowKitchenNotes,
+        posShowCustomer: posShowCustomer,
+        posShowPaymentMethod: posShowPaymentMethod,
+        posDefaultPayment: posDefaultPayment,
+        posShowSplitPayment: posShowSplitPayment,
+        posShowSmsReceipt: posShowSmsReceipt,
+        posPrintReceipt: posPrintReceipt,
+        posShowSalesTotal: posShowSalesTotal,
+        kitchenRecipesEnabled: kitchenRecipesEnabled,
+        modifiersEnabled: modifiersEnabled,
       );
 }

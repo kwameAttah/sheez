@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
@@ -167,6 +168,35 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 (t) => setState(() => _defaultPayment = t),
               ),
             ]),
+            const SizedBox(height: 16),
+            InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => context.go('/settings/receipt'),
+              child: AppCard(
+                child: Row(
+                  children: [
+                    const Icon(Icons.receipt_long_rounded,
+                        color: AppColors.brand600),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Receipt layout & printing',
+                              style: TextStyle(fontWeight: FontWeight.w600)),
+                          SizedBox(height: 2),
+                          Text('Printer type, content, order & live preview',
+                              style: TextStyle(
+                                  fontSize: 12, color: AppColors.charcoal500)),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded,
+                        color: AppColors.charcoal400),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 16),
             _section('POS & feature toggles', [
               for (final entry in _toggles.entries)

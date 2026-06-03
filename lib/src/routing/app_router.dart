@@ -26,6 +26,7 @@ import '../features/media/presentation/media_gallery_page.dart';
 import '../features/pos/presentation/pos_page.dart';
 import '../features/products/presentation/products_page.dart';
 import '../features/sales/presentation/sales_page.dart';
+import '../features/settings/presentation/receipt_settings_page.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/splash/presentation/splash_page.dart';
 import '../features/tables/presentation/tables_page.dart';
@@ -101,6 +102,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/settings',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: SettingsPage())),
+          GoRoute(
+              path: '/settings/receipt',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: ReceiptSettingsPage())),
           GoRoute(
               path: '/kds',
               pageBuilder: (_, __) => const NoTransitionPage(child: KdsPage())),

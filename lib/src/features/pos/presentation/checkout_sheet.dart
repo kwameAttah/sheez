@@ -7,6 +7,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../models/enums.dart';
+import '../../../models/receipt_config.dart';
 import '../../../models/sale.dart';
 import '../../../models/store_settings.dart';
 import '../../dashboard/data/dashboard_repository.dart';
@@ -293,7 +294,7 @@ class _SaleSuccessDialogState extends ConsumerState<_SaleSuccessDialog> {
   Future<void> _print() async {
     setState(() => _printing = true);
     try {
-      await printReceipt(sale, settings);
+      await printReceipt(sale, settings, ReceiptCopy.customer);
     } catch (_) {
       if (mounted) {
         setState(() {
