@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/change_password_page.dart';
+import '../features/audit/application/page_view_auditor.dart';
+import '../features/audit/presentation/audit_page.dart';
 import '../features/auth/presentation/login_page.dart';
 import '../features/categories/presentation/categories_page.dart';
 import '../features/coupons/presentation/coupons_page.dart';
@@ -72,8 +74,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           path: '/change-password',
           builder: (_, __) => const ChangePasswordPage()),
       ShellRoute(
-        builder: (context, state, child) =>
-            AppShell(location: state.matchedLocation, child: child),
+        builder: (context, state, child) => PageViewAuditor(
+          location: state.matchedLocation,
+          child: AppShell(location: state.matchedLocation, child: child),
+        ),
         routes: [
           GoRoute(
               path: '/dashboard',
@@ -111,6 +115,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/settings/data-management',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: DataManagementPage())),
+          GoRoute(
+              path: '/settings/audit',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: AuditPage())),
           GoRoute(
               path: '/kds',
               pageBuilder: (_, __) => const NoTransitionPage(child: KdsPage())),
