@@ -10,6 +10,7 @@ import '../features/coupons/presentation/coupons_page.dart';
 import '../features/credits/presentation/credits_page.dart';
 import '../features/customers/presentation/customers_page.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
+import '../features/data_management/presentation/data_management_page.dart';
 import '../features/delivery/presentation/delivery_page.dart';
 import '../features/feedback/presentation/feedback_page.dart';
 import '../features/finance/presentation/finance_page.dart';
@@ -106,6 +107,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/settings/receipt',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: ReceiptSettingsPage())),
+          GoRoute(
+              path: '/settings/data-management',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: DataManagementPage())),
           GoRoute(
               path: '/kds',
               pageBuilder: (_, __) => const NoTransitionPage(child: KdsPage())),

@@ -9,6 +9,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../models/enums.dart';
 import '../../../models/store_settings.dart';
+import '../../auth/application/auth_controller.dart';
 import '../data/settings_repository.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -118,6 +119,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
 
   @override
   Widget build(BuildContext context) {
+    final isAdmin =
+        ref.watch(authControllerProvider).valueOrNull?.user?.isAdmin ?? false;
     return Stack(
       children: [
         ListView(
@@ -197,6 +200,37 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 ),
               ),
             ),
+            if (isAdmin) ...[
+              const SizedBox(height: 16),
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => context.go('/settings/data-management'),
+                child: AppCard(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.cleaning_services_rounded,
+                          color: AppColors.danger),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Data management',
+                                style: TextStyle(fontWeight: FontWeight.w600)),
+                            SizedBox(height: 2),
+                            Text('Archive / restore test data (admin only)',
+                                style: TextStyle(
+                                    fontSize: 12, color: AppColors.charcoal500)),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded,
+                          color: AppColors.charcoal400),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             _section('POS & feature toggles', [
               for (final entry in _toggles.entries)
