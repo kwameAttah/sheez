@@ -16,6 +16,7 @@ import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/customer.dart';
 import '../data/customers_repository.dart';
+import '../import/presentation/import_sheet.dart';
 
 class CustomersPage extends ConsumerStatefulWidget {
   const CustomersPage({super.key});
@@ -62,11 +63,19 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                 child: Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text('Customers',
-                            style: AppTypography.display(size: 26)),
+                      padding: const EdgeInsets.fromLTRB(20, 20, 12, 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text('Customers',
+                                style: AppTypography.display(size: 26)),
+                          ),
+                          IconButton(
+                            tooltip: 'Bulk import',
+                            icon: const Icon(Icons.upload_file_rounded),
+                            onPressed: () => showCustomerImportSheet(context),
+                          ),
+                        ],
                       ),
                     ),
                     Padding(

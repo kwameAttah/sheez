@@ -42,6 +42,9 @@ dependencies:
   # Image selection for the media-library upload (web + mobile + desktop).
   image_picker: ^1.1.2
 
+  # Spreadsheet selection for customer bulk import (xlsx/xls/csv).
+  file_picker: ^8.1.2
+
   # Public storefront: QR code for the public ordering link, native share sheet
   # (e.g. WhatsApp), and opening the link in a browser to preview.
   qr_flutter: ^4.1.0
