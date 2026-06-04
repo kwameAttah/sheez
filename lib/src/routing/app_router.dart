@@ -15,6 +15,7 @@ import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/data_management/presentation/data_management_page.dart';
 import '../features/delivery/presentation/delivery_page.dart';
 import '../features/feedback/presentation/feedback_page.dart';
+import '../features/feedback/presentation/feedback_form_editor_page.dart';
 import '../features/finance/presentation/finance_page.dart';
 import '../features/gifts/presentation/gifts_page.dart';
 import '../features/publiclinks/presentation/publiclinks_page.dart';
@@ -51,8 +52,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       if (state.matchedLocation == '/splash') return null;
 
       final auth = ref.read(authControllerProvider);
-      // While the first auth resolution is in flight, don't bounce routes.
-      if (auth.isLoading && !auth.hasValue) return null;
+      // While the first auth resolution is in flight (persisted session being
+      // restored), hold on the splash instead of flashing /login, and remember
+      // where we were headed so the splash can return there once auth resolves.
+      if (auth.isLoading && !auth.hasValue) {
+        return '/splash?from=${Uri.encodeComponent(state.uri.toString())}';
+      }
 
       final session = auth.valueOrNull ?? AuthState.empty;
       final loggedIn = session.isAuthenticated;
@@ -68,7 +73,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      GoRoute(path: '/splash', builder: (_, __) => const SplashPage()),
+      GoRoute(
+          path: '/splash',
+          builder: (_, state) =>
+              SplashPage(from: state.uri.queryParameters['from'])),
       GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
       GoRoute(
           path: '/change-password',
@@ -169,6 +177,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/feedback',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: FeedbackPage())),
+          GoRoute(
+              path: '/feedback/forms/:id',
+              pageBuilder: (_, state) => NoTransitionPage(
+                  child: FeedbackFormEditorPage(
+                      formId: state.pathParameters['id']!))),
           GoRoute(
               path: '/public-links',
               pageBuilder: (_, __) =>

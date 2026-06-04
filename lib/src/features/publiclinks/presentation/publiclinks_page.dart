@@ -7,6 +7,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../data/publiclinks_repository.dart';
+import 'storefront_options_card.dart';
 import 'storefront_qr_card.dart';
 
 class PublicLinksPage extends ConsumerWidget {
@@ -28,6 +29,8 @@ class PublicLinksPage extends ConsumerWidget {
               style: TextStyle(color: AppColors.charcoal500)),
           const SizedBox(height: 20),
           const StorefrontQrCard(),
+          const SizedBox(height: 16),
+          const StorefrontOptionsCard(),
           const SizedBox(height: 24),
           Text('Performance', style: AppTypography.display(size: 18)),
           const SizedBox(height: 12),

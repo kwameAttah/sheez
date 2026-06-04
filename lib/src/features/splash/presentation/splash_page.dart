@@ -10,7 +10,11 @@ import '../../auth/application/auth_controller.dart';
 /// flight. It owns leaving itself (the router guard never bounces `/splash`),
 /// holding for a brief minimum so the brand mark doesn't merely flash.
 class SplashPage extends ConsumerStatefulWidget {
-  const SplashPage({super.key});
+  const SplashPage({super.key, this.from});
+
+  /// Where to head once auth resolves — the route the user refreshed on,
+  /// captured by the router guard. Falls back to /dashboard.
+  final String? from;
 
   @override
   ConsumerState<SplashPage> createState() => _SplashPageState();
@@ -34,9 +38,11 @@ class _SplashPageState extends ConsumerState<SplashPage> {
           .catchError((_) => null),
     ]);
     if (!mounted) return;
-    // Always head to /dashboard; the router's redirect guard re-routes to
-    // /login or /change-password based on the resolved auth state.
-    context.go('/dashboard');
+    // Head back to the page the user refreshed on (or /dashboard); the router's
+    // redirect guard re-routes to /login or /change-password if the resolved
+    // auth state requires it.
+    final dest = widget.from;
+    context.go(dest == null || dest.isEmpty ? '/dashboard' : dest);
   }
 
   @override

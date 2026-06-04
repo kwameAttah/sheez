@@ -56,6 +56,40 @@ class PublicLinkDashboard {
       );
 }
 
+/// One storefront landing action: whether the store currently shows it (`show`)
+/// and whether the tenant is entitled to it at the platform level (`entitled`).
+/// Ordering is always entitled; feedback/gift depend on platform features.
+class StorefrontOption {
+  const StorefrontOption({required this.show, required this.entitled});
+  final bool show;
+  final bool entitled;
+  factory StorefrontOption.fromJson(Map<String, dynamic>? j) => StorefrontOption(
+        show: asBool(j?['show'], true),
+        entitled: asBool(j?['entitled']),
+      );
+}
+
+/// Read model for the admin storefront-options control, from
+/// `GET /api/public-links/storefront-options`.
+class StorefrontOptions {
+  const StorefrontOptions({
+    required this.ordering,
+    required this.feedback,
+    required this.gift,
+  });
+  final StorefrontOption ordering;
+  final StorefrontOption feedback;
+  final StorefrontOption gift;
+  factory StorefrontOptions.fromJson(Map<String, dynamic> json) =>
+      StorefrontOptions(
+        ordering:
+            StorefrontOption.fromJson(json['ordering'] as Map<String, dynamic>?),
+        feedback:
+            StorefrontOption.fromJson(json['feedback'] as Map<String, dynamic>?),
+        gift: StorefrontOption.fromJson(json['gift'] as Map<String, dynamic>?),
+      );
+}
+
 /// Port of `../client/src/api/public-links.ts`.
 class PublicLinksRepository {
   PublicLinksRepository(this._api);
@@ -64,6 +98,12 @@ class PublicLinksRepository {
   Future<PublicLinkDashboard> dashboard() => _api.get<PublicLinkDashboard>(
         '/public-links/dashboard',
         parse: (d) => PublicLinkDashboard.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<StorefrontOptions> storefrontOptions() =>
+      _api.get<StorefrontOptions>(
+        '/public-links/storefront-options',
+        parse: (d) => StorefrontOptions.fromJson(d as Map<String, dynamic>),
       );
 }
 
@@ -74,4 +114,9 @@ final publicLinksRepositoryProvider = Provider<PublicLinksRepository>(
 final publicLinkDashboardProvider =
     FutureProvider.autoDispose<PublicLinkDashboard>(
   (ref) => ref.watch(publicLinksRepositoryProvider).dashboard(),
+);
+
+final storefrontOptionsProvider =
+    FutureProvider.autoDispose<StorefrontOptions>(
+  (ref) => ref.watch(publicLinksRepositoryProvider).storefrontOptions(),
 );

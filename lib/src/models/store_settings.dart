@@ -32,6 +32,9 @@ class StoreSettings {
     this.posShowCoupon = true,
     this.kitchenRecipesEnabled = false,
     this.modifiersEnabled = false,
+    this.publicShowOrdering = true,
+    this.publicShowFeedback = true,
+    this.publicShowGift = true,
   });
 
   final String id;
@@ -62,6 +65,13 @@ class StoreSettings {
   final bool posShowCoupon;
   final bool kitchenRecipesEnabled;
   final bool modifiersEnabled;
+
+  /// Storefront landing options — which action cards the public `/order/:slug`
+  /// page shows. Feedback/gift are additionally gated by platform entitlement at
+  /// serve time; these flags are the store owner's own choice.
+  final bool publicShowOrdering;
+  final bool publicShowFeedback;
+  final bool publicShowGift;
 
   factory StoreSettings.fromJson(Map<String, dynamic> json) => StoreSettings(
         id: (json['id'] ?? '').toString(),
@@ -95,11 +105,20 @@ class StoreSettings {
         posShowCoupon: asBool(json['posShowCoupon'], true),
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
         modifiersEnabled: asBool(json['modifiersEnabled']),
+        publicShowOrdering: asBool(json['publicShowOrdering'], true),
+        publicShowFeedback: asBool(json['publicShowFeedback'], true),
+        publicShowGift: asBool(json['publicShowGift'], true),
       );
 
   /// Used by the receipt settings live preview to swap in the in-progress
   /// [ReceiptConfig] without persisting.
-  StoreSettings copyWith({ReceiptTemplates? receiptTemplates}) => StoreSettings(
+  StoreSettings copyWith({
+    ReceiptTemplates? receiptTemplates,
+    bool? publicShowOrdering,
+    bool? publicShowFeedback,
+    bool? publicShowGift,
+  }) =>
+      StoreSettings(
         id: id,
         name: name,
         currency: currency,
@@ -128,5 +147,8 @@ class StoreSettings {
         posShowCoupon: posShowCoupon,
         kitchenRecipesEnabled: kitchenRecipesEnabled,
         modifiersEnabled: modifiersEnabled,
+        publicShowOrdering: publicShowOrdering ?? this.publicShowOrdering,
+        publicShowFeedback: publicShowFeedback ?? this.publicShowFeedback,
+        publicShowGift: publicShowGift ?? this.publicShowGift,
       );
 }

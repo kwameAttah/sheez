@@ -36,7 +36,10 @@ class AuthController extends AsyncNotifier<AuthState> {
   @override
   Future<AuthState> build() async {
     // Re-run whenever Firebase auth state flips (sign-in / sign-out / token).
-    final fbUser = ref.watch(authStateChangesProvider).valueOrNull;
+    // Await the first emission rather than peeking valueOrNull: mid-restore the
+    // stream hasn't emitted yet and valueOrNull is null, which would look
+    // "logged out" and flash /login on refresh before the session resolves.
+    final fbUser = await ref.watch(authStateChangesProvider.future);
     if (fbUser == null) return AuthState.empty;
     return _hydrate(fbUser);
   }
@@ -59,7 +62,10 @@ class AuthController extends AsyncNotifier<AuthState> {
   /// Sign in. The authStateChanges stream will trigger [build] to hydrate, but
   /// we also set state eagerly for a snappy transition.
   Future<void> login(String email, String password) async {
-    state = const AsyncLoading();
+    // Keep the previous value during the eager loading so the router guard
+    // doesn't mistake this in-flight login for the initial (value-less) auth
+    // resolution and bounce to the splash.
+    state = const AsyncLoading<AuthState>().copyWithPrevious(state);
     state = await AsyncValue.guard(() async {
       final result = await _repo.login(email, password);
       return AuthState(
