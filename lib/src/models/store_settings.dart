@@ -29,6 +29,7 @@ class StoreSettings {
     this.posShowSmsReceipt = false,
     this.posPrintReceipt = true,
     this.posShowSalesTotal = true,
+    this.posShowCoupon = true,
     this.kitchenRecipesEnabled = false,
     this.modifiersEnabled = false,
   });
@@ -58,6 +59,7 @@ class StoreSettings {
   final bool posShowSmsReceipt;
   final bool posPrintReceipt;
   final bool posShowSalesTotal;
+  final bool posShowCoupon;
   final bool kitchenRecipesEnabled;
   final bool modifiersEnabled;
 
@@ -90,6 +92,7 @@ class StoreSettings {
         posShowSmsReceipt: asBool(json['posShowSmsReceipt']),
         posPrintReceipt: asBool(json['posPrintReceipt'], true),
         posShowSalesTotal: asBool(json['posShowSalesTotal'], true),
+        posShowCoupon: asBool(json['posShowCoupon'], true),
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
         modifiersEnabled: asBool(json['modifiersEnabled']),
       );
@@ -122,6 +125,7 @@ class StoreSettings {
         posShowSmsReceipt: posShowSmsReceipt,
         posPrintReceipt: posPrintReceipt,
         posShowSalesTotal: posShowSalesTotal,
+        posShowCoupon: posShowCoupon,
         kitchenRecipesEnabled: kitchenRecipesEnabled,
         modifiersEnabled: modifiersEnabled,
       );

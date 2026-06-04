@@ -40,6 +40,33 @@ class CouponsRepository {
           parse: (d) => Coupon.fromJson(d as Map<String, dynamic>));
 
   Future<void> delete(String id) => _api.delete('/coupons/$id');
+
+  Future<Map<String, dynamic>> validateCoupon({
+    required String code,
+    required double cartSubtotal,
+    required int cartItemCount,
+    required List<String> cartProductIds,
+    required List<String> cartCategoryIds,
+    String? customerId,
+    String? customerPhone,
+    bool hasManualDiscount = false,
+    double deliveryFee = 0,
+  }) =>
+      _api.post<Map<String, dynamic>>(
+        '/coupons/validate',
+        body: {
+          'code': code,
+          'customerId': customerId,
+          'customerPhone': customerPhone,
+          'cartSubtotal': (cartSubtotal * 100).toInt(),
+          'cartItemCount': cartItemCount,
+          'cartProductIds': cartProductIds,
+          'cartCategoryIds': cartCategoryIds,
+          'hasManualDiscount': hasManualDiscount,
+          'deliveryFee': (deliveryFee * 100).toInt(),
+        },
+        parse: (d) => d as Map<String, dynamic>,
+      );
 }
 
 final couponsRepositoryProvider = Provider<CouponsRepository>(

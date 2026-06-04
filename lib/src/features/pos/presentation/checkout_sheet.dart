@@ -10,6 +10,7 @@ import '../../../models/enums.dart';
 import '../../../models/receipt_config.dart';
 import '../../../models/sale.dart';
 import '../../../models/store_settings.dart';
+import '../../coupons/data/coupons_repository.dart';
 import '../../dashboard/data/dashboard_repository.dart';
 import '../../offline/application/sync_controller.dart';
 import '../../sales/data/sales_repository.dart';
@@ -33,8 +34,12 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   final _tendered = TextEditingController();
   final _custName = TextEditingController();
   final _custPhone = TextEditingController();
+  final _couponCode = TextEditingController();
   bool _submitting = false;
+  bool _validatingCoupon = false;
   String? _error;
+  Map<String, dynamic>? _appliedCoupon;
+  String? _couponError;
 
   @override
   void initState() {
@@ -47,6 +52,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     _tendered.dispose();
     _custName.dispose();
     _custPhone.dispose();
+    _couponCode.dispose();
     super.dispose();
   }
 
@@ -54,6 +60,51 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       double.tryParse(_tendered.text.trim()) ?? widget.total;
   double get _change =>
       _method == PaymentMethod.cash ? (_amountPaid - widget.total) : 0;
+
+  Future<void> _validateCoupon() async {
+    final code = _couponCode.text.trim();
+    if (code.isEmpty) return;
+
+    setState(() {
+      _validatingCoupon = true;
+      _couponError = null;
+    });
+
+    try {
+      final cart = ref.read(cartControllerProvider);
+      final coupon = await ref.read(couponsRepositoryProvider).validateCoupon(
+            code: code,
+            cartSubtotal: widget.total,
+            cartItemCount: cart.lines.length,
+            cartProductIds: cart.lines.map((l) => l.product.id).toList(),
+            cartCategoryIds: cart.lines
+                .map((l) => l.product.categoryId)
+                .where((id) => id != null)
+                .cast<String>()
+                .toList(),
+            customerId: _custName.text.trim().isNotEmpty ? 'customer' : null,
+          );
+
+      if (coupon['valid'] == true) {
+        setState(() {
+          _appliedCoupon = coupon;
+          _couponError = null;
+        });
+      } else {
+        setState(() {
+          _couponError = coupon['message'] ?? 'Invalid coupon';
+          _appliedCoupon = null;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _couponError = 'Failed to validate coupon: ${e.toString()}';
+        _appliedCoupon = null;
+      });
+    } finally {
+      if (mounted) setState(() => _validatingCoupon = false);
+    }
+  }
 
   Future<void> _charge() async {
     if (_method == PaymentMethod.cash && _amountPaid < widget.total) {
@@ -75,6 +126,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       amountPaid: _method == PaymentMethod.cash ? _amountPaid : widget.total,
       customerName: _custName.text.trim(),
       customerPhone: _custPhone.text.trim(),
+      couponCode: _appliedCoupon != null ? _couponCode.text.trim() : null,
     );
 
     final online = ref.read(syncControllerProvider).isOnline;
@@ -231,6 +283,80 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                 labelText: 'Phone (for SMS receipt)',
               ),
             ),
+          ],
+          if (ref.watch(storeSettingsProvider).valueOrNull?.posShowCoupon ?? false) ...[
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _couponCode,
+                    decoration: const InputDecoration(
+                      labelText: 'Coupon code (optional)',
+                      prefixIcon: Icon(Icons.local_offer),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 54,
+                  child: FilledButton.tonalIcon(
+                    onPressed: _validatingCoupon ? null : _validateCoupon,
+                    icon: _validatingCoupon
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: AppColors.sage700))
+                        : const Icon(Icons.check),
+                    label: const Text('Apply'),
+                  ),
+                ),
+              ],
+            ),
+            if (_appliedCoupon != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.sage100,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _appliedCoupon!['couponName'] ?? 'Coupon',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        Text(
+                          'Discount: -${Formatters.money((_appliedCoupon!['discountAmount'] ?? 0) / 100)}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => setState(() {
+                        _appliedCoupon = null;
+                        _couponCode.clear();
+                        _couponError = null;
+                      }),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (_couponError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _couponError!,
+                style: const TextStyle(color: AppColors.danger, fontSize: 12),
+              ),
+            ],
           ],
           if (_error != null) ...[
             const SizedBox(height: 12),

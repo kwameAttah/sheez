@@ -40,6 +40,7 @@ class CreateSaleInput {
     this.customerId,
     this.customerName,
     this.customerPhone,
+    this.couponCode,
   });
 
   final List<CreateSaleLine> items;
@@ -57,6 +58,9 @@ class CreateSaleInput {
   final String? customerName;
   final String? customerPhone;
 
+  /// Coupon code to apply to the sale (optional).
+  final String? couponCode;
+
   Map<String, dynamic> toJson() => {
         'items': items.map((e) => e.toJson()).toList(),
         'paymentMethod': paymentMethod.wire,
@@ -69,6 +73,7 @@ class CreateSaleInput {
             (customerName ?? '').isNotEmpty &&
             (customerPhone ?? '').isNotEmpty)
           'newCustomer': {'name': customerName, 'phone': customerPhone},
+        if ((couponCode ?? '').isNotEmpty) 'couponCode': couponCode,
       };
 }
 
