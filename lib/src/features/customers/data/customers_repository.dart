@@ -5,16 +5,52 @@ import '../../../core/network/api_response.dart';
 import '../../../core/providers.dart';
 import '../../../models/customer.dart';
 
+/// Calendar period used to filter the customer list by date added (`createdAt`)
+/// and to scope the stat-card counts. Mirrors `ReportPeriod` in reports.
+enum CustomerPeriod { all, today, week, month }
+
+extension CustomerPeriodX on CustomerPeriod {
+  String get apiValue => switch (this) {
+        CustomerPeriod.all => 'all',
+        CustomerPeriod.today => 'today',
+        CustomerPeriod.week => 'week',
+        CustomerPeriod.month => 'month',
+      };
+
+  String get label => switch (this) {
+        CustomerPeriod.all => 'All',
+        CustomerPeriod.today => 'Today',
+        CustomerPeriod.week => 'This week',
+        CustomerPeriod.month => 'This month',
+      };
+}
+
 /// Port of `../client/src/api/customers.ts` + `customerTiers.ts`.
 class CustomersRepository {
   CustomersRepository(this._api);
   final ApiClient _api;
 
-  Future<Paginated<Customer>> list({String? search, int page = 1}) =>
+  Future<Paginated<Customer>> list({
+    String? search,
+    int page = 1,
+    CustomerPeriod period = CustomerPeriod.all,
+  }) =>
       _api.getPaginated(
         '/customers',
-        query: {if (search != null && search.isNotEmpty) 'search': search, 'page': page, 'limit': 25},
+        query: {
+          if (search != null && search.isNotEmpty) 'search': search,
+          if (period != CustomerPeriod.all) 'period': period.apiValue,
+          'page': page,
+          'limit': 25,
+        },
         parseItem: Customer.fromJson,
+      );
+
+  Future<CustomerStats> stats({CustomerPeriod period = CustomerPeriod.all}) =>
+      _api.get<CustomerStats>(
+        '/customers/stats',
+        query: {if (period != CustomerPeriod.all) 'period': period.apiValue},
+        parse: (d) => CustomerStats.fromJson(d as Map<String, dynamic>),
       );
 
   Future<Customer> create({
@@ -23,6 +59,7 @@ class CustomersRepository {
     String? email,
     String? defaultAddress,
     String? notes,
+    String? gender,
   }) =>
       _api.post<Customer>('/customers',
           body: {
@@ -32,6 +69,7 @@ class CustomersRepository {
             if (defaultAddress != null && defaultAddress.isNotEmpty)
               'defaultAddress': defaultAddress,
             if (notes != null && notes.isNotEmpty) 'notes': notes,
+            if (gender != null) 'gender': gender,
           },
           parse: (d) => Customer.fromJson(d as Map<String, dynamic>));
 
@@ -63,10 +101,27 @@ final customersRepositoryProvider = Provider<CustomersRepository>(
 
 final customerSearchProvider = StateProvider.autoDispose<String>((ref) => '');
 
+/// Selected date-added filter. Drives both the list and the stat cards.
+final customerPeriodProvider =
+    StateProvider.autoDispose<CustomerPeriod>((ref) => CustomerPeriod.all);
+
+/// Current page of the customer list. Reset to 1 at the call sites whenever the
+/// search term or period changes (never written from a provider build body).
+final customerPageProvider = StateProvider.autoDispose<int>((ref) => 1);
+
 final customersListProvider = FutureProvider.autoDispose<Paginated<Customer>>(
+  (ref) => ref.watch(customersRepositoryProvider).list(
+        search: ref.watch(customerSearchProvider),
+        period: ref.watch(customerPeriodProvider),
+        page: ref.watch(customerPageProvider),
+      ),
+);
+
+/// Stat-card counts. Scoped to the selected period only (independent of search).
+final customerStatsProvider = FutureProvider.autoDispose<CustomerStats>(
   (ref) => ref
       .watch(customersRepositoryProvider)
-      .list(search: ref.watch(customerSearchProvider)),
+      .stats(period: ref.watch(customerPeriodProvider)),
 );
 
 final customerTiersProvider = FutureProvider.autoDispose<List<CustomerTier>>(

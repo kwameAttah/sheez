@@ -10,6 +10,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/skeletons.dart';
+import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/dashboard.dart';
 import '../../auth/application/auth_controller.dart';
@@ -61,25 +62,25 @@ class _StatsContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cards = <Widget>[
-      _StatCard(
+      StatCard(
         label: "Today's sales",
         value: Formatters.money(stats.todaySales),
         icon: Icons.payments_rounded,
         tone: AppColors.brand500,
       ),
-      _StatCard(
+      StatCard(
         label: 'Transactions',
         value: Formatters.number(stats.todayTransactions),
         icon: Icons.receipt_long_rounded,
         tone: AppColors.sage500,
       ),
-      _StatCard(
+      StatCard(
         label: 'This week',
         value: Formatters.money(stats.weekSales),
         icon: Icons.calendar_view_week_rounded,
         tone: AppColors.info,
       ),
-      _StatCard(
+      StatCard(
         label: 'Low stock',
         value: Formatters.number(stats.lowStockCount),
         icon: Icons.warning_amber_rounded,
@@ -120,44 +121,6 @@ class _StatsContent extends StatelessWidget {
         const SizedBox(height: 16),
         _SessionCard(session: stats.activeSession),
       ],
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.tone,
-  });
-
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color tone;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: tone.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: tone, size: 20),
-          ),
-          const SizedBox(height: 12),
-          Text(value, style: AppTypography.display(size: 24)),
-          Text(label,
-              style: const TextStyle(color: AppColors.charcoal500, fontSize: 13)),
-        ],
-      ),
     );
   }
 }

@@ -49,6 +49,7 @@ class Customer {
     this.email,
     this.defaultAddress,
     this.notes,
+    this.gender,
     this.tierName,
     this.tierColor,
     this.lastOrderAt,
@@ -62,9 +63,15 @@ class Customer {
   final String? email;
   final String? defaultAddress;
   final String? notes;
+
+  /// `'MALE'` / `'FEMALE'` / null. Null = legacy or POS/storefront-created.
+  final String? gender;
   final String? tierName;
   final String? tierColor;
   final DateTime? lastOrderAt;
+
+  String get genderLabel =>
+      gender == 'MALE' ? 'Male' : gender == 'FEMALE' ? 'Female' : 'Unspecified';
 
   factory Customer.fromJson(Map<String, dynamic> json) {
     final tier = json['tier'] as Map<String, dynamic>?;
@@ -77,9 +84,33 @@ class Customer {
       email: asStringOrNull(json['email']),
       defaultAddress: asStringOrNull(json['defaultAddress']),
       notes: asStringOrNull(json['notes']),
+      gender: asStringOrNull(json['gender']),
       tierName: tier?['name']?.toString(),
       tierColor: tier?['color']?.toString(),
       lastOrderAt: asDateOrNull(json['lastOrderAt']),
     );
   }
+}
+
+/// Aggregate customer counts for the Customers page stat cards. Recomputed per
+/// selected period (server `GET /customers/stats?period=`).
+class CustomerStats {
+  const CustomerStats({
+    required this.total,
+    required this.male,
+    required this.female,
+  });
+
+  final int total;
+  final int male;
+  final int female;
+
+  /// Customers with no recorded gender (legacy / POS / storefront / import).
+  int get unspecified => (total - male - female).clamp(0, total);
+
+  factory CustomerStats.fromJson(Map<String, dynamic> json) => CustomerStats(
+        total: asInt(json['total']),
+        male: asInt(json['male']),
+        female: asInt(json['female']),
+      );
 }

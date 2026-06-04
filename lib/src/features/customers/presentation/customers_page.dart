@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_response.dart';
@@ -10,6 +11,8 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/skeletons.dart';
+import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/customer.dart';
 import '../data/customers_repository.dart';
@@ -36,57 +39,60 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 350), () {
       ref.read(customerSearchProvider.notifier).state = value.trim();
+      ref.read(customerPageProvider.notifier).state = 1; // back to first page
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final customers = ref.watch(customersListProvider);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(context),
         icon: const Icon(Icons.person_add_alt_rounded),
         label: const Text('Customer'),
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-            child: Text('Customers', style: AppTypography.display(size: 26)),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            child: TextField(
-              controller: _controller,
-              onChanged: _onChanged,
-              decoration: const InputDecoration(
-                hintText: 'Search by name or phone',
-                prefixIcon: Icon(Icons.search_rounded),
-              ),
-            ),
-          ),
-          Expanded(
-            child: AsyncValueView<Paginated<Customer>>(
-              value: customers,
-              onRetry: () => ref.invalidate(customersListProvider),
-              isEmpty: (d) => d.items.isEmpty,
-              empty: const EmptyState(
-                title: 'No customers',
-                message: 'Add customers to track orders and loyalty.',
-                icon: Icons.people_outline_rounded,
-              ),
-              data: (page) => ListView.separated(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-                itemCount: page.items.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (_, i) => _CustomerTile(
-                  customer: page.items[i],
-                  onTap: () => _showProfile(context, page.items[i]),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final isPhone = c.maxWidth < 720;
+            return Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1100),
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('Customers',
+                            style: AppTypography.display(size: 26)),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                      child: const _StatsRow(),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                      child: _FiltersRow(
+                        controller: _controller,
+                        onChanged: _onChanged,
+                        isPhone: isPhone,
+                      ),
+                    ),
+                    Expanded(
+                      child: _CustomerList(
+                        onTap: (c) => _showProfile(context, c),
+                      ),
+                    ),
+                    const _Pager(),
+                  ],
                 ),
               ),
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -115,6 +121,267 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => _CustomerEditor(existing: existing),
+    );
+  }
+}
+
+/// Total / Male / Female counts for the selected period. Responsive: a
+/// horizontal carousel on small phones, a 3-up grid otherwise (mirrors the
+/// dashboard stat row).
+class _StatsRow extends ConsumerWidget {
+  const _StatsRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stats = ref.watch(customerStatsProvider);
+    return AsyncValueView<CustomerStats>(
+      value: stats,
+      onRetry: () => ref.invalidate(customerStatsProvider),
+      loading: const _StatsLoading(),
+      data: (s) {
+        final cards = <Widget>[
+          StatCard(
+            label: 'Total',
+            value: Formatters.number(s.total),
+            icon: Icons.people_alt_rounded,
+            tone: AppColors.sage500,
+          ),
+          StatCard(
+            label: 'Male',
+            value: Formatters.number(s.male),
+            icon: Icons.male_rounded,
+            tone: AppColors.info,
+          ),
+          StatCard(
+            label: 'Female',
+            value: Formatters.number(s.female),
+            icon: Icons.female_rounded,
+            tone: AppColors.brand500,
+          ),
+        ];
+        return LayoutBuilder(
+          builder: (context, c) {
+            if (c.maxWidth <= 560) {
+              return SizedBox(
+                height: 132,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.zero,
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: cards.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  itemBuilder: (_, i) => SizedBox(width: 150, child: cards[i]),
+                ),
+              );
+            }
+            return GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 14,
+              childAspectRatio: c.maxWidth > 900 ? 2.2 : 1.7,
+              children: cards,
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _StatsLoading extends StatelessWidget {
+  const _StatsLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return Skeletonizer(
+      enabled: true,
+      effect: kSkeletonShimmer,
+      child: GridView.count(
+        crossAxisCount: 3,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 14,
+        childAspectRatio: 2.0,
+        children: List.generate(
+          3,
+          (_) => Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.cream100),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Label'),
+                Text('123', style: TextStyle(fontSize: 24)),
+                Text('metric'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Search field + period selector. Stacks on phones, single row on wider
+/// screens.
+class _FiltersRow extends ConsumerWidget {
+  const _FiltersRow({
+    required this.controller,
+    required this.onChanged,
+    required this.isPhone,
+  });
+
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final bool isPhone;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final period = ref.watch(customerPeriodProvider);
+
+    final search = TextField(
+      controller: controller,
+      onChanged: onChanged,
+      decoration: const InputDecoration(
+        hintText: 'Search by name or phone',
+        prefixIcon: Icon(Icons.search_rounded),
+      ),
+    );
+
+    final selector = SegmentedButton<CustomerPeriod>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: CustomerPeriod.all, label: Text('All')),
+        ButtonSegment(value: CustomerPeriod.today, label: Text('Today')),
+        ButtonSegment(value: CustomerPeriod.week, label: Text('Week')),
+        ButtonSegment(value: CustomerPeriod.month, label: Text('Month')),
+      ],
+      selected: {period},
+      onSelectionChanged: (s) {
+        ref.read(customerPeriodProvider.notifier).state = s.first;
+        ref.read(customerPageProvider.notifier).state = 1; // back to first page
+      },
+    );
+
+    if (isPhone) {
+      return Column(
+        children: [
+          search,
+          const SizedBox(height: 10),
+          SizedBox(width: double.infinity, child: selector),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: search),
+        const SizedBox(width: 12),
+        selector,
+      ],
+    );
+  }
+}
+
+class _CustomerList extends ConsumerWidget {
+  const _CustomerList({required this.onTap});
+  final void Function(Customer) onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final customers = ref.watch(customersListProvider);
+    final search = ref.watch(customerSearchProvider);
+    final period = ref.watch(customerPeriodProvider);
+
+    return AsyncValueView<Paginated<Customer>>(
+      value: customers,
+      onRetry: () => ref.invalidate(customersListProvider),
+      isEmpty: (d) => d.items.isEmpty,
+      empty: EmptyState(
+        title: 'No customers',
+        message: search.isNotEmpty
+            ? 'No customers match your search.'
+            : period != CustomerPeriod.all
+                ? 'No customers added in this period.'
+                : 'Add customers to track orders and loyalty.',
+        icon: Icons.people_outline_rounded,
+      ),
+      data: (page) => ListView.separated(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        itemCount: page.items.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        itemBuilder: (_, i) => _CustomerTile(
+          customer: page.items[i],
+          onTap: () => onTap(page.items[i]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Prev/Next pager + count line, fed by the list's pagination metadata.
+class _Pager extends ConsumerWidget {
+  const _Pager();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final customers = ref.watch(customersListProvider);
+    return customers.maybeWhen(
+      data: (page) {
+        final pag = page.pagination;
+        final showNav = pag.totalPages > 1;
+        return Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: AppColors.cream100)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Text(
+                  'Page ${pag.page} of ${pag.totalPages} · ${pag.total} customers',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 13, color: AppColors.charcoal500),
+                ),
+              ),
+              if (showNav)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: pag.page <= 1
+                          ? null
+                          : () => ref.read(customerPageProvider.notifier).state =
+                              pag.page - 1,
+                      icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                      label: const Text('Prev'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: !pag.hasMore
+                          ? null
+                          : () => ref.read(customerPageProvider.notifier).state =
+                              pag.page + 1,
+                      icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                      label: const Text('Next'),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        );
+      },
+      orElse: () => const SizedBox.shrink(),
     );
   }
 }
@@ -208,6 +475,21 @@ class _CustomerSheet extends ConsumerWidget {
           ),
           Text(customer.phone, style: const TextStyle(color: AppColors.charcoal500)),
           if (customer.email != null) Text(customer.email!),
+          const SizedBox(height: 8),
+          Row(children: [
+            Icon(
+              customer.gender == 'FEMALE'
+                  ? Icons.female_rounded
+                  : customer.gender == 'MALE'
+                      ? Icons.male_rounded
+                      : Icons.person_outline_rounded,
+              size: 16,
+              color: AppColors.charcoal400,
+            ),
+            const SizedBox(width: 6),
+            Text(customer.genderLabel,
+                style: const TextStyle(color: AppColors.charcoal500)),
+          ]),
           if (customer.defaultAddress != null) ...[
             const SizedBox(height: 8),
             Row(children: [
@@ -297,6 +579,7 @@ class _CustomerEditorState extends ConsumerState<_CustomerEditor> {
   late final _email = TextEditingController(text: widget.existing?.email ?? '');
   late final _address =
       TextEditingController(text: widget.existing?.defaultAddress ?? '');
+  late String? _gender = widget.existing?.gender;
   bool _saving = false;
   String? _error;
 
@@ -313,6 +596,10 @@ class _CustomerEditorState extends ConsumerState<_CustomerEditor> {
       setState(() => _error = 'Name and phone are required.');
       return;
     }
+    if (_gender == null) {
+      setState(() => _error = 'Please select a gender.');
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -325,6 +612,7 @@ class _CustomerEditorState extends ConsumerState<_CustomerEditor> {
           phone: _phone.text.trim(),
           email: _email.text.trim(),
           defaultAddress: _address.text.trim(),
+          gender: _gender,
         );
       } else {
         await repo.update(widget.existing!.id, {
@@ -332,9 +620,11 @@ class _CustomerEditorState extends ConsumerState<_CustomerEditor> {
           'phone': _phone.text.trim(),
           'email': _email.text.trim(),
           'defaultAddress': _address.text.trim(),
+          'gender': _gender,
         });
       }
       ref.invalidate(customersListProvider);
+      ref.invalidate(customerStatsProvider);
       if (mounted) Navigator.pop(context);
     } on ApiException catch (e) {
       setState(() => _error = e.message);
@@ -367,6 +657,36 @@ class _CustomerEditorState extends ConsumerState<_CustomerEditor> {
                 controller: _name,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Name')),
+            const SizedBox(height: 14),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Gender',
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.charcoal500)),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<String>(
+                showSelectedIcon: false,
+                emptySelectionAllowed: true,
+                segments: const [
+                  ButtonSegment(
+                      value: 'MALE',
+                      label: Text('Male'),
+                      icon: Icon(Icons.male_rounded)),
+                  ButtonSegment(
+                      value: 'FEMALE',
+                      label: Text('Female'),
+                      icon: Icon(Icons.female_rounded)),
+                ],
+                selected: _gender == null ? <String>{} : {_gender!},
+                onSelectionChanged: (s) =>
+                    setState(() => _gender = s.isEmpty ? null : s.first),
+              ),
+            ),
             const SizedBox(height: 14),
             TextField(
                 controller: _phone,
