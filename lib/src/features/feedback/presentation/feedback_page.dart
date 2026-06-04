@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_response.dart';
@@ -10,6 +11,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../data/feedback_repository.dart';
+import 'template_picker_sheet.dart';
 
 class FeedbackPage extends ConsumerWidget {
   const FeedbackPage({super.key});
@@ -19,6 +21,11 @@ class FeedbackPage extends ConsumerWidget {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: () => showTemplatePicker(context),
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('New form'),
+        ),
         body: NestedScrollView(
           headerSliverBuilder: (_, __) => [
             SliverToBoxAdapter(
@@ -53,56 +60,108 @@ class _FormsTab extends ConsumerWidget {
       value: forms,
       onRetry: () => ref.invalidate(feedbackFormsProvider),
       isEmpty: (d) => d.isEmpty,
-      empty: const EmptyState(
-        title: 'No feedback forms',
-        message: 'Build feedback forms in the web admin, then toggle them here.',
+      empty: EmptyState(
+        title: 'No feedback forms yet',
+        message: 'Create a form so customers can rate their experience.',
         icon: Icons.rate_review_outlined,
+        action: FilledButton.icon(
+          onPressed: () => showTemplatePicker(context),
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: const Text('New form'),
+        ),
       ),
       data: (items) => ListView.separated(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
         itemCount: items.length,
         separatorBuilder: (_, __) => const SizedBox(height: 8),
-        itemBuilder: (_, i) {
+        itemBuilder: (context, i) {
           final f = items[i];
-          return AppCard(
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(children: [
-                        Flexible(
-                          child: Text(f.title,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w600)),
+          return InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => context.go('/feedback/forms/${f.id}'),
+            child: AppCard(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Flexible(
+                            child: Text(f.title,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600)),
+                          ),
+                          const SizedBox(width: 8),
+                          StatusChip(f.isActive ? 'Active' : f.status,
+                              tone: f.isActive
+                                  ? StatusTone.success
+                                  : StatusTone.neutral),
+                        ]),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${f.questionCount} questions · ${f.submissionCount} responses',
+                          style: const TextStyle(
+                              fontSize: 12, color: AppColors.charcoal500),
                         ),
-                        const SizedBox(width: 8),
-                        StatusChip(f.isActive ? 'Active' : f.status,
-                            tone: f.isActive
-                                ? StatusTone.success
-                                : StatusTone.neutral),
-                      ]),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${f.questionCount} questions · ${f.submissionCount} responses',
-                        style: const TextStyle(
-                            fontSize: 12, color: AppColors.charcoal500),
-                      ),
+                      ],
+                    ),
+                  ),
+                  Switch(
+                    value: f.isActive,
+                    activeThumbColor: AppColors.brand500,
+                    onChanged: (v) => _toggle(context, ref, f, v),
+                  ),
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert_rounded, size: 20),
+                    onSelected: (v) {
+                      if (v == 'edit') {
+                        context.go('/feedback/forms/${f.id}');
+                      } else if (v == 'delete') {
+                        _delete(context, ref, f);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'edit', child: Text('Edit')),
+                      PopupMenuItem(value: 'delete', child: Text('Delete')),
                     ],
                   ),
-                ),
-                Switch(
-                  value: f.isActive,
-                  activeThumbColor: AppColors.brand500,
-                  onChanged: (v) => _toggle(context, ref, f, v),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
       ),
     );
+  }
+
+  Future<void> _delete(
+      BuildContext context, WidgetRef ref, FeedbackForm f) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete form?'),
+        content: Text('"${f.title}" and its responses will be removed.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(feedbackRepositoryProvider).deleteForm(f.id);
+      ref.invalidate(feedbackFormsProvider);
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
   }
 
   Future<void> _toggle(
