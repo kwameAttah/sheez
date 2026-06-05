@@ -24,6 +24,7 @@ class CategoriesRepository {
     String? description,
     String? color,
     int? sortOrder,
+    String? group,
   }) =>
       _api.post<Category>(
         '/categories',
@@ -32,6 +33,7 @@ class CategoriesRepository {
           if (description != null) 'description': description,
           if (color != null) 'color': color,
           if (sortOrder != null) 'sortOrder': sortOrder,
+          if (group != null) 'group': group,
         },
         parse: (d) => Category.fromJson(d as Map<String, dynamic>),
       );
@@ -43,6 +45,8 @@ class CategoriesRepository {
     String? color,
     int? sortOrder,
     bool? isActive,
+    // Pass '' to clear the group; the server trims empty -> null.
+    String? group,
   }) =>
       _api.put<Category>(
         '/categories/$id',
@@ -52,6 +56,7 @@ class CategoriesRepository {
           if (color != null) 'color': color,
           if (sortOrder != null) 'sortOrder': sortOrder,
           if (isActive != null) 'isActive': isActive,
+          if (group != null) 'group': group,
         },
         parse: (d) => Category.fromJson(d as Map<String, dynamic>),
       );

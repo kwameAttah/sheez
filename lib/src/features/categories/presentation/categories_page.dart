@@ -150,10 +150,16 @@ class _CategoryTile extends StatelessWidget {
                   if (!category.isActive)
                     const StatusChip('Inactive', tone: StatusTone.neutral),
                 ]),
-                if (category.productCount != null)
-                  Text('${category.productCount} products',
-                      style: const TextStyle(
-                          fontSize: 12, color: AppColors.charcoal500)),
+                Text(
+                  [
+                    if (category.group != null && category.group!.isNotEmpty)
+                      category.group,
+                    if (category.productCount != null)
+                      '${category.productCount} products',
+                  ].join(' · '),
+                  style: const TextStyle(
+                      fontSize: 12, color: AppColors.charcoal500),
+                ),
               ],
             ),
           ),
@@ -192,6 +198,13 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
   late final TextEditingController _description =
       TextEditingController(text: widget.existing?.description ?? '');
   late String _color = widget.existing?.color ?? _palette.first;
+  // Selected existing main category (group); null = None. When [_addingNewGroup]
+  // is true the value is taken from [_newGroup] instead.
+  late String? _group = widget.existing?.group?.trim().isEmpty ?? true
+      ? null
+      : widget.existing!.group!.trim();
+  bool _addingNewGroup = false;
+  final TextEditingController _newGroup = TextEditingController();
   bool _submitting = false;
   String? _error;
 
@@ -200,10 +213,15 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
     '#d9a441', '#8f3d27', '#506141', '#454545',
   ];
 
+  /// The chosen main category, or '' to clear it.
+  String _resolvedGroup() =>
+      (_addingNewGroup ? _newGroup.text.trim() : (_group ?? '')).trim();
+
   @override
   void dispose() {
     _name.dispose();
     _description.dispose();
+    _newGroup.dispose();
     super.dispose();
   }
 
@@ -217,17 +235,21 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
       _error = null;
     });
     final repo = ref.read(categoriesRepositoryProvider);
+    final group = _resolvedGroup();
     try {
       if (widget.existing == null) {
         await repo.create(
             name: _name.text.trim(),
             description: _description.text.trim(),
-            color: _color);
+            color: _color,
+            group: group.isEmpty ? null : group);
       } else {
         await repo.update(widget.existing!.id,
             name: _name.text.trim(),
             description: _description.text.trim(),
-            color: _color);
+            color: _color,
+            // '' clears the group server-side.
+            group: group);
       }
       ref.invalidate(categoriesListProvider);
       if (mounted) Navigator.pop(context);
@@ -294,6 +316,27 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
                 ),
             ],
           ),
+          const SizedBox(height: 18),
+          _MainCategoryPicker(
+            existingGroups: (ref.watch(categoriesListProvider).valueOrNull ?? [])
+                .map((c) => c.group?.trim() ?? '')
+                .where((g) => g.isNotEmpty)
+                .toSet()
+                .toList()
+              ..sort(),
+            selected: _group,
+            addingNew: _addingNewGroup,
+            newGroupController: _newGroup,
+            onSelectNone: () => setState(() {
+              _addingNewGroup = false;
+              _group = null;
+            }),
+            onSelectGroup: (g) => setState(() {
+              _addingNewGroup = false;
+              _group = g;
+            }),
+            onSelectNew: () => setState(() => _addingNewGroup = true),
+          ),
           const SizedBox(height: 24),
           SizedBox(
             height: 50,
@@ -310,6 +353,75 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// "Main category" picker for the category editor: choose None, an existing
+/// group the tenant already uses, or create a new one. The set of main
+/// categories is just the distinct groups in use — no separate management.
+class _MainCategoryPicker extends StatelessWidget {
+  const _MainCategoryPicker({
+    required this.existingGroups,
+    required this.selected,
+    required this.addingNew,
+    required this.newGroupController,
+    required this.onSelectNone,
+    required this.onSelectGroup,
+    required this.onSelectNew,
+  });
+
+  final List<String> existingGroups;
+  final String? selected;
+  final bool addingNew;
+  final TextEditingController newGroupController;
+  final VoidCallback onSelectNone;
+  final ValueChanged<String> onSelectGroup;
+  final VoidCallback onSelectNew;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Main category (optional)',
+            style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        const Text('Group this category under, e.g. Food or Drinks.',
+            style: TextStyle(fontSize: 12, color: AppColors.charcoal500)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('None'),
+              selected: !addingNew && (selected == null || selected!.isEmpty),
+              onSelected: (_) => onSelectNone(),
+            ),
+            for (final g in existingGroups)
+              ChoiceChip(
+                label: Text(g),
+                selected: !addingNew && selected == g,
+                onSelected: (_) => onSelectGroup(g),
+              ),
+            ChoiceChip(
+              label: const Text('+ New'),
+              selected: addingNew,
+              onSelected: (_) => onSelectNew(),
+            ),
+          ],
+        ),
+        if (addingNew) ...[
+          const SizedBox(height: 10),
+          TextField(
+            controller: newGroupController,
+            decoration:
+                const InputDecoration(labelText: 'New main category'),
+            textCapitalization: TextCapitalization.words,
+          ),
+        ],
+      ],
     );
   }
 }

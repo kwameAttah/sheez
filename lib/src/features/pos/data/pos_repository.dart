@@ -228,6 +228,11 @@ final posSearchProvider = StateProvider.autoDispose<String>((ref) => '');
 /// Selected category filter on the POS register; `null` = "All".
 final posCategoryProvider = StateProvider.autoDispose<String?>((ref) => null);
 
+/// Selected main-category (group) filter on the POS register; `null` = "All
+/// groups". When a group is selected without a specific category, the grid
+/// shows every product whose category belongs to that group.
+final posGroupProvider = StateProvider.autoDispose<String?>((ref) => null);
+
 /// Active categories (in menu `sortOrder`) for the POS chip strip — the
 /// authoritative, ordered source. Offline-aware. The chip widget falls back to
 /// deriving categories from [posCatalogProvider] if this ever fails/empties.
@@ -242,10 +247,29 @@ final posCatalogProvider = FutureProvider.autoDispose<List<Product>>(
   (ref) => ref.watch(posRepositoryProvider).getProducts(),
 );
 
-final posProductsProvider = FutureProvider.autoDispose<List<Product>>((ref) {
+final posProductsProvider = FutureProvider.autoDispose<List<Product>>((ref) async {
   final search = ref.watch(posSearchProvider);
   final categoryId = ref.watch(posCategoryProvider);
-  return ref
-      .watch(posRepositoryProvider)
-      .getProducts(search: search, categoryId: categoryId);
+  final group = ref.watch(posGroupProvider);
+  final repo = ref.watch(posRepositoryProvider);
+
+  // A specific subcategory wins — server-side filter (unchanged path).
+  if (categoryId != null) {
+    return repo.getProducts(search: search, categoryId: categoryId);
+  }
+  // A main category (group) but no subcategory → show every product whose
+  // category belongs to that group. Map categoryId -> group from the loaded
+  // categories list and filter client-side (products already carry categoryId).
+  if (group != null) {
+    final cats = await ref.watch(posCategoriesProvider.future);
+    final ids = {
+      for (final c in cats)
+        if (c.group == group) c.id,
+    };
+    final all = await repo.getProducts(search: search);
+    return all
+        .where((p) => p.categoryId != null && ids.contains(p.categoryId))
+        .toList();
+  }
+  return repo.getProducts(search: search);
 });

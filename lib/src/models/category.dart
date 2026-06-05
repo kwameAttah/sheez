@@ -8,6 +8,7 @@ class Category {
     required this.isActive,
     this.description,
     this.color,
+    this.group,
     this.productCount,
   });
 
@@ -17,6 +18,10 @@ class Category {
   final bool isActive;
   final String? description;
   final String? color;
+
+  /// Optional "main category" this category is grouped under (free-form,
+  /// tenant-defined, e.g. "Food" / "Drinks"). null = ungrouped.
+  final String? group;
   final int? productCount;
 
   factory Category.fromJson(Map<String, dynamic> json) => Category(
@@ -26,6 +31,7 @@ class Category {
         isActive: asBool(json['isActive'], true),
         description: asStringOrNull(json['description']),
         color: asStringOrNull(json['color']),
+        group: asStringOrNull(json['group']),
         productCount:
             json['productCount'] == null ? null : asInt(json['productCount']),
       );

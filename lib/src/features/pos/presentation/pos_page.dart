@@ -94,6 +94,7 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
             ),
           ),
         ),
+        const _GroupTabs(),
         const _CategoryChips(),
         Expanded(
           child: AsyncValueView<List<Product>>(
@@ -139,10 +140,74 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
   }
 }
 
-/// Horizontal category filter for the POS catalog: an "All" chip followed by
-/// one chip per active category. Selecting a chip drives [posCategoryProvider],
-/// which [posProductsProvider] watches to filter the grid. Renders nothing
-/// until categories load (the grid still works on its own).
+/// Top-level "main category" (group) filter for the POS catalog. Renders an
+/// "All" chip followed by one chip per distinct group the tenant has defined on
+/// its categories. Selecting one drives [posGroupProvider] (and clears the
+/// subcategory selection). Renders nothing for tenants that don't use groups
+/// (fewer than two distinct groups), so the flat layout is unchanged for them.
+class _GroupTabs extends ConsumerWidget {
+  const _GroupTabs();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final categories = ref.watch(posCategoriesProvider);
+    final selected = ref.watch(posGroupProvider);
+
+    // Distinct, non-empty groups in first-appearance (sortOrder) order.
+    final groups = categories.maybeWhen(
+      data: (cs) {
+        final seen = <String>{};
+        final out = <String>[];
+        for (final c in cs) {
+          final g = c.group?.trim() ?? '';
+          if (g.isNotEmpty && seen.add(g)) out.add(g);
+        }
+        return out;
+      },
+      orElse: () => const <String>[],
+    );
+
+    // Only worth a group row when the tenant actually groups categories.
+    if (groups.length < 2) return const SizedBox.shrink();
+
+    void select(String? group) {
+      ref.read(posGroupProvider.notifier).state = group;
+      // Switching the main category resets the subcategory selection.
+      ref.read(posCategoryProvider.notifier).state = null;
+    }
+
+    return SizedBox(
+      height: 44,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+        itemCount: groups.length + 1,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          if (i == 0) {
+            return _CategoryChip(
+              label: 'All',
+              selected: selected == null,
+              onSelected: () => select(null),
+            );
+          }
+          final g = groups[i - 1];
+          return _CategoryChip(
+            label: g,
+            selected: selected == g,
+            onSelected: () => select(g),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Horizontal subcategory filter for the POS catalog: an "All" chip followed by
+/// one chip per active category in the selected group (see [_GroupTabs]).
+/// Selecting a chip drives [posCategoryProvider], which [posProductsProvider]
+/// watches to filter the grid. Renders nothing until categories load (the grid
+/// still works on its own).
 class _CategoryChips extends ConsumerWidget {
   const _CategoryChips();
 
@@ -151,16 +216,24 @@ class _CategoryChips extends ConsumerWidget {
     final categories = ref.watch(posCategoriesProvider);
     final catalog = ref.watch(posCatalogProvider);
     final selected = ref.watch(posCategoryProvider);
+    final group = ref.watch(posGroupProvider);
 
     // Prefer the authoritative, sortOrder-ordered categories list; if it's
     // unavailable, derive (alphabetically) from the loaded products so the
     // chips still render.
-    final cats = categories.maybeWhen(
+    var cats = categories.maybeWhen(
       data: (cs) => cs.isNotEmpty
-          ? [for (final c in cs) (id: c.id, name: c.name, color: c.color)]
+          ? [
+              for (final c in cs)
+                (id: c.id, name: c.name, color: c.color, group: c.group)
+            ]
           : _fromCatalog(catalog),
       orElse: () => _fromCatalog(catalog),
     );
+    // Narrow to the selected main category (group).
+    if (group != null) {
+      cats = [for (final c in cats) if (c.group == group) c];
+    }
     if (cats.isEmpty) return const SizedBox.shrink();
 
     return SizedBox(
@@ -173,7 +246,7 @@ class _CategoryChips extends ConsumerWidget {
         itemBuilder: (_, i) {
           if (i == 0) {
             return _CategoryChip(
-              label: 'All',
+              label: group == null ? 'All' : 'All $group',
               selected: selected == null,
               onSelected: () =>
                   ref.read(posCategoryProvider.notifier).state = null,
@@ -195,16 +268,17 @@ class _CategoryChips extends ConsumerWidget {
   /// Fallback chip source: distinct categories present on the loaded catalog,
   /// sorted by name. Each product carries its `category`, so chips still appear
   /// when [posCategoriesProvider] is unavailable (offline / endpoint error).
-  List<({String id, String name, String? color})> _fromCatalog(
+  /// The product's embedded category has no group, so these degrade to flat.
+  List<({String id, String name, String? color, String? group})> _fromCatalog(
       AsyncValue<List<Product>> catalog) {
     return catalog.maybeWhen(
       data: (products) {
         final seen = <String>{};
-        final out = <({String id, String name, String? color})>[];
+        final out = <({String id, String name, String? color, String? group})>[];
         for (final p in products) {
           final c = p.category;
           if (c != null && c.id.isNotEmpty && seen.add(c.id)) {
-            out.add((id: c.id, name: c.name, color: c.color));
+            out.add((id: c.id, name: c.name, color: c.color, group: null));
           }
         }
         out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
