@@ -62,12 +62,23 @@ class _FormsTab extends ConsumerWidget {
       isEmpty: (d) => d.isEmpty,
       empty: EmptyState(
         title: 'No feedback forms yet',
-        message: 'Create a form so customers can rate their experience.',
+        message:
+            'Add the ready-made starter forms, then toggle the one you want on.',
         icon: Icons.rate_review_outlined,
-        action: FilledButton.icon(
-          onPressed: () => showTemplatePicker(context),
-          icon: const Icon(Icons.add_rounded, size: 18),
-          label: const Text('New form'),
+        action: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FilledButton.icon(
+              onPressed: () => _seedStarters(context, ref),
+              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+              label: const Text('Add starter forms'),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => showTemplatePicker(context),
+              child: const Text('Start from scratch'),
+            ),
+          ],
         ),
       ),
       data: (items) => ListView.separated(
@@ -164,6 +175,35 @@ class _FormsTab extends ConsumerWidget {
     }
   }
 
+  Future<void> _seedStarters(BuildContext context, WidgetRef ref) async {
+    // The progress dialog is pushed on the ROOT navigator (showDialog's
+    // default), so it must be popped from the root navigator. Using the
+    // nearest (shell) navigator here would pop the page and blank the app.
+    // Capture both handles before the await so we don't touch a stale context.
+    final rootNav = Navigator.of(context, rootNavigator: true);
+    final messenger = ScaffoldMessenger.of(context);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _SeedingDialog(),
+    );
+    String? error;
+    try {
+      await ref.read(feedbackRepositoryProvider).createStarterForms();
+    } catch (e) {
+      error = e is ApiException
+          ? e.message
+          : 'Could not create starter forms. Please try again.';
+    } finally {
+      ref.invalidate(feedbackFormsProvider);
+    }
+    rootNav.pop(); // dismiss the progress dialog
+    messenger.showSnackBar(SnackBar(
+      content:
+          Text(error ?? 'Starter forms added — toggle one on to use it.'),
+    ));
+  }
+
   Future<void> _toggle(
       BuildContext context, WidgetRef ref, FeedbackForm f, bool active) async {
     try {
@@ -235,6 +275,27 @@ class _ResponsesTab extends ConsumerWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _SeedingDialog extends StatelessWidget {
+  const _SeedingDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return const AlertDialog(
+      content: Row(
+        children: [
+          SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.6),
+          ),
+          SizedBox(width: 16),
+          Expanded(child: Text('Creating starter forms…')),
+        ],
       ),
     );
   }

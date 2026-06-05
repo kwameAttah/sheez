@@ -63,6 +63,11 @@ dependencies:
   printing: ^5.13.3
   pdf: ^3.11.1
 
+  # Web-only receipt printing: on tablet/phone browsers the printing package
+  # downloads the PDF instead of opening the print dialog, so on web we render
+  # the receipt as HTML and print it via a hidden iframe (lib/.../web_printer.dart).
+  web: ^1.1.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

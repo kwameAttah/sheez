@@ -315,6 +315,18 @@ class FeedbackRepository {
     }
     return form.id;
   }
+
+  /// Materializes every starter [feedbackTemplates] entry as a real (draft)
+  /// form, so they appear in the list ready to publish. Returns the count
+  /// created; stops at the first failure (already-created forms remain).
+  Future<int> createStarterForms() async {
+    var created = 0;
+    for (final t in feedbackTemplates) {
+      await createFromTemplate(t);
+      created++;
+    }
+    return created;
+  }
 }
 
 final feedbackRepositoryProvider = Provider<FeedbackRepository>(

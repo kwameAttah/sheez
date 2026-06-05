@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -9,6 +10,8 @@ import 'package:printing/printing.dart';
 import '../../../models/receipt_config.dart';
 import '../../../models/sale.dart';
 import '../../../models/store_settings.dart';
+import 'receipt_html.dart';
+import 'web_printer_stub.dart' if (dart.library.js_interop) 'web_printer.dart';
 
 /// Builds a receipt PDF for a completed [Sale], laid out per a single copy's
 /// [ReceiptConfig] — paper/printer type, font size, and which blocks print and
@@ -213,11 +216,40 @@ Future<pw.ImageProvider?> _loadLogo(String? logo) async {
   }
 }
 
-/// Opens the platform print dialog for a [copy] of [sale]'s receipt, using that
-/// copy's configured layout. On web this is the browser print preview; on
-/// mobile/desktop the native print sheet.
-Future<void> printReceipt(Sale sale, StoreSettings settings, ReceiptCopy copy) =>
-    Printing.layoutPdf(
-      onLayout: (_) =>
-          buildReceiptPdf(sale, settings, settings.receiptTemplates.forCopy(copy)),
+/// Prints every **enabled** receipt copy (Customer / Cashier / Kitchen) for
+/// [sale]; falls back to the Customer copy if none are enabled.
+///
+/// On **web** all enabled copies are combined into a **single** print document —
+/// each copy on its own page (see `wrapReceiptCopy` + `buildReceiptPrintCss`) —
+/// so they come out as separate receipts in one print job (one preview, not one
+/// per copy). The document is injected into the live page and printed via
+/// `window.print()` ([printReceiptHtml]). This is deliberate: the `printing`
+/// package's web plugin won't open a print dialog on any browser whose
+/// user-agent contains "Mobile" — it downloads the PDF instead. A hidden iframe
+/// prints the host app screen (Android rasterizes the top-level document), and a
+/// new tab fails because Android's print spooler reads from the live document and
+/// closing the tab tears it down mid-print. Injecting into the live page + a
+/// `@media print` stylesheet that hides everything else avoids all three. Works
+/// offline (no pdf.js CDN) and runs synchronously.
+///
+/// On **mobile/desktop (native)** each enabled copy is sent as its own
+/// `Printing.layoutPdf` job (native print sheet / thermal printers).
+Future<void> printEnabledReceipts(Sale sale, StoreSettings settings) async {
+  final enabled = ReceiptCopy.values
+      .where((c) => settings.receiptTemplates.forCopy(c).enabled)
+      .toList();
+  final copies = enabled.isEmpty ? [ReceiptCopy.customer] : enabled;
+
+  if (kIsWeb) {
+    printReceiptHtml(
+      buildReceiptsInnerHtml(sale, settings, copies),
+      buildReceiptPrintCss(settings.receiptTemplates.forCopy(copies.first)),
     );
+    return;
+  }
+
+  for (final c in copies) {
+    final cfg = settings.receiptTemplates.forCopy(c);
+    await Printing.layoutPdf(onLayout: (_) => buildReceiptPdf(sale, settings, cfg));
+  }
+}

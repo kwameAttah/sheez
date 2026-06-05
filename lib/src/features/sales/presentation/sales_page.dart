@@ -9,7 +9,6 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/status_chip.dart';
-import '../../../models/receipt_config.dart';
 import '../../../models/sale.dart';
 import '../../../models/store_settings.dart';
 import '../../pos/presentation/receipt_document.dart';
@@ -175,7 +174,7 @@ class _SaleDetailSheet extends ConsumerWidget {
             onPressed: () {
               final settings = ref.read(storeSettingsProvider).valueOrNull ??
                   StoreSettings.fromJson(const {});
-              printReceipt(sale, settings, ReceiptCopy.customer);
+              printEnabledReceipts(sale, settings);
             },
             icon: const Icon(Icons.print_rounded, size: 18),
             label: const Text('Print receipt'),
