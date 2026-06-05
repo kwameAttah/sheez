@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -141,6 +143,26 @@ class ApiClient {
 
   Future<void> delete(String path, {Object? body}) async {
     await _request('DELETE', path, data: body);
+  }
+
+  /// GET raw bytes (e.g. a file download). Bypasses the `{ success, data }`
+  /// envelope; used for binary responses like the import template.
+  Future<Uint8List> getBytes(String path, {Map<String, dynamic>? query}) async {
+    try {
+      final res = await _dio.request<List<int>>(
+        path,
+        queryParameters: query,
+        options: Options(method: 'GET', responseType: ResponseType.bytes),
+      );
+      final status = res.statusCode ?? 0;
+      if (status == 401 && !path.contains('/auth/')) onUnauthorized?.call();
+      if (status >= 400) {
+        throw ApiException('Download failed ($status).', statusCode: status);
+      }
+      return Uint8List.fromList(res.data ?? const <int>[]);
+    } on DioException catch (e) {
+      throw _toApiException(e);
+    }
   }
 
   /// GET a paginated list (`{ data: [...], pagination: {...} }`).
