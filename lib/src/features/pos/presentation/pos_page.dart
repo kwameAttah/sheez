@@ -204,8 +204,9 @@ class _OrderTabs extends ConsumerWidget {
     }
 
     return Container(
-      height: 48,
+      height: 52,
       decoration: const BoxDecoration(
+        color: AppColors.cream100,
         border: Border(bottom: BorderSide(color: AppColors.cream200)),
       ),
       child: Row(
@@ -213,7 +214,7 @@ class _OrderTabs extends ConsumerWidget {
           Expanded(
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               itemCount: tabs.length,
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (_, i) {
@@ -228,13 +229,23 @@ class _OrderTabs extends ConsumerWidget {
               },
             ),
           ),
-          IconButton(
-            tooltip: 'New order',
-            onPressed: notifier.newTab,
-            icon: const Icon(Icons.add_circle_outline_rounded),
-            color: AppColors.brand700,
+          // Clearly labelled affordance to park the current order and start a
+          // new one (pinned at the end so it's always visible).
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 10, 8),
+            child: OutlinedButton.icon(
+              onPressed: notifier.newTab,
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('New order'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.brand700,
+                side: const BorderSide(color: AppColors.brand400),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
           ),
-          const SizedBox(width: 4),
         ],
       ),
     );

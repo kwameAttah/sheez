@@ -259,7 +259,9 @@ final posProductsProvider = FutureProvider.autoDispose<List<Product>>((ref) asyn
   }
   // A main category (group) but no subcategory → show every product whose
   // category belongs to that group. Map categoryId -> group from the loaded
-  // categories list and filter client-side (products already carry categoryId).
+  // categories list and filter client-side. Note: /pos/products sends the
+  // category only as a nested object (no top-level categoryId), so read the id
+  // from `p.category?.id` (falling back to `p.categoryId` for cached shapes).
   if (group != null) {
     final cats = await ref.watch(posCategoriesProvider.future);
     final ids = {
@@ -267,9 +269,10 @@ final posProductsProvider = FutureProvider.autoDispose<List<Product>>((ref) asyn
         if (c.group == group) c.id,
     };
     final all = await repo.getProducts(search: search);
-    return all
-        .where((p) => p.categoryId != null && ids.contains(p.categoryId))
-        .toList();
+    return all.where((p) {
+      final cid = p.categoryId ?? p.category?.id;
+      return cid != null && ids.contains(cid);
+    }).toList();
   }
   return repo.getProducts(search: search);
 });
