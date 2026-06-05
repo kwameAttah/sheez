@@ -72,10 +72,10 @@ void main() {
         });
 
     test('subtotal and item count aggregate across lines', () {
-      const state = CartState(lines: []);
+      final state = CartState.singleTab(const []);
       expect(state.isEmpty, isTrue);
 
-      final withLines = CartState(lines: [
+      final withLines = CartState.singleTab([
         CartLine(product: product('1', 10), quantity: 2),
         CartLine(product: product('2', 5.5), quantity: 3),
       ]);

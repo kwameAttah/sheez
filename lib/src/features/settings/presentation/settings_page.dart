@@ -59,6 +59,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posPrintReceipt': widget.settings.posPrintReceipt,
     'posShowSalesTotal': widget.settings.posShowSalesTotal,
     'posShowCoupon': widget.settings.posShowCoupon,
+    'posGroupedMenu': widget.settings.posGroupedMenu,
     'modifiersEnabled': widget.settings.modifiersEnabled,
     'kitchenRecipesEnabled': widget.settings.kitchenRecipesEnabled,
   };
@@ -74,6 +75,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posPrintReceipt': 'Show print receipt button',
     'posShowSalesTotal': 'Show running sales total',
     'posShowCoupon': 'Enable coupons in POS',
+    'posGroupedMenu': 'Grouped menu (main-category drill-down)',
     'modifiersEnabled': 'Enable product modifiers',
     'kitchenRecipesEnabled': 'Enable kitchen recipes',
   };

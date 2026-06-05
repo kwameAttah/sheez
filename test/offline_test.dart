@@ -96,7 +96,7 @@ void main() {
         {'id': 'vat', 'name': 'VAT', 'rate': 10, 'computeOrder': 0},
       ]);
 
-      final cart = CartState(lines: [CartLine(product: p, quantity: 2)]);
+      final cart = CartState.singleTab([CartLine(product: p, quantity: 2)]);
       const input = CreateSaleInput(
         items: [CreateSaleLine(productId: 'p1', quantity: 2)],
         paymentMethod: PaymentMethod.cash,
@@ -132,7 +132,7 @@ void main() {
       await cache.putTaxRates([
         {'id': 'vat', 'name': 'VAT', 'rate': 10, 'computeOrder': 0},
       ]);
-      final cart = CartState(lines: [CartLine(product: p, quantity: 1)]);
+      final cart = CartState.singleTab([CartLine(product: p, quantity: 1)]);
       final sale = await OfflineCheckout(cache).enqueueSale(
         input: const CreateSaleInput(
           items: [CreateSaleLine(productId: 'p1', quantity: 1)],

@@ -30,6 +30,7 @@ class StoreSettings {
     this.posPrintReceipt = true,
     this.posShowSalesTotal = true,
     this.posShowCoupon = true,
+    this.posGroupedMenu = false,
     this.kitchenRecipesEnabled = false,
     this.modifiersEnabled = false,
     this.publicShowOrdering = true,
@@ -63,6 +64,10 @@ class StoreSettings {
   final bool posPrintReceipt;
   final bool posShowSalesTotal;
   final bool posShowCoupon;
+
+  /// When true (and the tenant assigns category groups), the POS register shows
+  /// a drill-down "main menu" of groups instead of a single flat category list.
+  final bool posGroupedMenu;
   final bool kitchenRecipesEnabled;
   final bool modifiersEnabled;
 
@@ -103,6 +108,7 @@ class StoreSettings {
         posPrintReceipt: asBool(json['posPrintReceipt'], true),
         posShowSalesTotal: asBool(json['posShowSalesTotal'], true),
         posShowCoupon: asBool(json['posShowCoupon'], true),
+        posGroupedMenu: asBool(json['posGroupedMenu']),
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
         modifiersEnabled: asBool(json['modifiersEnabled']),
         publicShowOrdering: asBool(json['publicShowOrdering'], true),
@@ -145,6 +151,7 @@ class StoreSettings {
         posPrintReceipt: posPrintReceipt,
         posShowSalesTotal: posShowSalesTotal,
         posShowCoupon: posShowCoupon,
+        posGroupedMenu: posGroupedMenu,
         kitchenRecipesEnabled: kitchenRecipesEnabled,
         modifiersEnabled: modifiersEnabled,
         publicShowOrdering: publicShowOrdering ?? this.publicShowOrdering,

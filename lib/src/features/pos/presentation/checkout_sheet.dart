@@ -7,7 +7,6 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../models/enums.dart';
-import '../../../models/receipt_config.dart';
 import '../../../models/sale.dart';
 import '../../../models/store_settings.dart';
 import '../../coupons/data/coupons_repository.dart';
@@ -169,7 +168,15 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   }
 
   void _onComplete(Sale sale, {required bool offline}) {
-    ref.read(cartControllerProvider.notifier).clear();
+    // Charged order leaves the register: close its tab if others are open
+    // (focus moves to the next), otherwise just empty the single tab.
+    final cartNotifier = ref.read(cartControllerProvider.notifier);
+    final cart = ref.read(cartControllerProvider);
+    if (cart.tabs.length > 1) {
+      cartNotifier.closeTab(cart.activeTabId);
+    } else {
+      cartNotifier.clear();
+    }
     ref.invalidate(currentSessionProvider);
     ref.invalidate(posProductsProvider);
     ref.invalidate(salesListProvider);
@@ -420,7 +427,7 @@ class _SaleSuccessDialogState extends ConsumerState<_SaleSuccessDialog> {
   Future<void> _print() async {
     setState(() => _printing = true);
     try {
-      await printReceipt(sale, settings, ReceiptCopy.customer);
+      await printEnabledReceipts(sale, settings);
     } catch (_) {
       if (mounted) {
         setState(() {

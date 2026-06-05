@@ -10,9 +10,11 @@ import '../../../core/widgets/money_text.dart';
 import '../../../models/product.dart';
 import '../../../models/session.dart';
 import '../../roles/data/roles_repository.dart';
+import '../../settings/data/settings_repository.dart';
 import '../application/cart_controller.dart';
 import '../data/pos_repository.dart';
 import 'checkout_sheet.dart';
+import 'main_menu_landing.dart';
 import 'open_session_view.dart';
 import 'product_grid.dart';
 import 'session_header_bar.dart';
@@ -80,9 +82,49 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
     final products = ref.watch(posProductsProvider);
     final cart = ref.watch(cartControllerProvider);
 
+    // Drill-down menu is opt-in per tenant (store setting) and only meaningful
+    // when the tenant splits its categories across ≥2 main groups.
+    final groupedSetting = ref.watch(storeSettingsProvider).maybeWhen(
+          data: (s) => s.posGroupedMenu,
+          orElse: () => false,
+        );
+    final distinctGroups = ref.watch(posCategoriesProvider).maybeWhen(
+          data: (cs) => <String>{
+            for (final c in cs)
+              if ((c.group ?? '').trim().isNotEmpty) c.group!.trim(),
+          }.length,
+          orElse: () => 0,
+        );
+    final drilldown = groupedSetting && distinctGroups >= 2;
+    final searching = ref.watch(posSearchProvider).isNotEmpty;
+    final group = ref.watch(posGroupProvider);
+
+    // At the main-menu landing (grouped, nothing drilled into yet) we show the
+    // group cards; once a group is picked (or in flat mode) we show the chips +
+    // product grid. A search bypasses the drill-down and queries everything.
+    final showLanding = drilldown && !searching && group == null;
+    final showGroupChips = drilldown && !searching && group != null;
+    final showFlatChips = !drilldown;
+
+    final grid = AsyncValueView<List<Product>>(
+      value: products,
+      onRetry: () => ref.invalidate(posProductsProvider),
+      isEmpty: (d) => d.isEmpty,
+      empty: const EmptyState(
+        title: 'No products',
+        message: 'No products match your search.',
+        icon: Icons.fastfood_rounded,
+      ),
+      data: (items) => ProductGrid(
+        products: items,
+        onTap: (p) => ref.read(cartControllerProvider.notifier).add(p),
+      ),
+    );
+
     final catalog = Column(
       children: [
         SessionHeaderBar(session: widget.session),
+        const _OrderTabs(),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: TextField(
@@ -94,24 +136,9 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
             ),
           ),
         ),
-        const _GroupTabs(),
-        const _CategoryChips(),
-        Expanded(
-          child: AsyncValueView<List<Product>>(
-            value: products,
-            onRetry: () => ref.invalidate(posProductsProvider),
-            isEmpty: (d) => d.isEmpty,
-            empty: const EmptyState(
-              title: 'No products',
-              message: 'No products match your search.',
-              icon: Icons.fastfood_rounded,
-            ),
-            data: (items) => ProductGrid(
-              products: items,
-              onTap: (p) => ref.read(cartControllerProvider.notifier).add(p),
-            ),
-          ),
-        ),
+        if (showGroupChips) _DrilldownBackBar(group: group),
+        if (showFlatChips || showGroupChips) const _CategoryChips(),
+        Expanded(child: showLanding ? const MainMenuLanding() : grid),
       ],
     );
 
@@ -140,71 +167,186 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
   }
 }
 
-/// Top-level "main category" (group) filter for the POS catalog. Renders an
-/// "All" chip followed by one chip per distinct group the tenant has defined on
-/// its categories. Selecting one drives [posGroupProvider] (and clears the
-/// subcategory selection). Renders nothing for tenants that don't use groups
-/// (fewer than two distinct groups), so the flat layout is unchanged for them.
-class _GroupTabs extends ConsumerWidget {
-  const _GroupTabs();
+/// Multiple open orders ("tabs"): a cashier can park one customer's order and
+/// start another, switching between them. Always shows the active tab(s) and a
+/// "+" to open a new one. Closing a non-empty tab asks to confirm.
+class _OrderTabs extends ConsumerWidget {
+  const _OrderTabs();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final categories = ref.watch(posCategoriesProvider);
-    final selected = ref.watch(posGroupProvider);
+    final cart = ref.watch(cartControllerProvider);
+    final notifier = ref.read(cartControllerProvider.notifier);
+    final tabs = cart.tabs;
 
-    // Distinct, non-empty groups in first-appearance (sortOrder) order.
-    final groups = categories.maybeWhen(
-      data: (cs) {
-        final seen = <String>{};
-        final out = <String>[];
-        for (final c in cs) {
-          final g = c.group?.trim() ?? '';
-          if (g.isNotEmpty && seen.add(g)) out.add(g);
-        }
-        return out;
-      },
-      orElse: () => const <String>[],
-    );
-
-    // Only worth a group row when the tenant actually groups categories.
-    if (groups.length < 2) return const SizedBox.shrink();
-
-    void select(String? group) {
-      ref.read(posGroupProvider.notifier).state = group;
-      // Switching the main category resets the subcategory selection.
-      ref.read(posCategoryProvider.notifier).state = null;
+    Future<void> close(PosTab tab) async {
+      if (tab.lines.isNotEmpty) {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Discard order?'),
+            content: Text('${tab.label} has ${tab.itemCount} item(s). Discard it?'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Discard'),
+              ),
+            ],
+          ),
+        );
+        if (ok != true) return;
+      }
+      notifier.closeTab(tab.id);
     }
 
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-        itemCount: groups.length + 1,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          if (i == 0) {
-            return _CategoryChip(
-              label: 'All',
-              selected: selected == null,
-              onSelected: () => select(null),
-            );
-          }
-          final g = groups[i - 1];
-          return _CategoryChip(
-            label: g,
-            selected: selected == g,
-            onSelected: () => select(g),
-          );
-        },
+    return Container(
+      height: 48,
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.cream200)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              itemCount: tabs.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (_, i) {
+                final t = tabs[i];
+                return _OrderTab(
+                  tab: t,
+                  active: t.id == cart.activeTabId,
+                  showClose: tabs.length > 1,
+                  onTap: () => notifier.switchTab(t.id),
+                  onClose: () => close(t),
+                );
+              },
+            ),
+          ),
+          IconButton(
+            tooltip: 'New order',
+            onPressed: notifier.newTab,
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            color: AppColors.brand700,
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+    );
+  }
+}
+
+class _OrderTab extends StatelessWidget {
+  const _OrderTab({
+    required this.tab,
+    required this.active,
+    required this.showClose,
+    required this.onTap,
+    required this.onClose,
+  });
+  final PosTab tab;
+  final bool active;
+  final bool showClose;
+  final VoidCallback onTap;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = active ? Colors.white : AppColors.charcoal700;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: EdgeInsets.fromLTRB(14, 0, showClose ? 6 : 14, 0),
+        decoration: BoxDecoration(
+          color: active ? AppColors.brand700 : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+              color: active ? AppColors.brand700 : AppColors.cream200),
+        ),
+        child: Row(
+          children: [
+            Text(tab.label,
+                style: TextStyle(color: fg, fontWeight: FontWeight.w600)),
+            if (tab.itemCount > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: active ? Colors.white24 : AppColors.brand50,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text('${tab.itemCount}',
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: active ? Colors.white : AppColors.brand700)),
+              ),
+            ],
+            if (showClose)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                onPressed: onClose,
+                icon: Icon(Icons.close_rounded, size: 16, color: fg),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Drill-down header shown once a main category is selected: a "Main menu" back
+/// affordance (returns to the [MainMenuLanding] by clearing [posGroupProvider] +
+/// [posCategoryProvider]) and the current group's name.
+class _DrilldownBackBar extends ConsumerWidget {
+  const _DrilldownBackBar({required this.group});
+  final String group;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 16, 4),
+      child: Row(
+        children: [
+          TextButton.icon(
+            onPressed: () {
+              ref.read(posGroupProvider.notifier).state = null;
+              ref.read(posCategoryProvider.notifier).state = null;
+            },
+            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            label: const Text('Main menu'),
+            style: TextButton.styleFrom(foregroundColor: AppColors.brand700),
+          ),
+          const SizedBox(width: 4),
+          const Text('/', style: TextStyle(color: AppColors.charcoal500)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              group,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppColors.charcoal900,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
 /// Horizontal subcategory filter for the POS catalog: an "All" chip followed by
-/// one chip per active category in the selected group (see [_GroupTabs]).
+/// one chip per active category in the selected group.
 /// Selecting a chip drives [posCategoryProvider], which [posProductsProvider]
 /// watches to filter the grid. Renders nothing until categories load (the grid
 /// still works on its own).
