@@ -9,11 +9,13 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../models/product.dart';
 import '../../../models/session.dart';
+import '../../roles/data/roles_repository.dart';
 import '../application/cart_controller.dart';
 import '../data/pos_repository.dart';
 import 'checkout_sheet.dart';
 import 'open_session_view.dart';
 import 'product_grid.dart';
+import 'session_header_bar.dart';
 
 class PosPage extends ConsumerWidget {
   const PosPage({super.key});
@@ -21,12 +23,26 @@ class PosPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(currentSessionProvider);
+    final canManage = ref.watch(permissionsProvider).can('pos.sessions.manage');
 
     return AsyncValueView<POSSession?>(
       value: session,
       onRetry: () => ref.invalidate(currentSessionProvider),
       data: (s) {
-        if (s == null || !s.isOpen) return const OpenSessionView();
+        if (s == null || !s.isOpen) {
+          // Only privilege holders can open a register; everyone else waits for
+          // one to be opened before they can start selling.
+          if (!canManage) {
+            return const Center(
+              child: EmptyState(
+                title: 'No open register',
+                message: 'Ask a manager to open a register before selling.',
+                icon: Icons.lock_clock_rounded,
+              ),
+            );
+          }
+          return const OpenSessionView();
+        }
         return _PosRegister(session: s);
       },
     );
@@ -66,6 +82,7 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
 
     final catalog = Column(
       children: [
+        SessionHeaderBar(session: widget.session),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: TextField(

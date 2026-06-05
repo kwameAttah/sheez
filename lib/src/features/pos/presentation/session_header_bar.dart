@@ -1,0 +1,80 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/money_text.dart';
+import '../../../models/session.dart';
+import '../../roles/data/roles_repository.dart';
+import 'close_session_sheet.dart';
+
+/// Slim bar pinned to the top of the POS register (both wide and narrow
+/// layouts). Surfaces the active session — number, who opened it, live totals —
+/// and, gated by the `pos.sessions.manage` privilege, a Close action that opens
+/// the [CloseSessionSheet].
+class SessionHeaderBar extends ConsumerWidget {
+  const SessionHeaderBar({super.key, required this.session});
+
+  final POSSession session;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final canManage = ref.watch(permissionsProvider).can('pos.sessions.manage');
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: AppColors.cream200)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.point_of_sale_rounded,
+              size: 18, color: AppColors.brand600),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Session ${session.sessionNumber}',
+                  style: AppTypography.display(size: 15),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  '${session.openedBy?.name ?? '—'} · '
+                  '${session.totalTransactions} sales',
+                  style: const TextStyle(
+                      fontSize: 12, color: AppColors.charcoal500),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          MoneyText(session.totalSales, size: 15),
+          if (canManage) ...[
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              onPressed: () => _openCloseSheet(context),
+              icon: const Icon(Icons.lock_outline_rounded, size: 16),
+              label: const Text('Close'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  void _openCloseSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => CloseSessionSheet(session: session),
+    );
+  }
+}
