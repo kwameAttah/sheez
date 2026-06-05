@@ -83,6 +83,8 @@ class DeliveryOrder {
     required this.paymentStatus,
     required this.createdAt,
     required this.items,
+    this.kitchenStatus,
+    this.tax = 0,
     this.customer,
     this.zoneName,
     this.driver,
@@ -101,10 +103,19 @@ class DeliveryOrder {
   final PaymentStatus paymentStatus;
   final DateTime createdAt;
   final List<DeliveryOrderItem> items;
+
+  /// Kitchen-prep stage when the KDS is in use. `null` when the kitchen is off
+  /// (the order was never queued) — `SERVED` once cleared.
+  final KitchenStatus? kitchenStatus;
+  final double tax;
   final SaleCustomerRef? customer;
   final String? zoneName;
   final NamedRef? driver;
   final String? customerNotes;
+
+  /// Whether this order has already been paid (e.g. prepaid online via
+  /// Paystack) — the cashier only needs to mark it collected, not take payment.
+  bool get isPaid => paymentStatus == PaymentStatus.completed;
 
   factory DeliveryOrder.fromJson(Map<String, dynamic> json) => DeliveryOrder(
         id: json['id'].toString(),
@@ -118,6 +129,10 @@ class DeliveryOrder {
         paymentMethod: PaymentMethod.fromWire(json['paymentMethod'] as String?),
         paymentStatus: PaymentStatus.fromWire(json['paymentStatus'] as String?),
         createdAt: asDate(json['createdAt']),
+        kitchenStatus: json['kitchenStatus'] == null
+            ? null
+            : KitchenStatus.fromWire(json['kitchenStatus'] as String?),
+        tax: asDouble(json['tax']),
         items: asMapList(json['items']).map(DeliveryOrderItem.fromJson).toList(),
         customer: json['customer'] is Map<String, dynamic>
             ? SaleCustomerRef.fromJson(json['customer'] as Map<String, dynamic>)

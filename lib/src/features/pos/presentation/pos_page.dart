@@ -15,6 +15,7 @@ import '../application/cart_controller.dart';
 import '../data/pos_repository.dart';
 import 'checkout_sheet.dart';
 import 'main_menu_landing.dart';
+import 'online_orders_view.dart';
 import 'open_session_view.dart';
 import 'product_grid.dart';
 import 'session_header_bar.dart';
@@ -123,7 +124,6 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
 
     final catalog = Column(
       children: [
-        SessionHeaderBar(session: widget.session),
         const _OrderTabs(),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -142,7 +142,7 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
       ],
     );
 
-    return LayoutBuilder(
+    final register = LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 900;
         if (wide) {
@@ -163,6 +163,21 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
               cart.isEmpty ? null : _CartBar(session: widget.session),
         );
       },
+    );
+
+    // Header (session bar + Register/Online Orders toggle) stays pinned while
+    // the body switches between the register and the online-orders queue.
+    final view = ref.watch(posViewProvider);
+    return Column(
+      children: [
+        SessionHeaderBar(session: widget.session),
+        const PosViewToggle(),
+        Expanded(
+          child: view == PosView.onlineOrders
+              ? const OnlineOrdersView()
+              : register,
+        ),
+      ],
     );
   }
 }
