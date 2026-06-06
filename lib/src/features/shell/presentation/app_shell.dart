@@ -7,6 +7,7 @@ import '../../../models/enums.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../offline/presentation/offline_banner.dart';
 import '../../offline/presentation/sync_status_bar.dart';
+import '../../pos/presentation/online_order_alarm_bar.dart';
 import '../../roles/data/roles_repository.dart';
 import 'nav_destinations.dart';
 
@@ -90,6 +91,7 @@ class AppShell extends ConsumerWidget {
                   child: Column(
                     children: [
                       const OfflineBanner(),
+                      const OnlineOrderAlarmBar(),
                       Expanded(child: child),
                     ],
                   ),
@@ -144,6 +146,7 @@ class AppShell extends ConsumerWidget {
                 child: Column(
                   children: [
                     const OfflineBanner(),
+                    const OnlineOrderAlarmBar(),
                     Expanded(child: child),
                   ],
                 ),
@@ -220,6 +223,7 @@ class _PhoneScaffold extends StatelessWidget {
       body: Column(
         children: [
           const OfflineBanner(),
+          const OnlineOrderAlarmBar(),
           Expanded(child: child),
         ],
       ),

@@ -109,7 +109,9 @@ class OnlineOrdersNotifier
 
     final settings = ref.read(storeSettingsProvider).valueOrNull;
     final soundOn = settings?.posOnlineOrderSound ?? true;
-    if (hasNewArrivals && soundOn) {
+    // Don't ring while the cashier is already looking at the Online Orders list.
+    final viewActive = ref.read(onlineOrdersViewActiveProvider);
+    if (hasNewArrivals && soundOn && !viewActive) {
       final asset = soundForKey(settings?.posOnlineOrderSoundName).asset;
       await ref
           .read(onlineOrderAlertControllerProvider.notifier)
@@ -117,6 +119,11 @@ class OnlineOrdersNotifier
     }
   }
 }
+
+/// True while the POS Online Orders list is on screen. The poller reads this to
+/// suppress the alarm for orders the cashier is already watching; the view also
+/// stops any live ring when it appears. See `OnlineOrdersView`.
+final onlineOrdersViewActiveProvider = StateProvider<bool>((ref) => false);
 
 final onlineOrdersProvider = AsyncNotifierProvider.autoDispose<
     OnlineOrdersNotifier, List<DeliveryOrder>>(OnlineOrdersNotifier.new);

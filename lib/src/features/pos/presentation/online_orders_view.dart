@@ -15,6 +15,7 @@ import '../../../models/sale.dart';
 import '../../../models/store_settings.dart';
 import '../../settings/data/settings_repository.dart';
 import '../../tables/data/tables_repository.dart';
+import '../application/online_order_alert_controller.dart';
 import '../data/online_orders_repository.dart';
 import '../data/pos_repository.dart';
 import 'receipt_document.dart';
@@ -22,8 +23,9 @@ import 'receipt_document.dart';
 /// Which face of the POS register is showing.
 enum PosView { register, onlineOrders }
 
-final posViewProvider =
-    StateProvider.autoDispose<PosView>((ref) => PosView.register);
+// Not autoDispose: the global alarm banner sets this to `onlineOrders` before
+// navigating to the POS screen, so the value must survive until POS builds.
+final posViewProvider = StateProvider<PosView>((ref) => PosView.register);
 
 /// Segmented toggle pinned at the top of the register: Register ⇄ Online Orders.
 /// The Online Orders side carries a live badge with the open-order count.
@@ -135,11 +137,36 @@ class _Segment extends StatelessWidget {
 
 /// The Online Orders tab: a polling list of open public orders the cashier
 /// settles (and, when the kitchen is off, fulfils) from the register.
-class OnlineOrdersView extends ConsumerWidget {
+///
+/// While this view is on screen it counts as "attending" the queue: it stops
+/// any live alarm and flags [onlineOrdersViewActiveProvider] so the poller won't
+/// ring for orders the cashier is already watching.
+class OnlineOrdersView extends ConsumerStatefulWidget {
   const OnlineOrdersView({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OnlineOrdersView> createState() => _OnlineOrdersViewState();
+}
+
+class _OnlineOrdersViewState extends ConsumerState<OnlineOrdersView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(onlineOrdersViewActiveProvider.notifier).state = true;
+      ref.read(onlineOrderAlertControllerProvider.notifier).acknowledge();
+    });
+  }
+
+  @override
+  void dispose() {
+    ref.read(onlineOrdersViewActiveProvider.notifier).state = false;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final orders = ref.watch(onlineOrdersProvider);
     final kitchenOn = ref.watch(kitchenOrdersEnabledProvider);
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/audio/sound_player.dart';
@@ -31,9 +33,16 @@ class OnlineOrderAlertState {
 class OnlineOrderAlertController extends Notifier<OnlineOrderAlertState> {
   final SoundPlayer _player = createSoundPlayer('online-orders-alert');
 
+  /// Safety net: stop the loop if nobody attends to it within this window.
+  static const _autoStopAfter = Duration(minutes: 3);
+  Timer? _autoStop;
+
   @override
   OnlineOrderAlertState build() {
-    ref.onDispose(_player.dispose);
+    ref.onDispose(() {
+      _autoStop?.cancel();
+      _player.dispose();
+    });
     return const OnlineOrderAlertState();
   }
 
@@ -43,6 +52,7 @@ class OnlineOrderAlertController extends Notifier<OnlineOrderAlertState> {
 
   /// Mute and silence the alert (also stops a live ring).
   void disable() {
+    _autoStop?.cancel();
     _player.stop();
     state = state.copyWith(enabled: false, alarmActive: false);
   }
@@ -54,6 +64,8 @@ class OnlineOrderAlertController extends Notifier<OnlineOrderAlertState> {
   Future<void> onNewOrders(String asset) async {
     if (!state.enabled || state.alarmActive) return;
     state = state.copyWith(alarmActive: true);
+    _autoStop?.cancel();
+    _autoStop = Timer(_autoStopAfter, acknowledge);
     try {
       await _player.play(asset, loop: true);
     } catch (_) {
@@ -63,6 +75,8 @@ class OnlineOrderAlertController extends Notifier<OnlineOrderAlertState> {
 
   /// Stop the looping tone (the "Stop" action) but stay armed for the next order.
   Future<void> acknowledge() async {
+    _autoStop?.cancel();
+    _autoStop = null;
     await _player.stop();
     state = state.copyWith(alarmActive: false);
   }
