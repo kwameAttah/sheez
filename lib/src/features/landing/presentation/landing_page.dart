@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_shadows.dart';
 import 'landing_sections.dart';
 import 'signup_dialog.dart';
 
@@ -85,6 +86,7 @@ class _LandingPageState extends State<LandingPage> {
           ),
           _LandingNavbar(
             scrolled: _scrolled,
+            onStartFree: _getStarted,
             onSignIn: () => context.go('/login'),
           ),
         ],
@@ -97,9 +99,14 @@ class _LandingPageState extends State<LandingPage> {
 /// Translucent over the hero, gaining a cream background + hairline border once
 /// the page is scrolled.
 class _LandingNavbar extends StatelessWidget {
-  const _LandingNavbar({required this.scrolled, required this.onSignIn});
+  const _LandingNavbar({
+    required this.scrolled,
+    required this.onStartFree,
+    required this.onSignIn,
+  });
 
   final bool scrolled;
+  final VoidCallback onStartFree;
   final VoidCallback onSignIn;
 
   @override
@@ -133,7 +140,15 @@ class _LandingNavbar extends StatelessWidget {
                       height: 34,
                       fit: BoxFit.contain,
                     ),
-                    _SignInButton(onTap: onSignIn),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Discreet — signing in is for already-registered users.
+                        _NavSignInLink(onTap: onSignIn),
+                        const SizedBox(width: 14),
+                        _StartFreeButton(onTap: onStartFree),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -145,8 +160,9 @@ class _LandingNavbar extends StatelessWidget {
   }
 }
 
-class _SignInButton extends StatelessWidget {
-  const _SignInButton({required this.onTap});
+/// Discreet text link → /login, for users who already have an account.
+class _NavSignInLink extends StatelessWidget {
+  const _NavSignInLink({required this.onTap});
 
   final VoidCallback onTap;
 
@@ -154,18 +170,54 @@ class _SignInButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
-      shape: const StadiumBorder(side: BorderSide(color: AppColors.charcoal200)),
+      borderRadius: BorderRadius.circular(999),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Text(
-            'Sign In',
+            'Sign in',
             style: TextStyle(
-              color: AppColors.charcoal700,
-              fontWeight: FontWeight.w600,
+              color: AppColors.charcoal500,
+              fontWeight: FontWeight.w500,
               fontSize: 14,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Primary navbar CTA → opens the sign-up lead form.
+class _StartFreeButton extends StatelessWidget {
+  const _StartFreeButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        boxShadow: AppShadows.warm,
+      ),
+      child: Material(
+        color: AppColors.brand500,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            child: Text(
+              'Start for free',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
             ),
           ),
         ),
