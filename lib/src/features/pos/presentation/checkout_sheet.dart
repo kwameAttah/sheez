@@ -56,7 +56,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   }
 
   double get _amountPaid =>
-      double.tryParse(_tendered.text.trim()) ?? widget.total;
+      Formatters.parseMoney(_tendered.text) ?? widget.total;
   double get _change =>
       _method == PaymentMethod.cash ? (_amountPaid - widget.total) : 0;
 

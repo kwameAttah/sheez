@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/formatters.dart';
 import '../data/pos_repository.dart';
 
 /// Shown when there's no open POS session — prompts for the opening cash float.
@@ -15,7 +16,9 @@ class OpenSessionView extends ConsumerStatefulWidget {
 }
 
 class _OpenSessionViewState extends ConsumerState<OpenSessionView> {
-  final _cash = TextEditingController(text: '0');
+  // Opening float is optional — a register may open with no cash. Leave blank
+  // (or 0) to open with a zero float.
+  final _cash = TextEditingController();
   bool _submitting = false;
   String? _error;
 
@@ -26,7 +29,7 @@ class _OpenSessionViewState extends ConsumerState<OpenSessionView> {
   }
 
   Future<void> _open() async {
-    final amount = double.tryParse(_cash.text.trim()) ?? 0;
+    final amount = Formatters.parseMoney(_cash.text) ?? 0;
     setState(() {
       _submitting = true;
       _error = null;
@@ -76,7 +79,8 @@ class _OpenSessionViewState extends ConsumerState<OpenSessionView> {
                 controller: _cash,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
-                  labelText: 'Opening cash',
+                  labelText: 'Opening cash (optional)',
+                  hintText: '0',
                   prefixText: '₵ ',
                 ),
               ),

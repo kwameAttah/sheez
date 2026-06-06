@@ -37,9 +37,8 @@ class _CloseSessionSheetState extends ConsumerState<CloseSessionSheet> {
   }
 
   Future<void> _close() async {
-    final text = _cash.text.trim();
-    final amount = double.tryParse(text);
-    if (text.isEmpty || amount == null || amount < 0) {
+    final amount = Formatters.parseMoney(_cash.text);
+    if (amount == null || amount < 0) {
       setState(() => _error = 'Enter the counted cash in the drawer.');
       return;
     }

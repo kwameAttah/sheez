@@ -11,6 +11,18 @@ class Formatters {
     return f.format(amount);
   }
 
+  /// Parse a user-entered money string into a number, tolerating the grouping
+  /// commas, currency symbol, and spaces that [money] produces (e.g. a user who
+  /// types or pastes `₵ 16,155.00`). Bare `double.tryParse` returns null on any
+  /// of those, which otherwise rejects valid input. Returns null when the field
+  /// is empty or not a valid number. App convention: comma = thousands grouping,
+  /// `.` = decimal — so keep digits and `.`, drop everything else.
+  static double? parseMoney(String input) {
+    final cleaned = input.replaceAll(RegExp(r'[^0-9.]'), '');
+    if (cleaned.isEmpty) return null;
+    return double.tryParse(cleaned);
+  }
+
   static String number(num value) => NumberFormat.decimalPattern().format(value);
 
   static String date(DateTime d) => DateFormat('d MMM y').format(d.toLocal());

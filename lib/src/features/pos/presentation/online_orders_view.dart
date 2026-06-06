@@ -344,7 +344,7 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
   }
 
   double get _amountPaid =>
-      double.tryParse(_tendered.text.trim()) ?? order.total;
+      Formatters.parseMoney(_tendered.text) ?? order.total;
   double get _change =>
       _method == PaymentMethod.cash ? (_amountPaid - order.total) : 0;
 
