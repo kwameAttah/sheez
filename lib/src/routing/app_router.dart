@@ -35,6 +35,7 @@ import '../features/settings/presentation/settings_page.dart';
 import '../features/splash/presentation/splash_page.dart';
 import '../features/tables/presentation/tables_page.dart';
 import '../features/shell/presentation/app_shell.dart';
+import '../features/offline/presentation/connection_required_screen.dart';
 
 /// The app router. Its redirect guard is the analogue of the web app's
 /// `ProtectedRoute`, driven by [authControllerProvider] (itself fed by Firebase
@@ -84,7 +85,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ShellRoute(
         builder: (context, state, child) => PageViewAuditor(
           location: state.matchedLocation,
-          child: AppShell(location: state.matchedLocation, child: child),
+          // Offline gate sits inside the shell so the nav chrome + offline
+          // banner stay visible; only the page CONTENT is replaced with the
+          // connection-required screen when offline on a non-POS/Sales route.
+          child: AppShell(
+            location: state.matchedLocation,
+            child: OfflineGate(
+              location: state.matchedLocation,
+              child: child,
+            ),
+          ),
         ),
         routes: [
           GoRoute(

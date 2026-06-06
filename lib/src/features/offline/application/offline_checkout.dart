@@ -48,7 +48,7 @@ class OfflineCheckout {
     );
     await _cache.putOutbox(item);
 
-    return _localSale(
+    final saleMap = _localSaleMap(
       idempotencyKey: idempotencyKey,
       receiptNumber: receiptNumber,
       input: input,
@@ -59,6 +59,9 @@ class OfflineCheckout {
       total: total,
       createdAt: now,
     );
+    // Persist so the offline sale shows in the Sales page history immediately.
+    await _cache.prependSale(saleMap);
+    return Sale.fromJson(saleMap);
   }
 
   /// Queue a new customer captured offline (synced as a standalone record).
@@ -87,7 +90,7 @@ class OfflineCheckout {
     return (tax * 100).roundToDouble() / 100;
   }
 
-  Sale _localSale({
+  Map<String, dynamic> _localSaleMap({
     required String idempotencyKey,
     required String receiptNumber,
     required CreateSaleInput input,
@@ -100,7 +103,7 @@ class OfflineCheckout {
   }) {
     final change =
         (input.amountPaid - total).clamp(0, double.infinity).toDouble();
-    return Sale.fromJson({
+    return {
       'id': idempotencyKey,
       'receiptNumber': receiptNumber,
       'subtotal': subtotal,
@@ -129,6 +132,6 @@ class OfflineCheckout {
             'productName': line.product.name,
           },
       ],
-    });
+    };
   }
 }

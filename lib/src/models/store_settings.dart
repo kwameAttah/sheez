@@ -30,6 +30,7 @@ class StoreSettings {
     this.posPrintReceipt = true,
     this.posShowSalesTotal = true,
     this.posShowCoupon = true,
+    this.offlineModeEnabled = false,
     this.posOnlineOrderSound = true,
     this.posOnlineOrderSoundName = 'classic',
     this.posGroupedMenu = false,
@@ -66,6 +67,12 @@ class StoreSettings {
   final bool posPrintReceipt;
   final bool posShowSalesTotal;
   final bool posShowCoupon;
+
+  /// Admin master switch for offline mode: when true, the POS register and the
+  /// Sales page keep working without internet (cached catalog/session, queued
+  /// sales + voids that auto-sync on reconnect). When false, those pages require
+  /// a connection like the rest of the app. Default off (opt-in per shop).
+  final bool offlineModeEnabled;
 
   /// When true, the POS plays a loud looping alert when a new online order
   /// arrives (until a cashier stops it). Admin master switch for the feature.
@@ -118,6 +125,7 @@ class StoreSettings {
         posPrintReceipt: asBool(json['posPrintReceipt'], true),
         posShowSalesTotal: asBool(json['posShowSalesTotal'], true),
         posShowCoupon: asBool(json['posShowCoupon'], true),
+        offlineModeEnabled: asBool(json['offlineModeEnabled']),
         posOnlineOrderSound: asBool(json['posOnlineOrderSound'], true),
         posOnlineOrderSoundName:
             (json['posOnlineOrderSoundName'] ?? 'classic').toString(),
@@ -164,6 +172,7 @@ class StoreSettings {
         posPrintReceipt: posPrintReceipt,
         posShowSalesTotal: posShowSalesTotal,
         posShowCoupon: posShowCoupon,
+        offlineModeEnabled: offlineModeEnabled,
         posOnlineOrderSound: posOnlineOrderSound,
         posOnlineOrderSoundName: posOnlineOrderSoundName,
         posGroupedMenu: posGroupedMenu,

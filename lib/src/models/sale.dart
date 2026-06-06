@@ -112,6 +112,7 @@ class Sale {
     this.customer,
     this.notes,
     this.payments = const [],
+    this.pendingSync = false,
   });
 
   final String id;
@@ -139,6 +140,10 @@ class Sale {
   final SaleCustomerRef? customer;
   final String? notes;
   final List<SalePayment> payments;
+
+  /// Transient (not from the server): true for an offline-created sale or an
+  /// offline void still waiting to sync. Drives the "Pending sync" tag.
+  final bool pendingSync;
 
   int get itemCount =>
       items.fold(0, (sum, i) => sum + i.quantity.round());
@@ -171,6 +176,8 @@ class Sale {
             : null,
         notes: asStringOrNull(json['notes']),
         payments: asMapList(json['payments']).map(SalePayment.fromJson).toList(),
+        pendingSync:
+            asBool(json['_pending']) || asBool(json['_voidPending']),
       );
 }
 

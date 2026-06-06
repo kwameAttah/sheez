@@ -327,15 +327,23 @@ class _SaleTile extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [
-                    Text(sale.receiptNumber,
-                        style: AppTypography.mono(size: 13, weight: FontWeight.w700)),
-                    const SizedBox(width: 8),
-                    if (sale.isVoided)
-                      const StatusChip('Voided', tone: StatusTone.danger)
-                    else
-                      StatusChip(sale.paymentMethod.label, tone: StatusTone.neutral),
-                  ]),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(sale.receiptNumber,
+                          style: AppTypography.mono(
+                              size: 13, weight: FontWeight.w700)),
+                      if (sale.isVoided)
+                        const StatusChip('Voided', tone: StatusTone.danger)
+                      else
+                        StatusChip(sale.paymentMethod.label,
+                            tone: StatusTone.neutral),
+                      if (sale.pendingSync)
+                        const StatusChip('Pending sync', tone: StatusTone.warning),
+                    ],
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     '${Formatters.smartDate(sale.createdAt)} · ${sale.itemCount} items',
@@ -401,6 +409,10 @@ class _SaleDetailSheet extends ConsumerWidget {
               ),
               if (sale.isVoided)
                 const StatusChip('Voided', tone: StatusTone.danger),
+              if (sale.pendingSync) ...[
+                const SizedBox(width: 6),
+                const StatusChip('Pending sync', tone: StatusTone.warning),
+              ],
             ],
           ),
           Text(Formatters.dateTime(sale.createdAt),

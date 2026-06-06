@@ -25,6 +25,7 @@ class OfflineDb {
   static const customers = 'customers';
   static const settings = 'settings';
   static const session = 'session';
+  static const sales = 'sales';
   static const outbox = 'outbox';
   static const meta = 'meta';
 
@@ -35,6 +36,7 @@ class OfflineDb {
     customers,
     settings,
     session,
+    sales,
     outbox,
     meta,
   ];

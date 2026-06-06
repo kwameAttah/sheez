@@ -2,13 +2,14 @@ import '../../../core/utils/json_utils.dart';
 
 /// The offline mutation types the backend `/sync/push` endpoint understands
 /// (`server/src/services/sync.service.ts` → `processPushMutation` handles
-/// `CREATE_SALE`, `CREATE_CUSTOMER`, `UPDATE_CUSTOMER`). There is intentionally
-/// no `UPDATE_STOCK` here — the backend does not implement that mutation, so
-/// queuing it would fail permanently.
+/// `CREATE_SALE`, `CREATE_CUSTOMER`, `UPDATE_CUSTOMER`, `VOID_SALE`). There is
+/// intentionally no `UPDATE_STOCK` here — the backend does not implement that
+/// mutation, so queuing it would fail permanently.
 enum OutboxType {
   createSale('CREATE_SALE'),
   createCustomer('CREATE_CUSTOMER'),
-  updateCustomer('UPDATE_CUSTOMER');
+  updateCustomer('UPDATE_CUSTOMER'),
+  voidSale('VOID_SALE');
 
   const OutboxType(this.wire);
   final String wire;
