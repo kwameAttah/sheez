@@ -11,6 +11,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Web URL strategy (usePathUrlStrategy) — clean `/` and `/login` URLs on web.
+  flutter_web_plugins:
+    sdk: flutter
 
   # Firebase — same project as the web client (gofoodbase).
   firebase_core: ^3.6.0
@@ -71,6 +74,11 @@ dependencies:
   # the receipt as HTML and print it via a hidden iframe (lib/.../web_printer.dart).
   web: ^1.1.0
 
+  # Marketing landing page (`/`): scroll-reveal + entrance animations that
+  # reproduce the web client's Framer Motion fade/slide effects.
+  flutter_animate: ^4.5.0
+  visibility_detector: ^0.4.0+2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -81,3 +89,4 @@ flutter:
   assets:
     - assets/
     - assets/sounds/
+    - assets/landing/

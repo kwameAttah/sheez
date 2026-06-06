@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +8,7 @@ import '../features/auth/presentation/change_password_page.dart';
 import '../features/audit/application/page_view_auditor.dart';
 import '../features/audit/presentation/audit_page.dart';
 import '../features/auth/presentation/login_page.dart';
+import '../features/landing/presentation/landing_page.dart';
 import '../features/categories/presentation/categories_page.dart';
 import '../features/coupons/presentation/coupons_page.dart';
 import '../features/credits/presentation/credits_page.dart';
@@ -46,27 +48,39 @@ final goRouterProvider = Provider<GoRouter>((ref) {
   ref.onDispose(notifier.dispose);
 
   return GoRouter(
-    initialLocation: '/splash',
+    // go_router maps the platform's default `/` route to initialLocation. On
+    // web the bare root must show the public landing, so point it at `/`; native
+    // apps keep cold-starting into the splash → auth flow.
+    initialLocation: kIsWeb ? '/' : '/splash',
     refreshListenable: notifier,
     redirect: (context, state) {
       // The splash screen owns leaving itself (see SplashPage); never bounce it.
       if (state.matchedLocation == '/splash') return null;
 
+      final loc = state.matchedLocation;
+      final onRoot = loc == '/';
+
       final auth = ref.read(authControllerProvider);
       // While the first auth resolution is in flight (persisted session being
       // restored), hold on the splash instead of flashing /login, and remember
       // where we were headed so the splash can return there once auth resolves.
+      // Exception: the public landing (`/`) looks the same regardless of auth,
+      // so render it immediately rather than gating it behind the splash.
       if (auth.isLoading && !auth.hasValue) {
+        if (onRoot) return null;
         return '/splash?from=${Uri.encodeComponent(state.uri.toString())}';
       }
 
       final session = auth.valueOrNull ?? AuthState.empty;
       final loggedIn = session.isAuthenticated;
       final mustChange = session.mustChangePassword;
-      final loc = state.matchedLocation;
 
       final onLogin = loc == '/login';
       final onChange = loc == '/change-password';
+
+      // Public landing page: signed-in users skip it and go to their dashboard;
+      // everyone else sees it.
+      if (onRoot) return loggedIn ? '/dashboard' : null;
 
       if (!loggedIn) return onLogin ? null : '/login';
       if (mustChange) return onChange ? null : '/change-password';
@@ -78,6 +92,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           path: '/splash',
           builder: (_, state) =>
               SplashPage(from: state.uri.queryParameters['from'])),
+      GoRoute(path: '/', builder: (_, __) => const LandingPage()),
       GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
       GoRoute(
           path: '/change-password',
