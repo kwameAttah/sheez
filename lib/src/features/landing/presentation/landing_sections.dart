@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:go_router/go_router.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -980,7 +981,28 @@ class LandingFooter extends StatelessWidget {
       child: Column(
         children: [
           Text('goFoodBase', style: AppTypography.display(size: 20, color: Colors.white)),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
+          // Discreet sign-in for already-registered users (kept out of the navbar).
+          Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => context.go('/login'),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                child: Text(
+                  'Sign in',
+                  style: TextStyle(
+                    color: AppColors.charcoal300,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
           Text(
             '© $year goFoodBase. All rights reserved.',
             style: const TextStyle(color: AppColors.charcoal600, fontSize: 12),

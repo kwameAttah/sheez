@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
@@ -87,7 +86,6 @@ class _LandingPageState extends State<LandingPage> {
           _LandingNavbar(
             scrolled: _scrolled,
             onStartFree: _getStarted,
-            onSignIn: () => context.go('/login'),
           ),
         ],
       ),
@@ -102,12 +100,10 @@ class _LandingNavbar extends StatelessWidget {
   const _LandingNavbar({
     required this.scrolled,
     required this.onStartFree,
-    required this.onSignIn,
   });
 
   final bool scrolled;
   final VoidCallback onStartFree;
-  final VoidCallback onSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -140,48 +136,10 @@ class _LandingNavbar extends StatelessWidget {
                       height: 34,
                       fit: BoxFit.contain,
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Discreet — signing in is for already-registered users.
-                        _NavSignInLink(onTap: onSignIn),
-                        const SizedBox(width: 14),
-                        _StartFreeButton(onTap: onStartFree),
-                      ],
-                    ),
+                    _StartFreeButton(onTap: onStartFree),
                   ],
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Discreet text link → /login, for users who already have an account.
-class _NavSignInLink extends StatelessWidget {
-  const _NavSignInLink({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(999),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Text(
-            'Sign in',
-            style: TextStyle(
-              color: AppColors.charcoal500,
-              fontWeight: FontWeight.w500,
-              fontSize: 14,
             ),
           ),
         ),
