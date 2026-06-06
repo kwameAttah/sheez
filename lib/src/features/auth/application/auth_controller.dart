@@ -66,14 +66,23 @@ class AuthController extends AsyncNotifier<AuthState> {
     // doesn't mistake this in-flight login for the initial (value-less) auth
     // resolution and bounce to the splash.
     state = const AsyncLoading<AuthState>().copyWithPrevious(state);
-    state = await AsyncValue.guard(() async {
+    try {
       final result = await _repo.login(email, password);
-      return AuthState(
-        user: result.user,
-        tenant: result.tenant,
-        firebaseUid: result.firebaseUid,
+      state = AsyncData(
+        AuthState(
+          user: result.user,
+          tenant: result.tenant,
+          firebaseUid: result.firebaseUid,
+        ),
       );
-    });
+    } catch (_) {
+      // A failed sign-in (bad credentials, rate-limit, missing tenant doc)
+      // resets us to a resolved logged-out state — a value-less AsyncError
+      // would trip the router's "is-loading" guard and flash the splash — then
+      // rethrows so the login page can surface the friendly message.
+      state = AsyncData(state.valueOrNull ?? AuthState.empty);
+      rethrow;
+    }
   }
 
   Future<void> logout() async {
@@ -99,5 +108,6 @@ class AuthController extends AsyncNotifier<AuthState> {
   }
 }
 
-final authControllerProvider =
-    AsyncNotifierProvider<AuthController, AuthState>(AuthController.new);
+final authControllerProvider = AsyncNotifierProvider<AuthController, AuthState>(
+  AuthController.new,
+);
