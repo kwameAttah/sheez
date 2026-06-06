@@ -1,3 +1,4 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +11,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../models/enums.dart';
 import '../../../models/store_settings.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../pos/application/online_order_sounds.dart';
 import '../data/settings_repository.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -48,6 +50,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late bool _taxEnabled = widget.settings.taxEnabled;
   late OrderType _defaultOrderType = widget.settings.posDefaultOrderType;
   late PaymentMethod _defaultPayment = widget.settings.posDefaultPayment;
+  late String _soundName = widget.settings.posOnlineOrderSoundName;
+
+  /// Short-lived player for the "Test" button — plays the chosen tone once.
+  /// Separate from the POS alarm player so previewing never touches alarm state.
+  final AudioPlayer _preview = AudioPlayer(playerId: 'online-order-sound-preview');
   late final Map<String, bool> _toggles = {
     'posShowOrderType': widget.settings.posShowOrderType,
     'posShowTableSelect': widget.settings.posShowTableSelect,
@@ -59,6 +66,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posPrintReceipt': widget.settings.posPrintReceipt,
     'posShowSalesTotal': widget.settings.posShowSalesTotal,
     'posShowCoupon': widget.settings.posShowCoupon,
+    'posOnlineOrderSound': widget.settings.posOnlineOrderSound,
     'posGroupedMenu': widget.settings.posGroupedMenu,
     'modifiersEnabled': widget.settings.modifiersEnabled,
     'kitchenRecipesEnabled': widget.settings.kitchenRecipesEnabled,
@@ -75,6 +83,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posPrintReceipt': 'Show print receipt button',
     'posShowSalesTotal': 'Show running sales total',
     'posShowCoupon': 'Enable coupons in POS',
+    'posOnlineOrderSound': 'Play sound for new online orders',
     'posGroupedMenu': 'Grouped menu (main-category drill-down)',
     'modifiersEnabled': 'Enable product modifiers',
     'kitchenRecipesEnabled': 'Enable kitchen recipes',
@@ -87,7 +96,23 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     for (final c in [_name, _address, _phone, _email, _symbol, _taxRate]) {
       c.dispose();
     }
+    _preview.dispose();
     super.dispose();
+  }
+
+  /// Play the currently-selected tone once so the admin can hear their choice.
+  Future<void> _testSound() async {
+    try {
+      await _preview.stop();
+      await _preview.setVolume(1.0);
+      await _preview.play(AssetSource(soundForKey(_soundName).asset));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Couldn't play the sound.")),
+        );
+      }
+    }
   }
 
   Future<void> _save() async {
@@ -102,6 +127,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       'taxEnabled': _taxEnabled,
       'posDefaultOrderType': _defaultOrderType.wire,
       'posDefaultPayment': _defaultPayment.wire,
+      'posOnlineOrderSoundName': _soundName,
       ..._toggles,
     };
     try {
@@ -274,6 +300,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                   activeThumbColor: AppColors.brand500,
                   onChanged: (v) => setState(() => _toggles[entry.key] = v),
                 ),
+              if (_toggles['posOnlineOrderSound'] == true) _soundPicker(),
             ]),
           ],
         ),
@@ -341,6 +368,41 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             if (v != null) onChanged(v);
           },
         ),
+      ),
+    );
+  }
+
+  /// Alert-tone selector + a "Test" button to preview it. Shown only when the
+  /// "Play sound for new online orders" toggle is on.
+  Widget _soundPicker() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: _dropdown<String>(
+              'Alert sound',
+              soundForKey(_soundName).key,
+              [for (final s in kOnlineOrderSounds) s.key],
+              (k) => soundForKey(k).label,
+              (k) {
+                setState(() => _soundName = k);
+                _testSound(); // hear the new choice immediately
+              },
+            ),
+          ),
+          const SizedBox(width: 12),
+          OutlinedButton.icon(
+            onPressed: _testSound,
+            icon: const Icon(Icons.play_arrow_rounded, size: 18),
+            label: const Text('Test'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.brand700,
+              side: const BorderSide(color: AppColors.brand400),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            ),
+          ),
+        ],
       ),
     );
   }

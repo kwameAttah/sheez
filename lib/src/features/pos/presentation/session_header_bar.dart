@@ -6,6 +6,8 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../models/session.dart';
 import '../../roles/data/roles_repository.dart';
+import '../../settings/data/settings_repository.dart';
+import '../application/online_order_alert_controller.dart';
 import 'close_session_sheet.dart';
 
 /// Slim bar pinned to the top of the POS register (both wide and narrow
@@ -20,6 +22,9 @@ class SessionHeaderBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final canManage = ref.watch(permissionsProvider).can('pos.sessions.manage');
+    final soundFeatureOn =
+        ref.watch(storeSettingsProvider).valueOrNull?.posOnlineOrderSound ?? true;
+    final alert = ref.watch(onlineOrderAlertControllerProvider);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
@@ -53,6 +58,20 @@ class SessionHeaderBar extends ConsumerWidget {
           ),
           const SizedBox(width: 8),
           MoneyText(session.totalSales, size: 15),
+          if (soundFeatureOn) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              onPressed: () =>
+                  ref.read(onlineOrderAlertControllerProvider.notifier).toggle(),
+              icon: Icon(alert.enabled
+                  ? Icons.volume_up_rounded
+                  : Icons.volume_off_rounded),
+              color: alert.enabled ? AppColors.brand600 : null,
+              tooltip: alert.enabled
+                  ? 'Order sound on — tap to mute'
+                  : 'Order sound muted — tap to enable',
+            ),
+          ],
           if (canManage) ...[
             const SizedBox(width: 12),
             OutlinedButton.icon(

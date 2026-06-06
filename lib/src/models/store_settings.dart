@@ -30,6 +30,8 @@ class StoreSettings {
     this.posPrintReceipt = true,
     this.posShowSalesTotal = true,
     this.posShowCoupon = true,
+    this.posOnlineOrderSound = true,
+    this.posOnlineOrderSoundName = 'classic',
     this.posGroupedMenu = false,
     this.kitchenRecipesEnabled = false,
     this.modifiersEnabled = false,
@@ -64,6 +66,14 @@ class StoreSettings {
   final bool posPrintReceipt;
   final bool posShowSalesTotal;
   final bool posShowCoupon;
+
+  /// When true, the POS plays a loud looping alert when a new online order
+  /// arrives (until a cashier stops it). Admin master switch for the feature.
+  final bool posOnlineOrderSound;
+
+  /// Which bundled alert tone to play. Stores a key from `kOnlineOrderSounds`
+  /// (see `online_order_sounds.dart`); unknown values fall back to the default.
+  final String posOnlineOrderSoundName;
 
   /// When true (and the tenant assigns category groups), the POS register shows
   /// a drill-down "main menu" of groups instead of a single flat category list.
@@ -108,6 +118,9 @@ class StoreSettings {
         posPrintReceipt: asBool(json['posPrintReceipt'], true),
         posShowSalesTotal: asBool(json['posShowSalesTotal'], true),
         posShowCoupon: asBool(json['posShowCoupon'], true),
+        posOnlineOrderSound: asBool(json['posOnlineOrderSound'], true),
+        posOnlineOrderSoundName:
+            (json['posOnlineOrderSoundName'] ?? 'classic').toString(),
         posGroupedMenu: asBool(json['posGroupedMenu']),
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
         modifiersEnabled: asBool(json['modifiersEnabled']),
@@ -151,6 +164,8 @@ class StoreSettings {
         posPrintReceipt: posPrintReceipt,
         posShowSalesTotal: posShowSalesTotal,
         posShowCoupon: posShowCoupon,
+        posOnlineOrderSound: posOnlineOrderSound,
+        posOnlineOrderSoundName: posOnlineOrderSoundName,
         posGroupedMenu: posGroupedMenu,
         kitchenRecipesEnabled: kitchenRecipesEnabled,
         modifiersEnabled: modifiersEnabled,

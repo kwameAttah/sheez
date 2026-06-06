@@ -7,6 +7,9 @@ import '../../../core/providers.dart';
 import '../../../models/delivery.dart';
 import '../../../models/enums.dart';
 import '../../../models/sale.dart';
+import '../../settings/data/settings_repository.dart';
+import '../application/online_order_alert_controller.dart';
+import '../application/online_order_sounds.dart';
 
 /// Public/online orders the cashier handles from the POS "Online Orders" tab.
 ///
@@ -60,28 +63,57 @@ final onlineOrdersRepositoryProvider = Provider<OnlineOrdersRepository>(
 /// Loads open online orders and keeps the list fresh by polling every 12s.
 ///
 /// Like the KDS board, polling assigns a new `AsyncData` directly (never
-/// `AsyncLoading`) so the list doesn't flash a skeleton on each refresh.
+/// `AsyncLoading`) so the list doesn't flash a skeleton on each refresh. When a
+/// previously-unseen order appears it triggers the audible alert via
+/// [OnlineOrderAlertController] — but only when the `posOnlineOrderSound` store
+/// setting is on.
 class OnlineOrdersNotifier
     extends AutoDisposeAsyncNotifier<List<DeliveryOrder>> {
   static const _pollInterval = Duration(seconds: 12);
+
+  final Set<String> _seenIds = {};
   Timer? _timer;
 
   @override
   Future<List<DeliveryOrder>> build() async {
     _timer = Timer.periodic(_pollInterval, (_) => _poll());
     ref.onDispose(() => _timer?.cancel());
-    return ref.read(onlineOrdersRepositoryProvider).listOpen();
+
+    final orders = await ref.read(onlineOrdersRepositoryProvider).listOpen();
+    // Seed seen IDs so orders already open at first load don't alarm.
+    _seenIds
+      ..clear()
+      ..addAll(orders.map((o) => o.id));
+    return orders;
   }
 
   /// Awaitable refresh (pull-to-refresh / after settling an order).
   Future<void> refresh() => _poll();
 
   Future<void> _poll() async {
+    final List<DeliveryOrder> fresh;
     try {
-      final fresh = await ref.read(onlineOrdersRepositoryProvider).listOpen();
-      state = AsyncData(fresh);
+      fresh = await ref.read(onlineOrdersRepositoryProvider).listOpen();
     } catch (_) {
       // Keep the current list on a transient fetch failure.
+      return;
+    }
+
+    final hasNewArrivals = fresh.any((o) => !_seenIds.contains(o.id));
+
+    _seenIds
+      ..clear()
+      ..addAll(fresh.map((o) => o.id));
+
+    state = AsyncData(fresh);
+
+    final settings = ref.read(storeSettingsProvider).valueOrNull;
+    final soundOn = settings?.posOnlineOrderSound ?? true;
+    if (hasNewArrivals && soundOn) {
+      final asset = soundForKey(settings?.posOnlineOrderSoundName).asset;
+      await ref
+          .read(onlineOrderAlertControllerProvider.notifier)
+          .onNewOrders(asset);
     }
   }
 }

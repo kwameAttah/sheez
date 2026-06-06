@@ -12,6 +12,7 @@ import '../../../models/session.dart';
 import '../../roles/data/roles_repository.dart';
 import '../../settings/data/settings_repository.dart';
 import '../application/cart_controller.dart';
+import '../application/online_order_alert_controller.dart';
 import '../data/pos_repository.dart';
 import 'checkout_sheet.dart';
 import 'main_menu_landing.dart';
@@ -168,16 +169,64 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
     // Header (session bar + Register/Online Orders toggle) stays pinned while
     // the body switches between the register and the online-orders queue.
     final view = ref.watch(posViewProvider);
+    // A new online order rings on either tab, so the "Stop" banner is pinned
+    // above the body regardless of which face is showing.
+    final alarmActive =
+        ref.watch(onlineOrderAlertControllerProvider).alarmActive;
     return Column(
       children: [
         SessionHeaderBar(session: widget.session),
         const PosViewToggle(),
+        if (alarmActive) const _OnlineOrderAlarmBanner(),
         Expanded(
           child: view == PosView.onlineOrders
               ? const OnlineOrdersView()
               : register,
         ),
       ],
+    );
+  }
+}
+
+/// Loud "new online order" banner shown across both POS tabs while the alert is
+/// ringing. "Stop" silences the loop and jumps to the Online Orders queue so the
+/// cashier can act on the order.
+class _OnlineOrderAlarmBanner extends ConsumerWidget {
+  const _OnlineOrderAlarmBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.danger.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.notifications_active_rounded,
+              color: AppColors.danger),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text('New online order',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, color: AppColors.danger)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () {
+              ref
+                  .read(onlineOrderAlertControllerProvider.notifier)
+                  .acknowledge();
+              ref.read(posViewProvider.notifier).state = PosView.onlineOrders;
+            },
+            child: const Text('Stop'),
+          ),
+        ],
+      ),
     );
   }
 }
