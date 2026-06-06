@@ -183,6 +183,7 @@ class SyncController extends Notifier<SyncStatus> {
     ref.invalidate(currentSessionProvider);
     ref.invalidate(posProductsProvider);
     ref.invalidate(salesListProvider);
+    ref.invalidate(salesStatsProvider);
     ref.invalidate(dashboardStatsProvider);
   }
 }

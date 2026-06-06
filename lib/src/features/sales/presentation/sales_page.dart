@@ -8,6 +8,8 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/skeletons.dart';
+import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/sale.dart';
 import '../../../models/store_settings.dart';
@@ -15,48 +17,290 @@ import '../../pos/presentation/receipt_document.dart';
 import '../../settings/data/settings_repository.dart';
 import '../data/sales_repository.dart';
 
-class SalesPage extends ConsumerWidget {
+class SalesPage extends ConsumerStatefulWidget {
   const SalesPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SalesPage> createState() => _SalesPageState();
+}
+
+class _SalesPageState extends ConsumerState<SalesPage> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final sales = ref.watch(salesListProvider);
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-          child: Row(
-            children: [
-              Expanded(child: Text('Sales', style: AppTypography.display(size: 26))),
-            ],
+    // Jump back to the top whenever the page number changes.
+    ref.listen<int>(salesQueryProvider.select((q) => q.page), (prev, next) {
+      if (prev != next && _scroll.hasClients) {
+        _scroll.animateTo(0,
+            duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      }
+    });
+
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(salesStatsProvider);
+        ref.invalidate(salesListProvider);
+        await ref.read(salesListProvider.future);
+      },
+      child: CustomScrollView(
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+              child: Text('Sales', style: AppTypography.display(size: 26)),
+            ),
+          ),
+          const SliverToBoxAdapter(child: _PeriodFilter()),
+          const SliverToBoxAdapter(child: _StatsSection()),
+          const SliverToBoxAdapter(child: SizedBox(height: 8)),
+          _listSliver(sales),
+          const SliverToBoxAdapter(child: _Pager()),
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+        ],
+      ),
+    );
+  }
+
+  Widget _listSliver(AsyncValue<Paginated<Sale>> sales) {
+    return sales.when(
+      loading: () => const SliverToBoxAdapter(
+        child: SkeletonList(items: 5, padding: EdgeInsets.fromLTRB(20, 8, 20, 8)),
+      ),
+      error: (err, _) => SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: ErrorState(
+            message: err is ApiException
+                ? err.message
+                : "We couldn't load this right now.",
+            onRetry: () => ref.invalidate(salesListProvider),
           ),
         ),
-        Expanded(
-          child: AsyncValueView<Paginated<Sale>>(
-            value: sales,
-            onRetry: () => ref.invalidate(salesListProvider),
-            isEmpty: (d) => d.items.isEmpty,
-            empty: const EmptyState(
-              title: 'No sales yet',
-              message: 'Completed sales will show up here.',
-              icon: Icons.receipt_long_rounded,
-            ),
-            data: (page) => RefreshIndicator(
-              onRefresh: () async {
-                ref.invalidate(salesListProvider);
-                await ref.read(salesListProvider.future);
-              },
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                itemCount: page.items.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (_, i) => _SaleTile(sale: page.items[i]),
+      ),
+      data: (page) {
+        if (page.items.isEmpty) {
+          return const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 56),
+              child: EmptyState(
+                title: 'No sales here',
+                message: 'No sales for the selected period.',
+                icon: Icons.receipt_long_rounded,
               ),
             ),
+          );
+        }
+        return SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+          sliver: SliverList.separated(
+            itemCount: page.items.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 10),
+            itemBuilder: (_, i) => _SaleTile(sale: page.items[i]),
           ),
-        ),
-      ],
+        );
+      },
+    );
+  }
+}
+
+/// Today / Week / Month / Custom selector. "Custom" opens a date-range picker;
+/// the chosen range is shown as a tappable chip that re-opens the picker.
+class _PeriodFilter extends ConsumerWidget {
+  const _PeriodFilter();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final q = ref.watch(salesQueryProvider);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<SalesPeriod>(
+              segments: const [
+                ButtonSegment(value: SalesPeriod.today, label: Text('Today')),
+                ButtonSegment(value: SalesPeriod.week, label: Text('Week')),
+                ButtonSegment(value: SalesPeriod.month, label: Text('Month')),
+                ButtonSegment(value: SalesPeriod.custom, label: Text('Custom')),
+              ],
+              selected: {q.period},
+              showSelectedIcon: false,
+              onSelectionChanged: (sel) => _onSelect(context, ref, sel.first, q),
+            ),
+          ),
+          if (q.period == SalesPeriod.custom &&
+              q.customStart != null &&
+              q.customEnd != null) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ActionChip(
+                avatar: const Icon(Icons.date_range_rounded, size: 18),
+                label: Text(
+                    '${Formatters.date(q.customStart!)} – ${Formatters.date(q.customEnd!)}'),
+                onPressed: () => _pickCustom(context, ref, q),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _onSelect(
+      BuildContext context, WidgetRef ref, SalesPeriod p, SalesQuery q) async {
+    if (p == SalesPeriod.custom) {
+      await _pickCustom(context, ref, q);
+      return;
+    }
+    ref.read(salesQueryProvider.notifier).state = q.copyWith(period: p, page: 1);
+  }
+
+  Future<void> _pickCustom(
+      BuildContext context, WidgetRef ref, SalesQuery q) async {
+    final now = DateTime.now();
+    final initial = (q.customStart != null && q.customEnd != null)
+        ? DateTimeRange(start: q.customStart!, end: q.customEnd!)
+        : DateTimeRange(start: now.subtract(const Duration(days: 6)), end: now);
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: now,
+      initialDateRange: initial,
+    );
+    if (picked == null) return;
+    ref.read(salesQueryProvider.notifier).state = q.copyWith(
+      period: SalesPeriod.custom,
+      customStart: picked.start,
+      customEnd: picked.end,
+      page: 1,
+    );
+  }
+}
+
+/// Stat cards for the selected window. Hidden silently if the stats call fails
+/// (e.g. a transient error) so the list below always remains usable.
+class _StatsSection extends ConsumerWidget {
+  const _StatsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stats = ref.watch(salesStatsProvider);
+    return stats.when(
+      loading: () => const SkeletonStatGrid(items: 3),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (s) => _StatsCards(stats: s),
+    );
+  }
+}
+
+class _StatsCards extends StatelessWidget {
+  const _StatsCards({required this.stats});
+  final SalesStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = <Widget>[
+      StatCard(
+        label: 'Revenue',
+        value: Formatters.money(stats.revenue),
+        icon: Icons.payments_rounded,
+        tone: AppColors.brand500,
+      ),
+      StatCard(
+        label: 'Transactions',
+        value: Formatters.number(stats.transactions),
+        icon: Icons.receipt_long_rounded,
+        tone: AppColors.sage500,
+      ),
+      StatCard(
+        label: 'Avg sale',
+        value: Formatters.money(stats.avgSale),
+        icon: Icons.trending_up_rounded,
+        tone: AppColors.info,
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, c) {
+        // Mobile: horizontal carousel of stat cards.
+        if (c.maxWidth < 600) {
+          return SizedBox(
+            height: 120,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              physics: const BouncingScrollPhysics(),
+              itemCount: cards.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (_, i) => SizedBox(width: 160, child: cards[i]),
+            ),
+          );
+        }
+        // Tablet / desktop: 3-column grid.
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 14,
+            crossAxisSpacing: 14,
+            childAspectRatio: 1.7,
+            children: cards,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Prev / "Page X of Y" / Next. Hidden when there's a single page. Mirrors the
+/// Audit page pager.
+class _Pager extends ConsumerWidget {
+  const _Pager();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pagination = ref.watch(salesListProvider).valueOrNull?.pagination;
+    if (pagination == null || pagination.totalPages <= 1) {
+      return const SizedBox.shrink();
+    }
+    void go(int page) =>
+        ref.read(salesQueryProvider.notifier).update((q) => q.copyWith(page: page));
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          TextButton.icon(
+            onPressed: pagination.page > 1 ? () => go(pagination.page - 1) : null,
+            icon: const Icon(Icons.chevron_left_rounded),
+            label: const Text('Prev'),
+          ),
+          Text('Page ${pagination.page} of ${pagination.totalPages}',
+              style: const TextStyle(color: AppColors.charcoal500)),
+          TextButton(
+            onPressed: pagination.hasMore ? () => go(pagination.page + 1) : null,
+            child: const Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('Next'),
+              Icon(Icons.chevron_right_rounded),
+            ]),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -254,6 +498,7 @@ class _SaleDetailSheet extends ConsumerWidget {
     try {
       await ref.read(salesRepositoryProvider).voidSale(sale.id, reason);
       ref.invalidate(salesListProvider);
+      ref.invalidate(salesStatsProvider);
       if (context.mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(

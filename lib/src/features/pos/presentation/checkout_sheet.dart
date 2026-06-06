@@ -180,6 +180,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     ref.invalidate(currentSessionProvider);
     ref.invalidate(posProductsProvider);
     ref.invalidate(salesListProvider);
+    ref.invalidate(salesStatsProvider);
     ref.invalidate(dashboardStatsProvider);
     final settings = ref.read(storeSettingsProvider).valueOrNull ??
         StoreSettings.fromJson(const {});
