@@ -1,4 +1,3 @@
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +9,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../models/enums.dart';
 import '../../../models/store_settings.dart';
+import '../../../core/audio/sound_player.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../pos/application/online_order_sounds.dart';
 import '../data/settings_repository.dart';
@@ -54,7 +54,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
 
   /// Short-lived player for the "Test" button — plays the chosen tone once.
   /// Separate from the POS alarm player so previewing never touches alarm state.
-  final AudioPlayer _preview = AudioPlayer(playerId: 'online-order-sound-preview');
+  final SoundPlayer _preview = createSoundPlayer('online-order-sound-preview');
   late final Map<String, bool> _toggles = {
     'posShowOrderType': widget.settings.posShowOrderType,
     'posShowTableSelect': widget.settings.posShowTableSelect,
@@ -103,9 +103,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   /// Play the currently-selected tone once so the admin can hear their choice.
   Future<void> _testSound() async {
     try {
-      await _preview.stop();
-      await _preview.setVolume(1.0);
-      await _preview.play(AssetSource(soundForKey(_soundName).asset));
+      await _preview.play(soundForKey(_soundName).asset);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

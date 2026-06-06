@@ -1,5 +1,6 @@
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/audio/sound_player.dart';
 
 /// State of the POS "new online order" audible alert. Mirrors the Kitchen
 /// Display alert ([KdsAlertController]) but is armed by default — the cashier
@@ -28,13 +29,10 @@ class OnlineOrderAlertState {
 /// a fresh online order is detected during polling (when the store setting is
 /// on).
 class OnlineOrderAlertController extends Notifier<OnlineOrderAlertState> {
-  final AudioPlayer _player = AudioPlayer(playerId: 'online-orders-alert');
+  final SoundPlayer _player = createSoundPlayer('online-orders-alert');
 
   @override
   OnlineOrderAlertState build() {
-    _player
-      ..setReleaseMode(ReleaseMode.loop)
-      ..setVolume(1.0); // loudest the player allows (device volume still caps it)
     ref.onDispose(_player.dispose);
     return const OnlineOrderAlertState();
   }
@@ -57,8 +55,7 @@ class OnlineOrderAlertController extends Notifier<OnlineOrderAlertState> {
     if (!state.enabled || state.alarmActive) return;
     state = state.copyWith(alarmActive: true);
     try {
-      await _player.stop();
-      await _player.play(AssetSource(asset));
+      await _player.play(asset, loop: true);
     } catch (_) {
       // Audio can fail on web before the first gesture — fall back to silent.
     }
