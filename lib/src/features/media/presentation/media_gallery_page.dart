@@ -23,6 +23,7 @@ class MediaGalleryPage extends ConsumerStatefulWidget {
 
 class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
   final _controller = TextEditingController();
+  final _scroll = ScrollController();
   Timer? _debounce;
   bool _uploading = false;
 
@@ -30,6 +31,7 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
   void dispose() {
     _debounce?.cancel();
     _controller.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -37,6 +39,7 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 350), () {
       ref.read(mediaSearchProvider.notifier).state = value.trim();
+      ref.read(mediaPageProvider.notifier).state = 1; // new search → page 1
     });
   }
 
@@ -71,6 +74,16 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
   Widget build(BuildContext context) {
     final media = ref.watch(mediaListProvider);
     final perms = ref.watch(permissionsProvider);
+    final total = media.valueOrNull?.pagination.total;
+
+    // Jump back to the top whenever the page number changes.
+    ref.listen<int>(mediaPageProvider, (prev, next) {
+      if (prev != next && _scroll.hasClients) {
+        _scroll.animateTo(0,
+            duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      }
+    });
+
     return Column(
       children: [
         Padding(
@@ -78,8 +91,18 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
           child: Row(
             children: [
               Expanded(
-                child: Text('Media library',
-                    style: AppTypography.display(size: 26)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Media library',
+                        style: AppTypography.display(size: 26)),
+                    Text(
+                      total == null ? ' ' : _mediaCountLabel(total),
+                      style: const TextStyle(
+                          fontSize: 13, color: AppColors.charcoal500),
+                    ),
+                  ],
+                ),
               ),
               if (perms.can('media.upload'))
                 FilledButton.icon(
@@ -122,6 +145,7 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
                 await ref.read(mediaListProvider.future);
               },
               child: GridView.builder(
+                controller: _scroll,
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                 gridDelegate:
                     const SliverGridDelegateWithMaxCrossAxisExtent(
@@ -139,6 +163,7 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
             ),
           ),
         ),
+        const _MediaPager(),
       ],
     );
   }
@@ -154,6 +179,55 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
       builder: (_) => _MediaDetailSheet(
         media: m,
         onDeleted: () => ref.invalidate(mediaListProvider),
+      ),
+    );
+  }
+}
+
+/// "N images" label shown under the Media library title (total across pages).
+String _mediaCountLabel(int n) => n == 1 ? '1 image' : '$n images';
+
+/// Prev / "Page X of Y" / Next bar pinned under the media grid. Hidden when
+/// there's only a single page. Mirrors the Products/Sales pager.
+class _MediaPager extends ConsumerWidget {
+  const _MediaPager();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pagination = ref.watch(mediaListProvider).valueOrNull?.pagination;
+    if (pagination == null || pagination.totalPages <= 1) {
+      return const SizedBox.shrink();
+    }
+    void go(int page) => ref.read(mediaPageProvider.notifier).state = page;
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.cream200)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton.icon(
+              onPressed:
+                  pagination.page > 1 ? () => go(pagination.page - 1) : null,
+              icon: const Icon(Icons.chevron_left_rounded),
+              label: const Text('Prev'),
+            ),
+            Text('Page ${pagination.page} of ${pagination.totalPages}',
+                style: const TextStyle(color: AppColors.charcoal500)),
+            TextButton(
+              onPressed:
+                  pagination.hasMore ? () => go(pagination.page + 1) : null,
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('Next'),
+                Icon(Icons.chevron_right_rounded),
+              ]),
+            ),
+          ],
+        ),
       ),
     );
   }

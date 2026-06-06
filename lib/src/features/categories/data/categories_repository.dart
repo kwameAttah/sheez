@@ -71,3 +71,8 @@ final categoriesRepositoryProvider = Provider<CategoriesRepository>(
 final categoriesListProvider = FutureProvider.autoDispose<List<Category>>(
   (ref) => ref.watch(categoriesRepositoryProvider).list(includeInactive: true),
 );
+
+/// Current 1-based page for the categories list. Categories are fetched in full
+/// (the same provider also feeds the product-form dropdown and POS chips), so
+/// this paginates the display client-side. Clamped to range in the page.
+final categoriesPageProvider = StateProvider.autoDispose<int>((ref) => 1);

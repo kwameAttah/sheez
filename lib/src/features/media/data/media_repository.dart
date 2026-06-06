@@ -59,7 +59,11 @@ final mediaRepositoryProvider = Provider<MediaRepository>(
 /// Current media search query (client state).
 final mediaSearchProvider = StateProvider.autoDispose<String>((ref) => '');
 
+/// Current 1-based page for the media grid. Reset to 1 when the search changes.
+final mediaPageProvider = StateProvider.autoDispose<int>((ref) => 1);
+
 final mediaListProvider = FutureProvider.autoDispose<Paginated<Media>>((ref) {
   final search = ref.watch(mediaSearchProvider);
-  return ref.watch(mediaRepositoryProvider).list(search: search);
+  final page = ref.watch(mediaPageProvider);
+  return ref.watch(mediaRepositoryProvider).list(search: search, page: page);
 });

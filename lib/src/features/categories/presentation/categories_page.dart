@@ -15,55 +15,81 @@ class CategoriesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final categories = ref.watch(categoriesListProvider);
+    final total = categories.valueOrNull?.length;
+    const pageSize = 20;
+    final int totalPages = total == null
+        ? 1
+        : ((total + pageSize - 1) ~/ pageSize).clamp(1, 1 << 30).toInt();
+    final int page =
+        ref.watch(categoriesPageProvider).clamp(1, totalPages).toInt();
 
-    return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openEditor(context, ref),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('New category'),
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-            child: Row(
-              children: [
-                Expanded(
-                    child: Text('Categories',
-                        style: AppTypography.display(size: 26))),
-              ],
-            ),
-          ),
-          Expanded(
-            child: AsyncValueView<List<Category>>(
-              value: categories,
-              onRetry: () => ref.invalidate(categoriesListProvider),
-              isEmpty: (d) => d.isEmpty,
-              empty: const EmptyState(
-                title: 'No categories',
-                message: 'Group your products by creating a category.',
-                icon: Icons.category_rounded,
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Categories',
+                        style: AppTypography.display(size: 26)),
+                    Text(
+                      total == null ? ' ' : _categoryCountLabel(total),
+                      style: const TextStyle(
+                          fontSize: 13, color: AppColors.charcoal500),
+                    ),
+                  ],
+                ),
               ),
-              data: (items) => RefreshIndicator(
+              FilledButton.icon(
+                onPressed: () => _openEditor(context, ref),
+                icon: const Icon(Icons.add_rounded, size: 20),
+                label: const Text('New category'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: AsyncValueView<List<Category>>(
+            value: categories,
+            onRetry: () => ref.invalidate(categoriesListProvider),
+            isEmpty: (d) => d.isEmpty,
+            empty: const EmptyState(
+              title: 'No categories',
+              message: 'Group your products by creating a category.',
+              icon: Icons.category_rounded,
+            ),
+            data: (items) {
+              final int start =
+                  ((page - 1) * pageSize).clamp(0, items.length).toInt();
+              final int end =
+                  (start + pageSize).clamp(0, items.length).toInt();
+              final visible = items.sublist(start, end);
+              return RefreshIndicator(
                 onRefresh: () async {
                   ref.invalidate(categoriesListProvider);
                   await ref.read(categoriesListProvider.future);
                 },
                 child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-                  itemCount: items.length,
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                  itemCount: visible.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (_, i) => _CategoryTile(
-                    category: items[i],
-                    onEdit: () => _openEditor(context, ref, existing: items[i]),
-                    onDelete: () => _confirmDelete(context, ref, items[i]),
+                    category: visible[i],
+                    onEdit: () =>
+                        _openEditor(context, ref, existing: visible[i]),
+                    onDelete: () => _confirmDelete(context, ref, visible[i]),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
-        ],
-      ),
+        ),
+        if (total != null && totalPages > 1)
+          _CategoriesPager(page: page, totalPages: totalPages),
+      ],
     );
   }
 
@@ -110,6 +136,52 @@ class CategoriesPage extends ConsumerWidget {
             .showSnackBar(SnackBar(content: Text(e.message)));
       }
     }
+  }
+}
+
+/// "N categories" label shown under the Categories title.
+String _categoryCountLabel(int n) => n == 1 ? '1 category' : '$n categories';
+
+/// Prev / "Page X of Y" / Next bar for the categories list. The full list is
+/// fetched once and paged client-side, so this just drives [categoriesPageProvider].
+class _CategoriesPager extends ConsumerWidget {
+  const _CategoriesPager({required this.page, required this.totalPages});
+
+  final int page;
+  final int totalPages;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    void go(int p) => ref.read(categoriesPageProvider.notifier).state = p;
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.cream200)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton.icon(
+              onPressed: page > 1 ? () => go(page - 1) : null,
+              icon: const Icon(Icons.chevron_left_rounded),
+              label: const Text('Prev'),
+            ),
+            Text('Page $page of $totalPages',
+                style: const TextStyle(color: AppColors.charcoal500)),
+            TextButton(
+              onPressed: page < totalPages ? () => go(page + 1) : null,
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('Next'),
+                Icon(Icons.chevron_right_rounded),
+              ]),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
