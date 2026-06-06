@@ -28,12 +28,14 @@ class ProductsPage extends ConsumerStatefulWidget {
 
 class _ProductsPageState extends ConsumerState<ProductsPage> {
   final _controller = TextEditingController();
+  final _scroll = ScrollController();
   Timer? _debounce;
 
   @override
   void dispose() {
     _debounce?.cancel();
     _controller.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -41,6 +43,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 350), () {
       ref.read(productSearchProvider.notifier).state = value.trim();
+      ref.read(productPageProvider.notifier).state = 1; // new filter → page 1
     });
   }
 
@@ -48,6 +51,15 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
   Widget build(BuildContext context) {
     final products = ref.watch(productListProvider);
     final perms = ref.watch(permissionsProvider);
+    final total = products.valueOrNull?.pagination.total;
+
+    // Jump back to the top whenever the page number changes.
+    ref.listen<int>(productPageProvider, (prev, next) {
+      if (prev != next && _scroll.hasClients) {
+        _scroll.animateTo(0,
+            duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      }
+    });
 
     return Column(
       children: [
@@ -56,7 +68,17 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
           child: Row(
             children: [
               Expanded(
-                child: Text('Products', style: AppTypography.display(size: 26)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Products', style: AppTypography.display(size: 26)),
+                    Text(
+                      total == null ? ' ' : _countLabel(total),
+                      style: const TextStyle(
+                          fontSize: 13, color: AppColors.charcoal500),
+                    ),
+                  ],
+                ),
               ),
               if (perms.can('products.create'))
                 FilledButton.icon(
@@ -82,6 +104,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                       onPressed: () {
                         _controller.clear();
                         ref.read(productSearchProvider.notifier).state = '';
+                        ref.read(productPageProvider.notifier).state = 1;
                       },
                     ),
             ),
@@ -103,6 +126,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
                 await ref.read(productListProvider.future);
               },
               child: ListView.separated(
+                controller: _scroll,
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                 itemCount: page.items.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
@@ -118,7 +142,58 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
             ),
           ),
         ),
+        const _ProductsPager(),
       ],
+    );
+  }
+}
+
+/// "N products" label shown under the Products title (reflects the active
+/// search filter's total, not just the current page).
+String _countLabel(int n) => n == 1 ? '1 product' : '$n products';
+
+/// Prev / "Page X of Y" / Next bar pinned under the products list. Hidden when
+/// there's only a single page. Mirrors the Sales page pager.
+class _ProductsPager extends ConsumerWidget {
+  const _ProductsPager();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pagination = ref.watch(productListProvider).valueOrNull?.pagination;
+    if (pagination == null || pagination.totalPages <= 1) {
+      return const SizedBox.shrink();
+    }
+    void go(int page) => ref.read(productPageProvider.notifier).state = page;
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.cream200)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton.icon(
+              onPressed:
+                  pagination.page > 1 ? () => go(pagination.page - 1) : null,
+              icon: const Icon(Icons.chevron_left_rounded),
+              label: const Text('Prev'),
+            ),
+            Text('Page ${pagination.page} of ${pagination.totalPages}',
+                style: const TextStyle(color: AppColors.charcoal500)),
+            TextButton(
+              onPressed:
+                  pagination.hasMore ? () => go(pagination.page + 1) : null,
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('Next'),
+                Icon(Icons.chevron_right_rounded),
+              ]),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

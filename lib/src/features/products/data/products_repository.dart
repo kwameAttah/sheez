@@ -72,10 +72,15 @@ final productsRepositoryProvider = Provider<ProductsRepository>(
 /// Current product search query (client state).
 final productSearchProvider = StateProvider.autoDispose<String>((ref) => '');
 
+/// Current 1-based page for the products list. Reset to 1 whenever the search
+/// changes (see ProductsPage) so a stale page never outlives a new filter.
+final productPageProvider = StateProvider.autoDispose<int>((ref) => 1);
+
 final productListProvider =
     FutureProvider.autoDispose<Paginated<Product>>((ref) {
   final search = ref.watch(productSearchProvider);
+  final page = ref.watch(productPageProvider);
   return ref
       .watch(productsRepositoryProvider)
-      .list(ProductFilters(search: search));
+      .list(ProductFilters(search: search, page: page));
 });
