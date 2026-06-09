@@ -136,10 +136,45 @@ class _LandingNavbar extends StatelessWidget {
                       height: 34,
                       fit: BoxFit.contain,
                     ),
-                    _StartFreeButton(onTap: onStartFree),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const _SignInButton(),
+                        const SizedBox(width: 8),
+                        _StartFreeButton(onTap: onStartFree),
+                      ],
+                    ),
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Discreet navbar "Sign in" — intentionally inactive (no link yet).
+class _SignInButton extends StatelessWidget {
+  const _SignInButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: null, // inactive — not a working link
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Text(
+            'Sign in',
+            style: TextStyle(
+              color: AppColors.charcoal600,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
             ),
           ),
         ),
