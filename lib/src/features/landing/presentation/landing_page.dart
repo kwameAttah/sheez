@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
@@ -155,7 +156,7 @@ class _LandingNavbar extends StatelessWidget {
   }
 }
 
-/// Discreet navbar "Sign in" — intentionally inactive (no link yet).
+/// Discreet navbar "Sign in" → existing-user login.
 class _SignInButton extends StatelessWidget {
   const _SignInButton();
 
@@ -166,7 +167,7 @@ class _SignInButton extends StatelessWidget {
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: null, // inactive — not a working link
+        onTap: () => context.go('/login'),
         child: const Padding(
           padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Text(
