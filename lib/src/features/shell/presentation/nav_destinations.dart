@@ -37,180 +37,230 @@ class NavDestination {
   }
 }
 
-/// Core destinations — shown in the mobile bottom bar and at the top of the rail.
+/// A labelled, collapsible section of the navigation menu (e.g. "Sales",
+/// "Marketing").
+class NavGroup {
+  const NavGroup({required this.label, required this.destinations});
+
+  final String label;
+  final List<NavDestination> destinations;
+
+  /// The destinations in this group the given user is allowed to see.
+  List<NavDestination> visible(UserRole role, Set<String> permissions) =>
+      destinations.where((d) => d.visibleFor(role, permissions)).toList();
+}
+
+// ---- destinations ---------------------------------------------------------
+// Each destination is defined once as a const, then composed into
+// [primaryDestinations] (the phone bottom bar) and [navGroups] (the full,
+// sectioned menu) below — so there is a single source of truth per item.
+
+const _dashboard = NavDestination(
+  label: 'Dashboard',
+  path: '/dashboard',
+  icon: Icons.dashboard_outlined,
+  selectedIcon: Icons.dashboard_rounded,
+  permission: 'dashboard.view',
+);
+const _pos = NavDestination(
+  label: 'POS',
+  path: '/pos',
+  icon: Icons.point_of_sale_outlined,
+  selectedIcon: Icons.point_of_sale_rounded,
+  permission: 'pos.access',
+);
+const _sales = NavDestination(
+  label: 'Sales',
+  path: '/sales',
+  icon: Icons.receipt_long_outlined,
+  selectedIcon: Icons.receipt_long_rounded,
+  permission: 'sales.view',
+);
+const _tables = NavDestination(
+  label: 'Tables',
+  path: '/tables',
+  icon: Icons.table_restaurant_outlined,
+  selectedIcon: Icons.table_restaurant_rounded,
+  permission: 'pos.access',
+);
+const _delivery = NavDestination(
+  label: 'Delivery',
+  path: '/delivery',
+  icon: Icons.delivery_dining_outlined,
+  selectedIcon: Icons.delivery_dining_rounded,
+  permission: 'delivery.view',
+);
+const _kds = NavDestination(
+  label: 'Kitchen Display',
+  path: '/kds',
+  icon: Icons.monitor_outlined,
+  selectedIcon: Icons.monitor_rounded,
+  permission: 'kds.access',
+);
+const _kitchen = NavDestination(
+  label: 'Kitchen',
+  path: '/kitchen',
+  icon: Icons.soup_kitchen_outlined,
+  selectedIcon: Icons.soup_kitchen_rounded,
+  permission: 'inventory.view',
+);
+const _products = NavDestination(
+  label: 'Products',
+  path: '/products',
+  icon: Icons.inventory_2_outlined,
+  selectedIcon: Icons.inventory_2_rounded,
+  permission: 'products.view',
+);
+const _categories = NavDestination(
+  label: 'Categories',
+  path: '/categories',
+  icon: Icons.category_outlined,
+  selectedIcon: Icons.category_rounded,
+  permission: 'products.view',
+);
+const _inventory = NavDestination(
+  label: 'Inventory',
+  path: '/inventory',
+  icon: Icons.warehouse_outlined,
+  selectedIcon: Icons.warehouse_rounded,
+  permission: 'inventory.view',
+);
+const _media = NavDestination(
+  label: 'Media',
+  path: '/media',
+  icon: Icons.photo_library_outlined,
+  selectedIcon: Icons.photo_library_rounded,
+  permission: 'media.view',
+);
+const _customers = NavDestination(
+  label: 'Customers',
+  path: '/customers',
+  icon: Icons.people_outline_rounded,
+  selectedIcon: Icons.people_rounded,
+  permission: 'customers.view',
+);
+const _coupons = NavDestination(
+  label: 'Coupons',
+  path: '/coupons',
+  icon: Icons.local_offer_outlined,
+  selectedIcon: Icons.local_offer_rounded,
+  permission: 'coupons.view',
+);
+const _sms = NavDestination(
+  label: 'SMS',
+  path: '/sms',
+  icon: Icons.sms_outlined,
+  selectedIcon: Icons.sms_rounded,
+  permission: 'messaging.manage',
+);
+const _gifts = NavDestination(
+  label: 'Gift packages',
+  path: '/gifts',
+  icon: Icons.card_giftcard_outlined,
+  selectedIcon: Icons.card_giftcard_rounded,
+  permission: 'gifts.view',
+);
+const _feedback = NavDestination(
+  label: 'Feedback',
+  path: '/feedback',
+  icon: Icons.rate_review_outlined,
+  selectedIcon: Icons.rate_review_rounded,
+  permission: 'feedback.manage',
+);
+const _publicLinks = NavDestination(
+  label: 'Online store',
+  path: '/public-links',
+  icon: Icons.public_outlined,
+  selectedIcon: Icons.public_rounded,
+  permission: 'public_links.view',
+);
+const _finance = NavDestination(
+  label: 'Finance',
+  path: '/finance',
+  icon: Icons.account_balance_outlined,
+  selectedIcon: Icons.account_balance_rounded,
+  permission: 'reports.view',
+);
+const _reports = NavDestination(
+  label: 'Reports',
+  path: '/reports',
+  icon: Icons.bar_chart_outlined,
+  selectedIcon: Icons.bar_chart_rounded,
+  permission: 'reports.view',
+);
+const _credits = NavDestination(
+  label: 'Credits',
+  path: '/credits',
+  icon: Icons.toll_outlined,
+  selectedIcon: Icons.toll_rounded,
+  permission: 'billing.view',
+);
+const _users = NavDestination(
+  label: 'Users',
+  path: '/users',
+  icon: Icons.group_outlined,
+  selectedIcon: Icons.group_rounded,
+  permission: 'users.view',
+);
+const _roles = NavDestination(
+  label: 'Roles',
+  path: '/roles',
+  icon: Icons.admin_panel_settings_outlined,
+  selectedIcon: Icons.admin_panel_settings_rounded,
+  roles: [UserRole.admin],
+);
+const _settings = NavDestination(
+  label: 'Settings',
+  path: '/settings',
+  icon: Icons.settings_outlined,
+  selectedIcon: Icons.settings_rounded,
+  permission: 'settings.edit',
+);
+
+/// Core destinations — shown in the phone bottom bar. The "More" button there
+/// opens the full grouped menu ([navGroups]).
 const primaryDestinations = <NavDestination>[
-  NavDestination(
-    label: 'Dashboard',
-    path: '/dashboard',
-    icon: Icons.dashboard_outlined,
-    selectedIcon: Icons.dashboard_rounded,
-    permission: 'dashboard.view',
-  ),
-  NavDestination(
-    label: 'POS',
-    path: '/pos',
-    icon: Icons.point_of_sale_outlined,
-    selectedIcon: Icons.point_of_sale_rounded,
-    permission: 'pos.access',
-  ),
-  NavDestination(
-    label: 'Sales',
-    path: '/sales',
-    icon: Icons.receipt_long_outlined,
-    selectedIcon: Icons.receipt_long_rounded,
-    permission: 'sales.view',
-  ),
-  NavDestination(
-    label: 'Products',
-    path: '/products',
-    icon: Icons.inventory_2_outlined,
-    selectedIcon: Icons.inventory_2_rounded,
-    permission: 'products.view',
-  ),
+  _dashboard,
+  _pos,
+  _sales,
+  _products,
 ];
 
-/// Secondary destinations — shown in the rail and the "More" drawer on phones.
-const secondaryDestinations = <NavDestination>[
-  NavDestination(
-    label: 'Kitchen Display',
-    path: '/kds',
-    icon: Icons.monitor_outlined,
-    selectedIcon: Icons.monitor_rounded,
-    permission: 'kds.access',
+/// The full menu, organised into collapsible sections. Source of truth for the
+/// rail and the phone "More" drawer.
+const navGroups = <NavGroup>[
+  NavGroup(label: 'Overview', destinations: [_dashboard]),
+  NavGroup(label: 'Sales', destinations: [_pos, _sales, _tables, _delivery]),
+  NavGroup(label: 'Kitchen', destinations: [_kds, _kitchen]),
+  NavGroup(
+    label: 'Catalog',
+    destinations: [_products, _categories, _inventory, _media],
   ),
-  NavDestination(
-    label: 'Tables',
-    path: '/tables',
-    icon: Icons.table_restaurant_outlined,
-    selectedIcon: Icons.table_restaurant_rounded,
-    permission: 'pos.access',
+  NavGroup(
+    label: 'Marketing',
+    destinations: [_customers, _coupons, _sms, _gifts, _feedback, _publicLinks],
   ),
-  NavDestination(
-    label: 'Delivery',
-    path: '/delivery',
-    icon: Icons.delivery_dining_outlined,
-    selectedIcon: Icons.delivery_dining_rounded,
-    permission: 'delivery.view',
-  ),
-  NavDestination(
-    label: 'Customers',
-    path: '/customers',
-    icon: Icons.people_outline_rounded,
-    selectedIcon: Icons.people_rounded,
-    permission: 'customers.view',
-  ),
-  NavDestination(
-    label: 'Categories',
-    path: '/categories',
-    icon: Icons.category_outlined,
-    selectedIcon: Icons.category_rounded,
-    permission: 'products.view',
-  ),
-  NavDestination(
-    label: 'Inventory',
-    path: '/inventory',
-    icon: Icons.warehouse_outlined,
-    selectedIcon: Icons.warehouse_rounded,
-    permission: 'inventory.view',
-  ),
-  NavDestination(
-    label: 'Media',
-    path: '/media',
-    icon: Icons.photo_library_outlined,
-    selectedIcon: Icons.photo_library_rounded,
-    permission: 'media.view',
-  ),
-  NavDestination(
-    label: 'Kitchen',
-    path: '/kitchen',
-    icon: Icons.soup_kitchen_outlined,
-    selectedIcon: Icons.soup_kitchen_rounded,
-    permission: 'inventory.view',
-  ),
-  NavDestination(
-    label: 'Finance',
-    path: '/finance',
-    icon: Icons.account_balance_outlined,
-    selectedIcon: Icons.account_balance_rounded,
-    permission: 'reports.view',
-  ),
-  NavDestination(
-    label: 'Reports',
-    path: '/reports',
-    icon: Icons.bar_chart_outlined,
-    selectedIcon: Icons.bar_chart_rounded,
-    permission: 'reports.view',
-  ),
-  NavDestination(
-    label: 'Coupons',
-    path: '/coupons',
-    icon: Icons.local_offer_outlined,
-    selectedIcon: Icons.local_offer_rounded,
-    permission: 'coupons.view',
-  ),
-  NavDestination(
-    label: 'SMS',
-    path: '/sms',
-    icon: Icons.sms_outlined,
-    selectedIcon: Icons.sms_rounded,
-    permission: 'messaging.manage',
-  ),
-  NavDestination(
-    label: 'Gift packages',
-    path: '/gifts',
-    icon: Icons.card_giftcard_outlined,
-    selectedIcon: Icons.card_giftcard_rounded,
-    permission: 'gifts.view',
-  ),
-  NavDestination(
-    label: 'Feedback',
-    path: '/feedback',
-    icon: Icons.rate_review_outlined,
-    selectedIcon: Icons.rate_review_rounded,
-    permission: 'feedback.manage',
-  ),
-  NavDestination(
-    label: 'Online store',
-    path: '/public-links',
-    icon: Icons.public_outlined,
-    selectedIcon: Icons.public_rounded,
-    permission: 'public_links.view',
-  ),
-  NavDestination(
-    label: 'Roles',
-    path: '/roles',
-    icon: Icons.admin_panel_settings_outlined,
-    selectedIcon: Icons.admin_panel_settings_rounded,
-    roles: [UserRole.admin],
-  ),
-  NavDestination(
-    label: 'Credits',
-    path: '/credits',
-    icon: Icons.toll_outlined,
-    selectedIcon: Icons.toll_rounded,
-    permission: 'billing.view',
-  ),
-  NavDestination(
-    label: 'Users',
-    path: '/users',
-    icon: Icons.group_outlined,
-    selectedIcon: Icons.group_rounded,
-    permission: 'users.view',
-  ),
-  NavDestination(
-    label: 'Settings',
-    path: '/settings',
-    icon: Icons.settings_outlined,
-    selectedIcon: Icons.settings_rounded,
-    permission: 'settings.edit',
-  ),
+  NavGroup(label: 'Finance', destinations: [_finance, _reports, _credits]),
+  NavGroup(label: 'Admin', destinations: [_users, _roles, _settings]),
 ];
 
+/// Groups with at least one destination visible to the given user, each already
+/// filtered to its visible destinations. Empty groups are dropped.
+List<NavGroup> visibleGroupsFor(UserRole role, Set<String> permissions) {
+  final out = <NavGroup>[];
+  for (final g in navGroups) {
+    final items = g.visible(role, permissions);
+    if (items.isNotEmpty) {
+      out.add(NavGroup(label: g.label, destinations: items));
+    }
+  }
+  return out;
+}
+
+/// All destinations the user can see, flattened in group order. Used for
+/// active-route index lookups in the rail / drawer.
 List<NavDestination> allDestinationsFor(
   UserRole role,
   Set<String> permissions,
 ) =>
-    [
-      ...primaryDestinations.where((d) => d.visibleFor(role, permissions)),
-      ...secondaryDestinations.where((d) => d.visibleFor(role, permissions)),
-    ];
+    [for (final g in visibleGroupsFor(role, permissions)) ...g.destinations];

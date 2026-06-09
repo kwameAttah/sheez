@@ -54,6 +54,11 @@ dependencies:
   share_plus: ^10.1.4
   url_launcher: ^6.3.1
 
+  # SMS wallet top-up — Paystack hosted checkout in an in-app WebView on
+  # mobile (intercepts the callback redirect to confirm payment). On Flutter
+  # web there is no WebView, so the wallet flow falls back to url_launcher.
+  webview_flutter: ^4.10.0
+
   # Offline POS — local cache + outbox queue (Hive), connectivity detection,
   # and client-generated idempotency keys. See lib/src/features/offline/.
   hive_ce: ^2.0.0

@@ -15,10 +15,33 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..'); // foodbase-mobile/
-const bootstrapPath = path.join(root, 'build', 'web', 'flutter_bootstrap.js');
+const webDir = path.join(root, 'build', 'web');
+const bootstrapPath = path.join(webDir, 'flutter_bootstrap.js');
 // Template lives in scripts/ (web/ is gitignored in this repo).
 const templatePath = path.join(__dirname, 'offline_sw.js');
-const outPath = path.join(root, 'build', 'web', 'flutter_service_worker.js');
+const outPath = path.join(webDir, 'flutter_service_worker.js');
+
+// Build the precache manifest: every runtime file the deployed build emitted,
+// as root-relative paths. Completeness is what makes version-pinning hold — any
+// runtime file fetched fresh after a new deploy would mix versions. We exclude:
+//   - the SW itself (it must not cache itself),
+//   - the separate /order/ public-ordering app (its own SW scope),
+//   - source maps (never fetched by the running app; just bloat the cache).
+function collectManifest(dir, baseDir, out) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const abs = path.join(dir, entry.name);
+    const rel = path.relative(baseDir, abs).split(path.sep).join('/');
+    if (entry.isDirectory()) {
+      if (rel === 'order') continue; // separate app
+      collectManifest(abs, baseDir, out);
+    } else {
+      if (rel === 'flutter_service_worker.js') continue;
+      if (rel.endsWith('.map')) continue;
+      out.push(rel);
+    }
+  }
+  return out;
+}
 
 if (!fs.existsSync(bootstrapPath)) {
   console.error(
@@ -35,8 +58,20 @@ const bootstrap = fs.readFileSync(bootstrapPath, 'utf8');
 const match = bootstrap.match(/serviceWorkerVersion:\s*"(\w+)"/);
 const version = match ? match[1] : String(Date.now());
 
-const sw = fs.readFileSync(templatePath, 'utf8').split('__CACHE_VERSION__').join(version);
+// Ensure the app shell entry points are present (and first) even if a future
+// build layout changes; the rest is whatever the build emitted.
+const files = collectManifest(webDir, webDir, []);
+const shell = ['/', 'index.html'];
+const manifest = shell.concat(files.filter((f) => f !== 'index.html'));
+
+const sw = fs
+  .readFileSync(templatePath, 'utf8')
+  .split('__CACHE_VERSION__')
+  .join(version)
+  .replace('__PRECACHE_MANIFEST__', JSON.stringify(manifest));
 fs.writeFileSync(outPath, sw);
 console.log(
-  `[install-offline-sw] installed offline-first service worker (cache version ${version}) -> build/web/flutter_service_worker.js`
+  `[install-offline-sw] installed offline-first service worker ` +
+    `(cache version ${version}, ${manifest.length} precached files) ` +
+    `-> build/web/flutter_service_worker.js`
 );

@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/theme/app_colors.dart';
@@ -13,7 +16,9 @@ import '../../../core/widgets/skeletons.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/enums.dart';
 import '../../../models/sms.dart';
+import '../../auth/application/auth_controller.dart';
 import '../data/sms_repository.dart';
+import 'paystack_checkout_page.dart';
 
 class SmsPage extends ConsumerWidget {
   const SmsPage({super.key});
@@ -536,9 +541,11 @@ class _WalletTab extends ConsumerWidget {
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        const Text('Top up via Paystack in the web app.',
-            style: TextStyle(fontSize: 12, color: AppColors.charcoal400)),
+        const SizedBox(height: 12),
+        ref.watch(smsConfigProvider).maybeWhen(
+          data: (cfg) => _TopUpSection(config: cfg),
+          orElse: () => const SizedBox.shrink(),
+        ),
         const SizedBox(height: 20),
         Text('Recent transactions', style: AppTypography.display(size: 18)),
         const SizedBox(height: 10),
@@ -580,6 +587,277 @@ class _WalletTab extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The wallet's top-up entry point: a Paystack "Top up" button, or an inline
+/// notice when the platform has the payment gateway switched off.
+class _TopUpSection extends StatelessWidget {
+  const _TopUpSection({required this.config});
+
+  final SmsConfig config;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!config.canTopUp) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFBF1DD),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.info_outline_rounded,
+                size: 18, color: AppColors.warning),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Online top-up is unavailable — the payment gateway is '
+                'currently disabled by the platform.',
+                style: TextStyle(fontSize: 12, color: AppColors.charcoal600),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: () => showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.white,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          builder: (_) => _TopUpSheet(config: config),
+        ),
+        icon: const Icon(Icons.add_card_rounded),
+        label: const Text('Top up wallet'),
+      ),
+    );
+  }
+}
+
+/// Amount + email entry that initialises a Paystack top-up, runs the hosted
+/// checkout (in-app WebView on mobile, browser tab on web), then verifies the
+/// payment and refreshes the wallet. The server webhook is the backstop, so a
+/// missed verify still reconciles on the next wallet refresh.
+class _TopUpSheet extends ConsumerStatefulWidget {
+  const _TopUpSheet({required this.config});
+
+  final SmsConfig config;
+
+  @override
+  ConsumerState<_TopUpSheet> createState() => _TopUpSheetState();
+}
+
+class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
+  final _amount = TextEditingController();
+  final _email = TextEditingController();
+  bool _busy = false;
+  String? _error;
+  String? _pendingReference; // web: checkout opened in a tab, awaiting verify
+
+  @override
+  void initState() {
+    super.initState();
+    _email.text =
+        ref.read(authControllerProvider).valueOrNull?.user?.email ?? '';
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _email.dispose();
+    super.dispose();
+  }
+
+  double? get _parsedAmount => double.tryParse(_amount.text.trim());
+
+  Future<void> _pay() async {
+    final amount = _parsedAmount;
+    final email = _email.text.trim();
+    final min = widget.config.minTopUpAmount;
+    if (amount == null || amount < min) {
+      setState(() =>
+          _error = 'Enter an amount of at least ${Formatters.money(min)}.');
+      return;
+    }
+    if (!email.contains('@')) {
+      setState(() => _error = 'Enter a valid email for the Paystack receipt.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final callbackUrl = '${AppConfig.publicSiteBaseUrl}/sms/wallet';
+    try {
+      final init = await ref.read(smsRepositoryProvider).topUp(
+            amount: amount,
+            email: email,
+            callbackUrl: callbackUrl,
+          );
+      if (!mounted) return;
+      if (kIsWeb) {
+        final ok = await launchUrl(Uri.parse(init.authorizationUrl),
+            webOnlyWindowName: '_blank');
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          if (ok) {
+            _pendingReference = init.reference;
+          } else {
+            _error = 'Could not open the Paystack checkout.';
+          }
+        });
+      } else {
+        final paid = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => PaystackCheckoutPage(
+              authorizationUrl: init.authorizationUrl,
+              callbackUrl: callbackUrl,
+            ),
+          ),
+        );
+        if (!mounted) return;
+        if (paid == true) {
+          await _verify(init.reference);
+        } else {
+          setState(() => _busy = false);
+        }
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _verify(String reference) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final message =
+          await ref.read(smsRepositoryProvider).verifyTopUp(reference);
+      ref.invalidate(smsWalletProvider);
+      ref.invalidate(smsWalletTxnsProvider);
+      ref.invalidate(smsDashboardProvider);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final min = widget.config.minTopUpAmount;
+    final amount = _parsedAmount;
+    final awaitingVerify = _pendingReference != null;
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Top up SMS wallet', style: AppTypography.display(size: 22)),
+            const SizedBox(height: 4),
+            Text(
+              'Pay with Paystack (mobile money or card). '
+              'Minimum ${Formatters.money(min)}.',
+              style:
+                  const TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+            ),
+            const SizedBox(height: 16),
+            if (_error != null) ...[
+              Text(_error!, style: const TextStyle(color: AppColors.danger)),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: _amount,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              enabled: !_busy && !awaitingVerify,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Amount (GHS)',
+                prefixIcon: Icon(Icons.payments_outlined),
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              enabled: !_busy && !awaitingVerify,
+              decoration: const InputDecoration(
+                labelText: 'Email (for Paystack receipt)',
+                prefixIcon: Icon(Icons.email_outlined),
+              ),
+            ),
+            const SizedBox(height: 20),
+            if (awaitingVerify) ...[
+              const Text(
+                'Complete the payment in the Paystack tab, then tap Verify.',
+                style:
+                    TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 50,
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : () => _verify(_pendingReference!),
+                  icon: _busy
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.4, color: Colors.white))
+                      : const Icon(Icons.check_rounded),
+                  label: const Text('Verify payment'),
+                ),
+              ),
+            ] else
+              SizedBox(
+                height: 50,
+                child: FilledButton(
+                  onPressed: _busy ? null : _pay,
+                  child: _busy
+                      ? const SizedBox(
+                          height: 22,
+                          width: 22,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.4, color: Colors.white))
+                      : Text(amount != null
+                          ? 'Pay ${Formatters.money(amount)}'
+                          : 'Pay'),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

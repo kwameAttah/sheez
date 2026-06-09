@@ -8,6 +8,7 @@ import '../../auth/application/auth_controller.dart';
 import '../../offline/presentation/offline_banner.dart';
 import '../../offline/presentation/sync_status_bar.dart';
 import '../../pos/presentation/online_order_alarm_bar.dart';
+import '../../system_update/presentation/update_banner.dart';
 import '../../roles/data/roles_repository.dart';
 import 'nav_destinations.dart';
 
@@ -15,6 +16,14 @@ import 'nav_destinations.dart';
 /// POS hides the rail / bottom bar by default for a full-screen register; the
 /// in-page menu button flips this to bring navigation back.
 final posMenuRevealedProvider = StateProvider<bool>((_) => false);
+
+/// Labels of the nav groups the user has collapsed in the rail / drawer.
+/// Defaults to **every** group collapsed; the group containing the active route
+/// is always shown regardless (see `_GroupedNavList`), so on load only the
+/// active section is open. Tapping a header toggles its label here.
+final navCollapsedGroupsProvider = StateProvider<Set<String>>(
+  (_) => navGroups.map((g) => g.label).toSet(),
+);
 
 /// Adaptive chrome around the routed page:
 ///  - phones (< 720): bottom [NavigationBar] (core items + "More") + a drawer
@@ -36,6 +45,7 @@ class AppShell extends ConsumerWidget {
     final primary = primaryDestinations
         .where((d) => d.visibleFor(role, permissions))
         .toList();
+    final groups = visibleGroupsFor(role, permissions);
     final all = allDestinationsFor(role, permissions);
 
     final onPos = location.startsWith('/pos');
@@ -58,6 +68,7 @@ class AppShell extends ConsumerWidget {
           return _PhoneScaffold(
             primary: primary,
             all: all,
+            groups: groups,
             location: location,
             auth: auth,
             immersive: immersive,
@@ -91,6 +102,7 @@ class AppShell extends ConsumerWidget {
                   child: Column(
                     children: [
                       const OfflineBanner(),
+                      const UpdateBanner(),
                       const OnlineOrderAlarmBar(),
                       Expanded(child: child),
                     ],
@@ -101,51 +113,21 @@ class AppShell extends ConsumerWidget {
           );
         }
 
-        final railIndex = all.indexWhere((d) => location.startsWith(d.path));
         return Scaffold(
           body: Row(
             children: [
-              // Scrollable rail (canonical pattern): the ConstrainedBox +
-              // IntrinsicHeight let the `Expanded` trailing pin the account
-              // button to the bottom while still allowing the destination list
-              // to scroll when it is taller than the viewport.
-              SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: IntrinsicHeight(
-                    child: NavigationRail(
-                      extended: extended,
-                      minExtendedWidth: 212,
-                      selectedIndex: railIndex < 0 ? null : railIndex,
-                      onDestinationSelected: (i) => context.go(all[i].path),
-                      leading: _RailHeader(extended: extended),
-                      trailing: Expanded(
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child:
-                                _AccountButton(auth: auth, extended: extended),
-                          ),
-                        ),
-                      ),
-                      destinations: [
-                        for (final d in all)
-                          NavigationRailDestination(
-                            icon: Icon(d.icon),
-                            selectedIcon: Icon(d.selectedIcon),
-                            label: Text(d.label),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+              _GroupedRail(
+                groups: groups,
+                location: location,
+                extended: extended,
+                auth: auth,
               ),
               const VerticalDivider(width: 1),
               Expanded(
                 child: Column(
                   children: [
                     const OfflineBanner(),
+                    const UpdateBanner(),
                     const OnlineOrderAlarmBar(),
                     Expanded(child: child),
                   ],
@@ -163,6 +145,7 @@ class _PhoneScaffold extends StatelessWidget {
   const _PhoneScaffold({
     required this.primary,
     required this.all,
+    required this.groups,
     required this.location,
     required this.auth,
     required this.immersive,
@@ -171,6 +154,7 @@ class _PhoneScaffold extends StatelessWidget {
 
   final List<NavDestination> primary;
   final List<NavDestination> all;
+  final List<NavGroup> groups;
   final String location;
   final AuthState? auth;
   final bool immersive;
@@ -219,10 +203,11 @@ class _PhoneScaffold extends StatelessWidget {
                 ),
               ],
             ),
-      drawer: _AppDrawer(destinations: all, location: location),
+      drawer: _AppDrawer(groups: groups, location: location),
       body: Column(
         children: [
           const OfflineBanner(),
+          const UpdateBanner(),
           const OnlineOrderAlarmBar(),
           Expanded(child: child),
         ],
@@ -285,31 +270,260 @@ class _RailHeader extends StatelessWidget {
   }
 }
 
+/// Tablet / desktop sidebar: logo header, a scrollable grouped destination
+/// list, and the account button pinned to the bottom. Replaces Material's
+/// [NavigationRail], which can't render section headers.
+class _GroupedRail extends StatelessWidget {
+  const _GroupedRail({
+    required this.groups,
+    required this.location,
+    required this.extended,
+    required this.auth,
+  });
+
+  final List<NavGroup> groups;
+  final String location;
+  final bool extended;
+  final AuthState? auth;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: extended ? 220 : 72,
+      child: Column(
+        children: [
+          _RailHeader(extended: extended),
+          Expanded(
+            child: SingleChildScrollView(
+              child: _GroupedNavList(
+                groups: groups,
+                location: location,
+                extended: extended,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: _AccountButton(auth: auth, extended: extended),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The grouped destination list shared by the rail and the phone "More" drawer.
+/// Renders a collapsible header per section (when [extended]) followed by its
+/// destination tiles. When not [extended] (icon-only rail) collapsing is
+/// disabled and groups are separated by thin dividers instead.
+class _GroupedNavList extends ConsumerWidget {
+  const _GroupedNavList({
+    required this.groups,
+    required this.location,
+    required this.extended,
+    this.onNavigate,
+  });
+
+  final List<NavGroup> groups;
+  final String location;
+  final bool extended;
+
+  /// Called after navigating (e.g. to close the drawer). No-op for the rail.
+  final VoidCallback? onNavigate;
+
+  bool _isSelected(NavDestination d) => location.startsWith(d.path);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final collapsed = ref.watch(navCollapsedGroupsProvider);
+    final children = <Widget>[];
+
+    for (var i = 0; i < groups.length; i++) {
+      final g = groups[i];
+      final hasActive = g.destinations.any(_isSelected);
+      // Collapsing only applies to the extended layout; the active group is
+      // always shown so the current page is never hidden.
+      final isCollapsed = extended && collapsed.contains(g.label) && !hasActive;
+
+      if (extended) {
+        children.add(_NavGroupHeader(
+          label: g.label,
+          collapsed: isCollapsed,
+          onTap: () {
+            final next = {...collapsed};
+            if (!next.remove(g.label)) next.add(g.label);
+            ref.read(navCollapsedGroupsProvider.notifier).state = next;
+          },
+        ));
+      } else if (i > 0) {
+        children.add(const Divider(height: 12, indent: 12, endIndent: 12));
+      }
+
+      if (!isCollapsed) {
+        for (final d in g.destinations) {
+          children.add(_NavTile(
+            destination: d,
+            selected: _isSelected(d),
+            extended: extended,
+            onTap: () {
+              onNavigate?.call();
+              context.go(d.path);
+            },
+          ));
+        }
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+  }
+}
+
+/// A tappable section header with a collapse/expand chevron.
+class _NavGroupHeader extends StatelessWidget {
+  const _NavGroupHeader({
+    required this.label,
+    required this.collapsed,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool collapsed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 12, 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label.toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: AppColors.charcoal500,
+                ),
+              ),
+            ),
+            Icon(
+              collapsed
+                  ? Icons.chevron_right_rounded
+                  : Icons.expand_more_rounded,
+              size: 18,
+              color: AppColors.charcoal400,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A single navigation destination. Selected state uses a [AppColors.brand100]
+/// pill with [AppColors.brand700] icon/label (matching the M3 selection pill).
+class _NavTile extends StatelessWidget {
+  const _NavTile({
+    required this.destination,
+    required this.selected,
+    required this.extended,
+    required this.onTap,
+  });
+
+  final NavDestination destination;
+  final bool selected;
+  final bool extended;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppColors.brand700 : AppColors.charcoal700;
+    final icon = Icon(
+      selected ? destination.selectedIcon : destination.icon,
+      size: 22,
+      color: color,
+    );
+
+    final tile = Padding(
+      padding: EdgeInsets.symmetric(horizontal: extended ? 12 : 10, vertical: 2),
+      child: Material(
+        color: selected ? AppColors.brand100 : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: extended ? 12 : 0,
+              vertical: 11,
+            ),
+            child: extended
+                ? Row(
+                    children: [
+                      icon,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          destination.label,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: color,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : Center(child: icon),
+          ),
+        ),
+      ),
+    );
+
+    return extended ? tile : Tooltip(message: destination.label, child: tile);
+  }
+}
+
+/// Phone "More" drawer: the same grouped, collapsible list as the rail.
 class _AppDrawer extends StatelessWidget {
-  const _AppDrawer({required this.destinations, required this.location});
-  final List<NavDestination> destinations;
+  const _AppDrawer({required this.groups, required this.location});
+  final List<NavGroup> groups;
   final String location;
 
   @override
   Widget build(BuildContext context) {
-    return NavigationDrawer(
-      selectedIndex: destinations.indexWhere((d) => location.startsWith(d.path)),
-      onDestinationSelected: (i) {
-        Navigator.pop(context);
-        context.go(destinations[i].path);
-      },
-      children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(24, 24, 16, 12),
-          child: Text('Menu'),
+    return Drawer(
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 24, 16, 12),
+              child: Text(
+                'Menu',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                child: _GroupedNavList(
+                  groups: groups,
+                  location: location,
+                  extended: true,
+                  onNavigate: () => Navigator.pop(context),
+                ),
+              ),
+            ),
+          ],
         ),
-        for (final d in destinations)
-          NavigationDrawerDestination(
-            icon: Icon(d.icon),
-            selectedIcon: Icon(d.selectedIcon),
-            label: Text(d.label),
-          ),
-      ],
+      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import '../../../models/kitchen.dart';
 import '../../../models/preparation.dart';
 import '../../../models/recipe.dart';
 import '../../../models/waste.dart';
+import '../../auth/application/auth_controller.dart';
 
 /// Port of the kitchen-management APIs: `kitchens`, `ingredients`, `recipes`,
 /// `preparations`, `waste`.
@@ -122,9 +123,10 @@ final kitchenRepositoryProvider = Provider<KitchenRepository>(
   (ref) => KitchenRepository(ref.watch(apiClientProvider)),
 );
 
-final kitchensProvider = FutureProvider<List<Kitchen>>(
-  (ref) => ref.watch(kitchenRepositoryProvider).listKitchens(),
-);
+final kitchensProvider = FutureProvider<List<Kitchen>>((ref) {
+  ref.watch(currentTenantIdProvider); // rebuild on tenant switch (logout → login)
+  return ref.watch(kitchenRepositoryProvider).listKitchens();
+});
 final ingredientsProvider =
     FutureProvider.autoDispose<Paginated<Ingredient>>(
   (ref) => ref.watch(kitchenRepositoryProvider).listIngredients(),

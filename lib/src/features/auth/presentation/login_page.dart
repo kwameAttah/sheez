@@ -19,14 +19,48 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _scroll = ScrollController();
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
   bool _obscure = true;
   bool _submitting = false;
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    // The browser's on-screen keyboard isn't reported to Flutter on web, so the
+    // form won't move on its own. The keyboard only covers the bottom, so on
+    // focus we scroll the field near the top of the page where it stays visible.
+    _emailFocus.addListener(_scrollFocusedIntoView);
+    _passwordFocus.addListener(_scrollFocusedIntoView);
+  }
+
+  void _scrollFocusedIntoView() {
+    final node = _emailFocus.hasFocus
+        ? _emailFocus
+        : (_passwordFocus.hasFocus ? _passwordFocus : null);
+    if (node == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = node.context;
+      if (ctx != null && ctx.mounted) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.1, // near the top, clear of the keyboard
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _scroll.dispose();
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -81,9 +115,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ),
         child: Stack(
           children: [
-            Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
+            SingleChildScrollView(
+              controller: _scroll,
+              // Generous bottom room so any focused field can scroll up clear
+              // of the on-screen keyboard (which Flutter web can't measure).
+              padding: EdgeInsets.fromLTRB(
+                  24, 32, 24, MediaQuery.sizeOf(context).height * 0.6),
+              child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: Form(
@@ -119,7 +157,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               if (_error != null) _errorBanner(_error!),
                               TextFormField(
                                 controller: _email,
+                                focusNode: _emailFocus,
                                 keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.next,
+                                onFieldSubmitted: (_) =>
+                                    _passwordFocus.requestFocus(),
                                 autofillHints: const [AutofillHints.username],
                                 decoration: const InputDecoration(
                                   labelText: 'Email',
@@ -133,6 +175,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               const SizedBox(height: 16),
                               TextFormField(
                                 controller: _password,
+                                focusNode: _passwordFocus,
                                 obscureText: _obscure,
                                 autofillHints: const [AutofillHints.password],
                                 onFieldSubmitted: (_) => _submit(),

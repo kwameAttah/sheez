@@ -38,6 +38,7 @@ import '../features/splash/presentation/splash_page.dart';
 import '../features/tables/presentation/tables_page.dart';
 import '../features/shell/presentation/app_shell.dart';
 import '../features/offline/presentation/connection_required_screen.dart';
+import '../features/system_update/presentation/mandatory_update_screen.dart';
 
 /// The app router. Its redirect guard is the analogue of the web app's
 /// `ProtectedRoute`, driven by [authControllerProvider] (itself fed by Firebase
@@ -105,9 +106,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           // connection-required screen when offline on a non-POS/Sales route.
           child: AppShell(
             location: state.matchedLocation,
-            child: OfflineGate(
-              location: state.matchedLocation,
-              child: child,
+            // UpdateGate is OUTERMOST so a MANDATORY update blocks every route
+            // (incl. POS/Sales), online or offline. Optional updates fall
+            // through to the dismissible UpdateBanner in the shell chrome.
+            child: UpdateGate(
+              child: OfflineGate(
+                location: state.matchedLocation,
+                child: child,
+              ),
             ),
           ),
         ),

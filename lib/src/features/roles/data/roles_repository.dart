@@ -78,9 +78,10 @@ final rolePermissionsProvider =
 
 /// The current user's resolved permissions — drives nav/feature gating.
 /// ADMIN is granted everything (server-side, and bypassed client-side).
-final myPermissionsProvider = FutureProvider<Set<String>>(
-  (ref) => ref.watch(rolesRepositoryProvider).myPermissions(),
-);
+final myPermissionsProvider = FutureProvider<Set<String>>((ref) {
+  ref.watch(currentTenantIdProvider); // rebuild on tenant switch (logout → login)
+  return ref.watch(rolesRepositoryProvider).myPermissions();
+});
 
 /// Atomic-privilege checker with ADMIN bypass. Watch [permissionsProvider] and
 /// call e.g. `perms.can('products.create')` to gate an individual action/button.

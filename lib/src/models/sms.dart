@@ -53,6 +53,55 @@ class SmsWalletTransaction {
       );
 }
 
+/// Result of `POST /sms/wallet/top-up` — the Paystack hosted-checkout handoff.
+class SmsTopUpInit {
+  const SmsTopUpInit({required this.authorizationUrl, required this.reference});
+
+  /// Paystack-hosted checkout URL to open (WebView on mobile, new tab on web).
+  final String authorizationUrl;
+
+  /// Our transaction reference, replayed to `GET /sms/wallet/verify/:reference`.
+  final String reference;
+
+  factory SmsTopUpInit.fromJson(Map<String, dynamic> json) => SmsTopUpInit(
+        authorizationUrl: (json['authorizationUrl'] ?? '').toString(),
+        reference: (json['reference'] ?? '').toString(),
+      );
+}
+
+/// Subset of `GET /sms/config` the wallet top-up flow needs to decide whether
+/// a top-up can start and what the minimum amount is.
+class SmsConfig {
+  const SmsConfig({
+    required this.paystackGatewayEnabled,
+    required this.hasPaystackCredentials,
+    required this.minTopUpAmount,
+    required this.isEnabled,
+  });
+
+  /// Platform-level Paystack switch. When false, top-ups are unavailable.
+  final bool paystackGatewayEnabled;
+
+  /// Whether usable Paystack keys (tenant or central) are configured.
+  final bool hasPaystackCredentials;
+
+  /// Minimum allowed top-up amount, in GHS.
+  final double minTopUpAmount;
+
+  /// Whether SMS is enabled for this tenant (platform AND tenant switches on).
+  final bool isEnabled;
+
+  /// True when a top-up can actually be initiated right now.
+  bool get canTopUp => paystackGatewayEnabled && hasPaystackCredentials;
+
+  factory SmsConfig.fromJson(Map<String, dynamic> json) => SmsConfig(
+        paystackGatewayEnabled: asBool(json['paystackGatewayEnabled']),
+        hasPaystackCredentials: asBool(json['hasPaystackCredentials']),
+        minTopUpAmount: asDouble(json['minTopUpAmount'], 10),
+        isEnabled: asBool(json['isEnabled']),
+      );
+}
+
 class SmsTemplate {
   const SmsTemplate({
     required this.id,

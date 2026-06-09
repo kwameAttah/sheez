@@ -111,3 +111,12 @@ class AuthController extends AsyncNotifier<AuthState> {
 final authControllerProvider = AsyncNotifierProvider<AuthController, AuthState>(
   AuthController.new,
 );
+
+/// The signed-in tenant's id (null when logged out). Any tenant-scoped provider
+/// that is NOT `autoDispose` must `ref.watch` this so it rebuilds (and refetches)
+/// on a tenant switch (logout → login) instead of serving the previous tenant's
+/// cached data. `autoDispose` page providers self-clear when their page unmounts,
+/// so they don't need this. (Mirrors how `cacheStoreProvider` watches auth.)
+final currentTenantIdProvider = Provider<String?>(
+  (ref) => ref.watch(authControllerProvider).valueOrNull?.tenant?.id,
+);

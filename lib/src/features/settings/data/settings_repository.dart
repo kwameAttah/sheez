@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../models/store_settings.dart';
+import '../../auth/application/auth_controller.dart';
 import '../../offline/application/offline_providers.dart';
 import '../../offline/data/cache_store.dart';
 
@@ -41,6 +42,7 @@ final settingsRepositoryProvider = Provider<SettingsRepository>(
 
 /// Shared store settings — used by the settings screen and (later) the POS for
 /// currency symbol, tax config, and feature toggles.
-final storeSettingsProvider = FutureProvider<StoreSettings>(
-  (ref) => ref.watch(settingsRepositoryProvider).get(),
-);
+final storeSettingsProvider = FutureProvider<StoreSettings>((ref) {
+  ref.watch(currentTenantIdProvider); // rebuild on tenant switch (logout → login)
+  return ref.watch(settingsRepositoryProvider).get();
+});

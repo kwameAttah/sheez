@@ -1,5 +1,6 @@
 'use strict';
-// Offline-first service worker for the goFoodBase Flutter web app.
+// Offline-first + version-pinning service worker for the goFoodBase Flutter web
+// app.
 //
 // Flutter's generated `flutter_service_worker.js` is a no-op stub that just
 // unregisters itself (modern Flutter dropped app-shell precaching). We overwrite
@@ -7,36 +8,55 @@
 // EXISTING loader registration is reused — no index.html changes needed.
 //
 // Strategy:
-//   - app shell + static assets (js/wasm/fonts/png) → cache-first (so /pos and
-//     /sales load with no internet after one online visit);
-//   - SPA navigations → network-first, fall back to the cached shell;
-//   - /api/** → never cached (live data; offline data comes from Hive).
+//   - The active SW serves an IMMUTABLE snapshot of the build it installed with:
+//     app shell + every runtime asset → cache-first; SPA navigations → cached
+//     shell. So a tenant STAYS on its installed version even after a NEW build
+//     is deployed to the shared origin — it never silently jumps versions.
+//   - A newly deployed SW installs but PARKS in `waiting` (no skipWaiting). It
+//     only activates when the app posts FOODBASE_DO_UPDATE (the "Update now"
+//     button), gated upstream by the per-tenant rollout flag. On activate it
+//     purges old caches, claims clients (→ controllerchange → the app reloads)
+//     and the new snapshot takes over.
+//   - /api/** → never cached (live data; offline reads come from Hive).
+//   - /order/** → bypassed entirely (separate public-ordering app, own SW scope).
 //
-// `__CACHE_VERSION__` is replaced with the build's serviceWorkerVersion so each
-// deploy gets a fresh cache and old caches are purged on activate.
+// `__CACHE_VERSION__` is replaced with the build's serviceWorkerVersion (fresh
+// cache per deploy). `__PRECACHE_MANIFEST__` is replaced with the full list of
+// build/web runtime files so the snapshot is COMPLETE — pinning depends on it:
+// any runtime file fetched fresh after a deploy would mix versions.
 //
 // NOTE: this lives in scripts/ (not web/) because web/ is gitignored in this
 // repo; the build step copies it into build/web/flutter_service_worker.js.
 
 const CACHE = 'gofoodbase-shell-__CACHE_VERSION__';
-const CORE = [
-  '/',
-  'index.html',
-  'flutter_bootstrap.js',
-  'flutter.js',
-  'main.dart.js',
-  'manifest.json',
-  'favicon.png',
-];
+
+// Full deployed-build manifest, injected at install time. Falls back to a
+// minimal core if the installer didn't inject one (e.g. dev/manual copy).
+const PRECACHE = __PRECACHE_MANIFEST__;
+const CORE =
+  Array.isArray(PRECACHE) && PRECACHE.length
+    ? PRECACHE
+    : [
+        '/',
+        'index.html',
+        'flutter_bootstrap.js',
+        'flutter.js',
+        'main.dart.js',
+        'manifest.json',
+        'version.json',
+        'favicon.png',
+      ];
+
+async function precache() {
+  const cache = await caches.open(CACHE);
+  // Best-effort: a single missing asset must not fail the whole install.
+  await Promise.all(CORE.map((u) => cache.add(u).catch(() => undefined)));
+}
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE).then((cache) =>
-      // Best-effort: a single missing asset must not fail the whole install.
-      Promise.all(CORE.map((u) => cache.add(u).catch(() => undefined)))
-    )
-  );
+  // NO skipWaiting: a freshly deployed worker waits until the app explicitly
+  // asks to update (FOODBASE_DO_UPDATE), so non-selected tenants stay pinned.
+  event.waitUntil(precache());
 });
 
 self.addEventListener('activate', (event) => {
@@ -48,9 +68,19 @@ self.addEventListener('activate', (event) => {
           .filter((k) => k.startsWith('gofoodbase-shell-') && k !== CACHE)
           .map((k) => caches.delete(k))
       );
+      // Ensure the new snapshot is fully populated before we serve from it.
+      await precache();
       await self.clients.claim();
     })()
   );
+});
+
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (data && data.type === 'FOODBASE_DO_UPDATE') {
+    // Promote this waiting worker → activate → claim → app reloads.
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -62,17 +92,22 @@ self.addEventListener('fetch', (event) => {
   // (Firebase auth, googleapis, etc.).
   if (url.origin !== self.location.origin) return;
 
+  // The public-ordering app under /order/ has its own SW scope — never touch it.
+  if (url.pathname.startsWith('/order/')) return;
+
   // Never cache API calls — they carry live data (and are already `no-store`);
   // offline reads/writes are served by the Hive cache + outbox, not the SW.
   if (url.pathname.startsWith('/api/')) return;
 
-  // SPA navigations: try the network, fall back to the cached shell so deep
-  // links (/pos, /sales) and reloads open offline.
+  // SPA navigations: serve the CACHED app shell first (cache-first) so the
+  // running page stays pinned to its installed build regardless of what's now
+  // on the origin. Only hit the network on a true first visit (empty cache).
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(() =>
-        caches.match('/index.html').then((r) => r || caches.match('/'))
-      )
+      caches
+        .match('index.html')
+        .then((r) => r || caches.match('/'))
+        .then((r) => r || fetch(req))
     );
     return;
   }

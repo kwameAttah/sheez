@@ -1,7 +1,7 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 /// Runtime configuration.
 ///
-/// Unlike the web client (which uses a relative `/api` base because it is served
-/// from the same origin as the API), a native app needs an absolute origin.
 /// Override at build/run time:
 ///
 /// ```sh
@@ -11,9 +11,23 @@ class AppConfig {
   const AppConfig._();
 
   /// Base URL for the Express REST API. Must include the `/api` suffix.
+  ///
+  /// On **web**, the app is served from the same Firebase Hosting origin that
+  /// proxies `/api/**` to Cloud Run (see `firebase.json` rewrites), so we use a
+  /// **relative, same-origin** base. The browser resolves `/api/...` against the
+  /// page's own origin, so the build works unchanged on every host it's deployed
+  /// to (`gofoodbase.web.app`, `gofoodbasev2.web.app`, custom domains) and never
+  /// triggers a cross-origin CORS preflight.
+  ///
+  /// Hard-coding an absolute origin here is what broke login: a build served
+  /// from `gofoodbasev2.web.app` was calling `https://gofoodbase.web.app/api`,
+  /// a different origin, so the preflight was rejected.
+  ///
+  /// On **native** (Android/iOS) there is no document origin, so an absolute URL
+  /// is required (and CORS does not apply). Override either via `API_BASE_URL`.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://gofoodbase.web.app/api',
+    defaultValue: kIsWeb ? '/api' : 'https://gofoodbase.web.app/api',
   );
 
   /// Origin of the public web storefront (the site that serves `/order/:slug`,
@@ -35,4 +49,24 @@ class AppConfig {
 
   /// Network timeout for API requests.
   static const Duration requestTimeout = Duration(seconds: 30);
+
+  /// The running app version, baked in at build time. Drives the staged
+  /// "Update now" prompt: the app reports this to `GET /api/app/update-status`,
+  /// which compares it against the latest released version for the tenant.
+  ///
+  /// Set it from the build pipeline (keep it in sync with pubspec `version`):
+  ///
+  /// ```sh
+  /// flutter build web --dart-define=APP_VERSION=1.2.0
+  /// ```
+  ///
+  /// Compiled into `main.dart.js`, so it always equals the version of the code
+  /// actually executing — unlike `version.json`, which the service worker now
+  /// serves cache-first. Defaults to `0.0.0` (dev builds): the server treats
+  /// that as "older than any real release", so a dev build never nags to update
+  /// unless a release is explicitly published and the tenant is on the channel.
+  static const String appVersion = String.fromEnvironment(
+    'APP_VERSION',
+    defaultValue: '0.0.0',
+  );
 }

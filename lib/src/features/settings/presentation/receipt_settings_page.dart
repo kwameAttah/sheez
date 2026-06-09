@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
@@ -11,7 +12,12 @@ import '../../../models/receipt_config.dart';
 import '../../../models/sale.dart';
 import '../../../models/store_settings.dart';
 import '../../pos/presentation/receipt_document.dart';
+import '../../pos/presentation/receipt_html.dart';
 import '../data/settings_repository.dart';
+// On web `PdfPreview` can't raster without pdf.js, so the preview is rendered
+// from the same receipt HTML the app prints (native keeps `PdfPreview`).
+import '../../pos/presentation/receipt_preview_stub.dart'
+    if (dart.library.js_interop) '../../pos/presentation/receipt_preview_web.dart';
 
 /// Sample sale used to render the live preview.
 final _sampleSale = Sale.fromJson({
@@ -367,6 +373,17 @@ class _Preview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // On web the printing package can't raster a PDF without pdf.js (which the
+    // app doesn't load), so PdfPreview renders "Unable to display the document".
+    // Preview from the same HTML the app actually prints on web instead.
+    if (kIsWeb) {
+      return buildReceiptPreview(
+        innerHtml: wrapReceiptCopy(
+            buildReceiptInnerHtml(_sampleSale, settings, config), config),
+        css: buildReceiptScreenCss(),
+        signature: signature,
+      );
+    }
     return PdfPreview(
       // Recreate the preview whenever the config changes so it re-renders.
       key: ValueKey(signature),

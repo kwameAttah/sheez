@@ -8,6 +8,10 @@ import '../../../models/store_settings.dart';
 /// Default id of the container the receipt is injected into for web printing.
 const String receiptPrintRootId = 'fb-receipt-print-root';
 
+/// Default id of the container the receipt is rendered into for the on-screen
+/// web preview (see [buildReceiptScreenCss] and receipt_preview_web.dart).
+const String receiptPreviewRootId = 'fb-receipt-preview-root';
+
 /// Builds the inner HTML for a [Sale] receipt — the ordered receipt blocks only
 /// (no `<html>/<head>/<style>`), laid out per a single copy's [ReceiptConfig].
 ///
@@ -242,6 +246,71 @@ $r { display: none; }
   $r .qr svg { width: 58px; height: 58px; }
   $r img { display: inline-block; }
 }''';
+}
+
+/// Builds the **on-screen** stylesheet for the receipt preview, scoped to the
+/// container `#`[rootId].
+///
+/// This is the screen counterpart of [buildReceiptPrintCss]: it carries the same
+/// visual class rules (laid out by [buildReceiptInnerHtml] / [wrapReceiptCopy])
+/// but is **not** confined to `@media print` and never hides the page, so the
+/// receipt can be shown live inside an `HtmlElementView` (see
+/// receipt_preview_web.dart) — the web preview that replaces `PdfPreview`, which
+/// can't raster a PDF on web without pdf.js. Each `.copy` block carries its own
+/// printable width + font scale inline (from [wrapReceiptCopy]), so the preview
+/// tracks the selected paper type and font size exactly like the printout.
+///
+/// Every rule stays scoped under `#rootId` (same id-prefix technique as
+/// [buildReceiptPrintCss]) so the preview never leaks into the live app.
+String buildReceiptScreenCss({String rootId = receiptPreviewRootId}) {
+  final r = '#$rootId';
+  return '''
+$r {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: 16px 8px;
+  background: transparent;
+}
+$r .copy {
+  margin: 0 auto;
+  max-width: 100%;
+  background: #fff;
+  color: #1a1a1a;
+  font-family: ui-monospace, "Courier New", Courier, monospace;
+  line-height: 1.3;
+  padding: 12px 14px;
+  border-radius: 4px;
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.15);
+}
+$r .copy * { box-sizing: border-box; }
+$r .copy-sep { border-top: 2px dotted #1a1a1a; margin: 16px 10px; }
+$r .copy-label {
+  text-align: center;
+  font-weight: 700;
+  font-size: 1.1em;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding-bottom: 8px;
+}
+$r .center { text-align: center; }
+$r .muted { font-size: 0.85em; color: #555; }
+$r .sub { font-size: 0.78em; color: #666; }
+$r .indent { padding-left: 8px; }
+$r .biz { font-weight: 700; font-size: 1.55em; line-height: 1.15; }
+$r .row { display: flex; justify-content: space-between; gap: 8px; }
+$r .block + .block { margin-top: 0.5em; }
+$r hr { border: 0; border-top: 1px dashed #1a1a1a; margin: 4px 0; }
+$r .item-sep { border-top: 1px dotted #1a1a1a; margin: 4px 0; }
+$r .item { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+$r .item-name { flex: 1; }
+$r .item-price { white-space: nowrap; }
+$r .logo { max-height: 46px; max-width: 100%; }
+$r .qr svg { width: 58px; height: 58px; }
+$r img { display: inline-block; }
+''';
 }
 
 /// Resolves [logo] to an `<img>`-usable src: HTTP URLs and `data:` URIs pass

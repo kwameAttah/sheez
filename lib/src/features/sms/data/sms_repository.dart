@@ -26,6 +26,29 @@ class SmsRepository {
           query: {'page': page, 'limit': 30},
           parseItem: SmsWalletTransaction.fromJson);
 
+  /// Reads the SMS config the wallet UI needs (Paystack gateway state + min).
+  Future<SmsConfig> smsConfig() => _api.get<SmsConfig>('/sms/config',
+      parse: (d) => SmsConfig.fromJson(d as Map<String, dynamic>));
+
+  /// Starts a Paystack top-up. Returns the hosted-checkout handoff to open.
+  Future<SmsTopUpInit> topUp({
+    required double amount,
+    required String email,
+    required String callbackUrl,
+  }) =>
+      _api.post<SmsTopUpInit>('/sms/wallet/top-up',
+          body: {'amount': amount, 'email': email, 'callbackUrl': callbackUrl},
+          parse: (d) => SmsTopUpInit.fromJson(d as Map<String, dynamic>));
+
+  /// Confirms the Paystack payment for [reference] and credits the wallet,
+  /// returning the server's status message. Idempotent server-side.
+  Future<String> verifyTopUp(String reference) => _api.get<String>(
+        '/sms/wallet/verify/$reference',
+        parse: (d) =>
+            ((d as Map<String, dynamic>)['message'] ?? 'Wallet updated')
+                .toString(),
+      );
+
   // ---- templates ----
   Future<List<SmsTemplate>> templates() => _api.get<List<SmsTemplate>>(
         '/sms/templates',
@@ -86,6 +109,9 @@ final smsWalletProvider = FutureProvider.autoDispose<SmsWallet>(
 final smsWalletTxnsProvider =
     FutureProvider.autoDispose<Paginated<SmsWalletTransaction>>(
   (ref) => ref.watch(smsRepositoryProvider).walletTransactions(),
+);
+final smsConfigProvider = FutureProvider.autoDispose<SmsConfig>(
+  (ref) => ref.watch(smsRepositoryProvider).smsConfig(),
 );
 final smsTemplatesProvider = FutureProvider.autoDispose<List<SmsTemplate>>(
   (ref) => ref.watch(smsRepositoryProvider).templates(),

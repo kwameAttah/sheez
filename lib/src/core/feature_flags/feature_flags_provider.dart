@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/auth/application/auth_controller.dart';
 import '../network/api_client.dart';
 import '../providers.dart';
 
@@ -22,11 +23,14 @@ final featureFlagsRepositoryProvider = Provider<FeatureFlagsRepository>(
   (ref) => FeatureFlagsRepository(ref.watch(apiClientProvider)),
 );
 
-/// Resolved feature flags for the session. Fetched once and cached (no
-/// autoDispose) — it changes rarely and is read from several screens.
-final featureFlagsProvider = FutureProvider<Map<String, bool>>(
-  (ref) => ref.watch(featureFlagsRepositoryProvider).resolve(),
-);
+/// Resolved feature flags for the session. Cached for the session (no
+/// autoDispose) since it changes rarely and is read from several screens, but
+/// keyed to the signed-in tenant so a tenant switch (logout → login) refetches
+/// instead of serving the previous tenant's flags.
+final featureFlagsProvider = FutureProvider<Map<String, bool>>((ref) {
+  ref.watch(currentTenantIdProvider); // rebuild on tenant switch (logout → login)
+  return ref.watch(featureFlagsRepositoryProvider).resolve();
+});
 
 /// Whether the kitchen display (KDS) is enabled for this tenant.
 ///
