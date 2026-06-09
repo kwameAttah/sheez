@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/web/orientation_lock.dart';
 import 'routing/app_router.dart';
 
 class FoodbaseApp extends ConsumerWidget {
@@ -15,6 +16,39 @@ class FoodbaseApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       routerConfig: router,
+      builder: (context, child) =>
+          _OrientationGuard(child: child ?? const SizedBox.shrink()),
     );
   }
+}
+
+/// Locks the PWA orientation by device class: tablets default to portrait,
+/// phones to landscape. Runs where [MediaQuery] is available so device class is
+/// known, and re-applies only when that class actually changes.
+class _OrientationGuard extends StatefulWidget {
+  const _OrientationGuard({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_OrientationGuard> createState() => _OrientationGuardState();
+}
+
+class _OrientationGuardState extends State<_OrientationGuard> {
+  bool? _lastIsTablet;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // shortestSide >= 600 is the standard Flutter tablet cutoff. shortestSide
+    // (not width) is used so the class is stable across rotation.
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 600;
+    if (isTablet != _lastIsTablet) {
+      _lastIsTablet = isTablet;
+      applyOrientationLock(isTablet: isTablet);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
