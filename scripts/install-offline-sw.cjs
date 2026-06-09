@@ -68,7 +68,10 @@ const sw = fs
   .readFileSync(templatePath, 'utf8')
   .split('__CACHE_VERSION__')
   .join(version)
-  .replace('__PRECACHE_MANIFEST__', JSON.stringify(manifest));
+  // split/join (not String.replace) so ALL occurrences are swapped and `$` in
+  // the JSON is never treated as a replacement pattern.
+  .split('__PRECACHE_MANIFEST__')
+  .join(JSON.stringify(manifest));
 fs.writeFileSync(outPath, sw);
 console.log(
   `[install-offline-sw] installed offline-first service worker ` +

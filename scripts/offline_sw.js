@@ -20,10 +20,10 @@
 //   - /api/** → never cached (live data; offline reads come from Hive).
 //   - /order/** → bypassed entirely (separate public-ordering app, own SW scope).
 //
-// `__CACHE_VERSION__` is replaced with the build's serviceWorkerVersion (fresh
-// cache per deploy). `__PRECACHE_MANIFEST__` is replaced with the full list of
-// build/web runtime files so the snapshot is COMPLETE — pinning depends on it:
-// any runtime file fetched fresh after a deploy would mix versions.
+// The cache-version placeholder is replaced with the build's serviceWorkerVersion
+// (fresh cache per deploy). The precache-manifest placeholder is replaced with the
+// full list of build/web runtime files so the snapshot is COMPLETE — pinning
+// depends on it: any runtime file fetched fresh after a deploy would mix versions.
 //
 // NOTE: this lives in scripts/ (not web/) because web/ is gitignored in this
 // repo; the build step copies it into build/web/flutter_service_worker.js.
