@@ -55,6 +55,7 @@ enum ReceiptSection {
   totals('totals', 'Totals (subtotal/tax/total)'),
   payment('payment', 'Payment & change'),
   footerText('footerText', 'Footer message'),
+  wifi('wifi', 'Wi-Fi password'),
   qr('qr', 'QR code');
 
   const ReceiptSection(this.wire, this.label);
@@ -93,6 +94,7 @@ const List<ReceiptSection> _defaultOrder = [
   ReceiptSection.totals,
   ReceiptSection.payment,
   ReceiptSection.footerText,
+  ReceiptSection.wifi,
   ReceiptSection.qr,
 ];
 

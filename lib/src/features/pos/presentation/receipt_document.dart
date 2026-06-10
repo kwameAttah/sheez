@@ -167,6 +167,20 @@ Future<Uint8List> buildReceiptPdf(
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(fontSize: fs(8))),
         );
+      case ReceiptSection.wifi:
+        final wifiName = (settings.wifiName ?? '').trim();
+        final wifiPass = (settings.wifiPassword ?? '').trim();
+        if (wifiName.isEmpty && wifiPass.isEmpty) return null;
+        final lines = <String>[
+          if (wifiName.isNotEmpty) 'Wi-Fi: $wifiName',
+          if (wifiPass.isNotEmpty)
+            wifiName.isNotEmpty ? 'Password: $wifiPass' : 'Wi-Fi Password: $wifiPass',
+        ];
+        return pw.Center(
+          child: pw.Text(lines.join('\n'),
+              textAlign: pw.TextAlign.center,
+              style: pw.TextStyle(fontSize: fs(9))),
+        );
       case ReceiptSection.qr:
         return pw.Center(
           child: pw.BarcodeWidget(

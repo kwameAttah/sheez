@@ -43,6 +43,10 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late final _address = TextEditingController(text: widget.settings.address ?? '');
   late final _phone = TextEditingController(text: widget.settings.phone ?? '');
   late final _email = TextEditingController(text: widget.settings.email ?? '');
+  late final _wifiName =
+      TextEditingController(text: widget.settings.wifiName ?? '');
+  late final _wifiPassword =
+      TextEditingController(text: widget.settings.wifiPassword ?? '');
   late final _symbol = TextEditingController(text: widget.settings.currencySymbol);
   late final _taxRate =
       TextEditingController(text: widget.settings.taxRate.toString());
@@ -95,7 +99,16 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
 
   @override
   void dispose() {
-    for (final c in [_name, _address, _phone, _email, _symbol, _taxRate]) {
+    for (final c in [
+      _name,
+      _address,
+      _phone,
+      _email,
+      _wifiName,
+      _wifiPassword,
+      _symbol,
+      _taxRate
+    ]) {
       c.dispose();
     }
     _preview.dispose();
@@ -122,6 +135,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       'address': _address.text.trim(),
       'phone': _phone.text.trim(),
       'email': _email.text.trim(),
+      'wifiName': _wifiName.text.trim(),
+      'wifiPassword': _wifiPassword.text.trim(),
       'currencySymbol': _symbol.text.trim(),
       'taxRate': double.tryParse(_taxRate.text.trim()) ?? 0,
       'taxEnabled': _taxEnabled,
@@ -163,6 +178,20 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               _field('Address', _address),
               _field('Phone', _phone, keyboard: TextInputType.phone),
               _field('Email', _email, keyboard: TextInputType.emailAddress),
+            ]),
+            const SizedBox(height: 16),
+            _section('Customer Wi-Fi', [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 4),
+                child: Text(
+                  'Printed on receipts once you enable the “Wi-Fi password” block '
+                  'in Receipt layout. Leave blank to hide.',
+                  style:
+                      TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                ),
+              ),
+              _field('Network name (optional)', _wifiName),
+              _field('Wi-Fi password', _wifiPassword),
             ]),
             const SizedBox(height: 16),
             _section('Tax & currency', [

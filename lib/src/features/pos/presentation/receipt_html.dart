@@ -104,6 +104,18 @@ String buildReceiptInnerHtml(
             ? settings.receiptFooter!
             : 'Thank you!';
         return '<div class="center muted">${_esc(text)}</div>';
+      case ReceiptSection.wifi:
+        final wifiName = (settings.wifiName ?? '').trim();
+        final wifiPass = (settings.wifiPassword ?? '').trim();
+        if (wifiName.isEmpty && wifiPass.isEmpty) return null;
+        final lines = <String>[
+          if (wifiName.isNotEmpty) 'Wi-Fi: ${_esc(wifiName)}',
+          if (wifiPass.isNotEmpty)
+            wifiName.isNotEmpty
+                ? 'Password: ${_esc(wifiPass)}'
+                : 'Wi-Fi Password: ${_esc(wifiPass)}',
+        ];
+        return '<div class="center">${lines.join('<br>')}</div>';
       case ReceiptSection.qr:
         // toSvg returns a full, trusted <svg> element — not user data, so it is
         // intentionally not escaped. The QR payload (receipt number) is safe.
@@ -156,13 +168,16 @@ String wrapReceiptCopy(String innerHtml, ReceiptConfig config) {
   // small sizes RawBT's rasterizer renders glyphs as mostly anti-aliased gray
   // edges so text reads faint even at weight 700; larger glyphs print darker.
   final px = (13.0 * cfg.fontScale.factor).toStringAsFixed(2);
-  // Use the printable width, not the paper width: an 80mm thermal head prints
-  // ~72mm (576 dots @ 203dpi) and 58mm prints ~48mm. Laying out at the full
-  // paper width pushes right-aligned prices into the non-printable margin and
-  // they get clipped.
+  // Lay out at a width safely INSIDE the printable area, not the paper width: an
+  // 80mm thermal head images ~72mm (576 dots @ 203dpi) and 58mm ~48mm, but RawBT
+  // / the printer can add a small offset, so right-aligned amounts pinned to the
+  // very edge get clipped (the customer loses the price column). A ~2mm right
+  // safety margin keeps the amounts on paper. If a sliver still clips on a given
+  // printer, nudge these down a touch (and keep the @page size in
+  // buildReceiptPrintCss matched to them).
   final width = switch (cfg.paperType) {
-    ReceiptPaperType.thermal58 => '48mm',
-    ReceiptPaperType.thermal80 => '72mm',
+    ReceiptPaperType.thermal58 => '46mm',
+    ReceiptPaperType.thermal80 => '70mm',
     ReceiptPaperType.a4 => 'auto',
   };
   return '<div class="copy" style="width:$width;font-size:${px}px">$innerHtml</div>';
@@ -183,10 +198,13 @@ String buildReceiptPrintCss(ReceiptConfig config,
       ? ReceiptConfig.defaultFor(ReceiptCopy.customer)
       : config;
 
-  // @page paper comes from a representative copy (copies usually share paper).
+  // @page width is matched to the laid-out copy width (see wrapReceiptCopy), NOT
+  // the paper width: an oversized page (e.g. 80mm for a 70mm copy) lets the
+  // printer scale/offset the layout so the right-hand amount column overshoots
+  // the printable head and gets clipped. Matching them keeps the print 1:1.
   final pageSize = switch (cfg.paperType) {
-    ReceiptPaperType.thermal58 => '58mm auto',
-    ReceiptPaperType.thermal80 => '80mm auto',
+    ReceiptPaperType.thermal58 => '46mm auto',
+    ReceiptPaperType.thermal80 => '70mm auto',
     ReceiptPaperType.a4 => 'A4',
   };
   final r = '#$rootId';
@@ -234,14 +252,17 @@ $r { display: none; }
   $r .indent { padding-left: 8px; }
   $r .biz { font-weight: 700; font-size: 1.55em; line-height: 1.15; }
   $r .row { display: flex; justify-content: space-between; gap: 8px; }
+  /* The amount must always print: the value never shrinks, the label truncates. */
+  $r .row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  $r .row > span:last-child { flex-shrink: 0; padding-left: 6px; }
   $r .block + .block { margin-top: 0.5em; }
   $r hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
   /* Lighter dotted rule between individual line items (the dashed hr marks the
      section boundaries). */
   $r .item-sep { border-top: 1px dotted #000; margin: 4px 0; }
   $r .item { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; page-break-inside: avoid; }
-  $r .item-name { flex: 1; }
-  $r .item-price { white-space: nowrap; }
+  $r .item-name { flex: 1; min-width: 0; overflow: hidden; }
+  $r .item-price { white-space: nowrap; flex-shrink: 0; padding-left: 6px; }
   $r .logo { max-height: 46px; max-width: 100%; }
   $r .qr svg { width: 58px; height: 58px; }
   $r img { display: inline-block; }
@@ -301,12 +322,14 @@ $r .sub { font-size: 0.78em; color: #666; }
 $r .indent { padding-left: 8px; }
 $r .biz { font-weight: 700; font-size: 1.55em; line-height: 1.15; }
 $r .row { display: flex; justify-content: space-between; gap: 8px; }
+$r .row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+$r .row > span:last-child { flex-shrink: 0; padding-left: 6px; }
 $r .block + .block { margin-top: 0.5em; }
 $r hr { border: 0; border-top: 1px dashed #1a1a1a; margin: 4px 0; }
 $r .item-sep { border-top: 1px dotted #1a1a1a; margin: 4px 0; }
 $r .item { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-$r .item-name { flex: 1; }
-$r .item-price { white-space: nowrap; }
+$r .item-name { flex: 1; min-width: 0; overflow: hidden; }
+$r .item-price { white-space: nowrap; flex-shrink: 0; padding-left: 6px; }
 $r .logo { max-height: 46px; max-width: 100%; }
 $r .qr svg { width: 58px; height: 58px; }
 $r img { display: inline-block; }

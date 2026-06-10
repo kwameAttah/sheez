@@ -16,6 +16,8 @@ class StoreSettings {
     this.logo,
     this.receiptHeader,
     this.receiptFooter,
+    this.wifiName,
+    this.wifiPassword,
     this.receiptTemplates = const ReceiptTemplates({}),
     this.showLogoOnReceipt = false,
     this.posShowOrderType = true,
@@ -53,6 +55,11 @@ class StoreSettings {
   final String? logo;
   final String? receiptHeader;
   final String? receiptFooter;
+
+  /// Customer Wi-Fi shown on receipts (when the Wi-Fi block is enabled in a
+  /// copy's layout). Network name is optional; the block hides when both empty.
+  final String? wifiName;
+  final String? wifiPassword;
   final ReceiptTemplates receiptTemplates;
   final bool showLogoOnReceipt;
   final bool posShowOrderType;
@@ -108,6 +115,8 @@ class StoreSettings {
         logo: asStringOrNull(json['logo']),
         receiptHeader: asStringOrNull(json['receiptHeader']),
         receiptFooter: asStringOrNull(json['receiptFooter']),
+        wifiName: asStringOrNull(json['wifiName']),
+        wifiPassword: asStringOrNull(json['wifiPassword']),
         receiptTemplates: ReceiptTemplates.fromJson(
             json['receiptTemplates'] as Map<String, dynamic>?),
         showLogoOnReceipt: asBool(json['showLogoOnReceipt']),
@@ -158,6 +167,8 @@ class StoreSettings {
         logo: logo,
         receiptHeader: receiptHeader,
         receiptFooter: receiptFooter,
+        wifiName: wifiName,
+        wifiPassword: wifiPassword,
         receiptTemplates: receiptTemplates ?? this.receiptTemplates,
         showLogoOnReceipt: showLogoOnReceipt,
         posShowOrderType: posShowOrderType,
