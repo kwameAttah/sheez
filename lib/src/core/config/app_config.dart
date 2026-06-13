@@ -47,6 +47,20 @@ class AppConfig {
   /// The public ordering URL a customer lands on after scanning [slug]'s QR.
   static String publicOrderUrl(String slug) => '$publicSiteBaseUrl/order/$slug';
 
+  /// Base URL for the hirobase-admin portal's tenant API (subscription +
+  /// invoices + Paystack). Includes the `/api/v1/tenant` suffix. The portal
+  /// verifies the tenant's GoFoodBase Firebase ID token, so the same Firebase
+  /// session authenticates here. Override per environment:
+  ///
+  /// ```sh
+  /// flutter run --dart-define=PORTAL_API_BASE_URL=https://portal.example/api/v1/tenant
+  /// ```
+  static const String portalApiBaseUrl = String.fromEnvironment(
+    'PORTAL_API_BASE_URL',
+    defaultValue:
+        'https://super-admin-backend--super-app-admins.us-east4.hosted.app/api/v1/tenant',
+  );
+
   /// Network timeout for API requests.
   static const Duration requestTimeout = Duration(seconds: 30);
 

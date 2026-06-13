@@ -34,6 +34,7 @@ import '../features/products/presentation/products_page.dart';
 import '../features/sales/presentation/sales_page.dart';
 import '../features/settings/presentation/receipt_settings_page.dart';
 import '../features/settings/presentation/settings_page.dart';
+import '../features/subscription/presentation/subscription_page.dart';
 import '../features/splash/presentation/splash_page.dart';
 import '../features/tables/presentation/tables_page.dart';
 import '../features/shell/presentation/app_shell.dart';
@@ -150,6 +151,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/settings/receipt',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: ReceiptSettingsPage())),
+          GoRoute(
+              path: '/settings/subscription',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SubscriptionPage())),
           GoRoute(
               path: '/settings/data-management',
               pageBuilder: (_, __) =>
