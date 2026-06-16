@@ -43,6 +43,27 @@ class InventoryRepository {
         parseItem: StockAdjustment.fromJson,
       );
 
+  /// Move [quantity] of [productId] from [fromBranchId] to [toBranchId].
+  /// Server enforces PER_BRANCH stock mode + access to both branches.
+  Future<Map<String, dynamic>> transferStock({
+    required String productId,
+    required String fromBranchId,
+    required String toBranchId,
+    required double quantity,
+    String? reason,
+  }) =>
+      _api.post<Map<String, dynamic>>(
+        '/stock/transfer',
+        body: {
+          'productId': productId,
+          'fromBranchId': fromBranchId,
+          'toBranchId': toBranchId,
+          'quantity': quantity,
+          if (reason != null && reason.isNotEmpty) 'reason': reason,
+        },
+        parse: (d) => (d as Map<String, dynamic>?) ?? const {},
+      );
+
   Future<StockAdjustment> createAdjustment({
     required String productId,
     required StockAdjustmentType type,

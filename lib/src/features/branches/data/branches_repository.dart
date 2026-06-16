@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/providers.dart';
 import '../../../models/branch.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../offline/data/offline_db.dart';
 
 /// Port of `../client/src/api/branches.ts`.
 class BranchesRepository {
@@ -113,18 +114,38 @@ final activeBranchesProvider = Provider<List<Branch>>((ref) {
   return all.where((b) => b.isActive).toList();
 });
 
-/// The user's chosen active branch (in-memory; resets on tenant switch).
+/// The user's chosen active branch, persisted per-tenant in the offline `meta`
+/// Hive box so it survives an app restart and resets on a tenant switch.
 final activeBranchIdProvider =
     NotifierProvider<ActiveBranchNotifier, String?>(ActiveBranchNotifier.new);
 
 class ActiveBranchNotifier extends Notifier<String?> {
+  static const _key = 'activeBranchId';
+
   @override
   String? build() {
-    ref.watch(currentTenantIdProvider); // reset selection on tenant switch
+    final tenantId = ref.watch(currentTenantIdProvider);
+    if (tenantId != null) _restore(tenantId); // hydrate asynchronously
     return null;
   }
 
-  void select(String id) => state = id;
+  Future<void> _restore(String tenantId) async {
+    try {
+      final box = await OfflineDb.openBox(tenantId, OfflineDb.meta);
+      final saved = box.get(_key);
+      if (saved is String && saved.isNotEmpty) state = saved;
+    } catch (_) {/* best-effort — falls back to first active branch */}
+  }
+
+  Future<void> select(String id) async {
+    state = id;
+    final tenantId = ref.read(currentTenantIdProvider);
+    if (tenantId == null) return;
+    try {
+      final box = await OfflineDb.openBox(tenantId, OfflineDb.meta);
+      await box.put(_key, id);
+    } catch (_) {/* best-effort */}
+  }
 }
 
 /// The branch the app is currently acting as: the user's selection if still

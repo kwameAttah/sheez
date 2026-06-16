@@ -13,6 +13,8 @@ import '../../../core/widgets/status_chip.dart';
 import '../../../models/enums.dart';
 import '../../../models/product.dart';
 import '../../../models/stock_adjustment.dart';
+import '../../branches/data/branches_repository.dart';
+import '../../branches/presentation/stock_transfer_sheet.dart';
 import '../../products/data/products_repository.dart';
 import '../../roles/data/roles_repository.dart';
 import '../data/inventory_repository.dart';
@@ -22,6 +24,10 @@ class InventoryPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Stock transfer is only meaningful with per-branch stock + 2+ branches.
+    final cfg = ref.watch(branchingConfigProvider).valueOrNull;
+    final canTransfer =
+        ref.watch(isMultiBranchActiveProvider) && cfg?.stockMode == 'PER_BRANCH';
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -30,7 +36,29 @@ class InventoryPage extends ConsumerWidget {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-                child: Text('Inventory', style: AppTypography.display(size: 26)),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('Inventory',
+                          style: AppTypography.display(size: 26)),
+                    ),
+                    if (canTransfer)
+                      OutlinedButton.icon(
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          backgroundColor: Colors.white,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.vertical(top: Radius.circular(24)),
+                          ),
+                          builder: (_) => const StockTransferSheet(),
+                        ),
+                        icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                        label: const Text('Transfer'),
+                      ),
+                  ],
+                ),
               ),
             ),
             const SliverToBoxAdapter(

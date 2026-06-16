@@ -32,6 +32,7 @@ import '../features/media/presentation/media_gallery_page.dart';
 import '../features/pos/presentation/pos_page.dart';
 import '../features/products/presentation/products_page.dart';
 import '../features/sales/presentation/sales_page.dart';
+import '../features/branches/presentation/branch_comparison_page.dart';
 import '../features/branches/presentation/branches_settings_page.dart';
 import '../features/settings/presentation/receipt_settings_page.dart';
 import '../features/settings/presentation/settings_page.dart';
@@ -195,6 +196,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/reports',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: ReportsPage())),
+          GoRoute(
+              path: '/reports/branch-comparison',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: BranchComparisonPage())),
           GoRoute(
               path: '/coupons',
               pageBuilder: (_, __) =>

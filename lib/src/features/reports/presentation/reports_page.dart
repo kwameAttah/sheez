@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -9,6 +10,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/skeletons.dart';
+import '../../branches/data/branches_repository.dart';
 import '../data/reports_repository.dart';
 
 class ReportsPage extends ConsumerWidget {
@@ -46,6 +48,37 @@ class ReportsPage extends ConsumerWidget {
           const SizedBox(height: 20),
           const _SummaryHeader(),
           const SizedBox(height: 20),
+          if (ref.watch(isMultiBranchActiveProvider)) ...[
+            InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => context.go('/reports/branch-comparison'),
+              child: AppCard(
+                child: Row(
+                  children: [
+                    const Icon(Icons.compare_arrows_rounded,
+                        color: AppColors.brand600),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Branch comparison',
+                              style: TextStyle(fontWeight: FontWeight.w600)),
+                          SizedBox(height: 2),
+                          Text('Revenue & orders by branch, side by side',
+                              style: TextStyle(
+                                  fontSize: 12, color: AppColors.charcoal500)),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded,
+                        color: AppColors.charcoal400),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
           _ReportSection(
             title: 'Top products',
             provider: salesByProductReportProvider,

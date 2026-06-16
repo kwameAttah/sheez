@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/status_chip.dart';
 import '../../../models/session.dart';
+import '../../branches/data/branches_repository.dart';
 import '../../roles/data/roles_repository.dart';
 import '../../settings/data/settings_repository.dart';
 import '../application/online_order_alert_controller.dart';
@@ -25,6 +27,9 @@ class SessionHeaderBar extends ConsumerWidget {
     final soundFeatureOn =
         ref.watch(storeSettingsProvider).valueOrNull?.posOnlineOrderSound ?? true;
     final alert = ref.watch(onlineOrderAlertControllerProvider);
+    // Which branch this register's sales land in (multi-branch tenants only).
+    final showBranch = ref.watch(isMultiBranchActiveProvider);
+    final branch = ref.watch(currentBranchProvider);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
@@ -56,6 +61,11 @@ class SessionHeaderBar extends ConsumerWidget {
               ],
             ),
           ),
+          if (showBranch && branch != null) ...[
+            const SizedBox(width: 8),
+            StatusChip(branch.name,
+                tone: StatusTone.brand, icon: Icons.storefront_rounded),
+          ],
           const SizedBox(width: 8),
           MoneyText(session.totalSales, size: 15),
           if (soundFeatureOn) ...[

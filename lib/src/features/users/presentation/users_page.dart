@@ -112,7 +112,7 @@ class UsersPage extends ConsumerWidget {
   }
 }
 
-class _UserTile extends StatelessWidget {
+class _UserTile extends ConsumerWidget {
   const _UserTile(
       {required this.user,
       required this.canEdit,
@@ -124,7 +124,16 @@ class _UserTile extends StatelessWidget {
   final VoidCallback onReset;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mbActive = ref.watch(isMultiBranchActiveProvider);
+    final branches = ref.watch(activeBranchesProvider);
+    String branchLabel() {
+      if (user.allBranches) return 'All branches';
+      if (user.branchIds.isEmpty) return 'No branch';
+      final byId = {for (final b in branches) b.id: b};
+      return user.branchIds.map((id) => byId[id]?.code ?? id).join(', ');
+    }
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -154,7 +163,10 @@ class _UserTile extends StatelessWidget {
             const StatusChip('Inactive', tone: StatusTone.danger),
           ],
         ]),
-        subtitle: Text(user.email),
+        subtitle: Text(
+          mbActive ? '${user.email}  ·  ${branchLabel()}' : user.email,
+          overflow: TextOverflow.ellipsis,
+        ),
         trailing: canEdit
             ? IconButton(
                 icon: const Icon(Icons.lock_reset_rounded),

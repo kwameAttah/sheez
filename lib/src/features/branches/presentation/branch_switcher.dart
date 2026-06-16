@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/branch.dart';
 import '../../dashboard/data/dashboard_repository.dart';
+import '../../inventory/data/inventory_repository.dart';
+import '../../pos/data/pos_repository.dart';
 import '../../sales/data/sales_repository.dart';
 import '../data/branches_repository.dart';
 
@@ -28,11 +30,15 @@ class BranchSwitcher extends ConsumerWidget {
       if (b.id == current?.id) return;
       ref.read(activeBranchIdProvider.notifier).select(b.id);
       // Flush the resolved header onto the ApiClient before refetching so the
-      // invalidated queries below go out with the new x-branch-id.
+      // invalidated queries below go out with the new x-branch-id. The rest of
+      // the app's data providers are autoDispose and refetch on navigation; we
+      // eagerly refresh the surfaces likely on-screen when switching.
       ref.read(branchHeaderSyncProvider);
       ref.invalidate(dashboardStatsProvider);
       ref.invalidate(topProductsProvider);
       ref.invalidate(salesListProvider);
+      ref.invalidate(currentSessionProvider);
+      ref.invalidate(stockLevelsProvider);
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(SnackBar(content: Text('Now viewing ${b.name}')));

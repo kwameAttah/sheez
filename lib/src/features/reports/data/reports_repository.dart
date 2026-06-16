@@ -50,6 +50,16 @@ class ReportsRepository {
   Future<List<Map<String, dynamic>>> lowStock() =>
       _list('/reports/inventory/low-stock');
 
+  /// `/reports/branch-comparison` → `{ startDate, endDate, rows: [...] }`.
+  /// Each row: `{ branchId, branchName, branchCode, revenue, orders, avgOrder,
+  /// voids }`. Tenant-wide (every branch), requires `branches.view_all`.
+  Future<List<Map<String, dynamic>>> branchComparison(DateTime s, DateTime e) =>
+      _api.get<List<Map<String, dynamic>>>(
+        '/reports/branch-comparison',
+        query: _range(s, e),
+        parse: (d) => asMapList((d as Map<String, dynamic>?)?['rows']),
+      );
+
   Future<List<Map<String, dynamic>>> topCustomers(DateTime s, DateTime e) =>
       _list('/reports/customers/top', _range(s, e));
 
@@ -151,6 +161,11 @@ final lowStockReportProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>(
   (ref) => ref.watch(reportsRepositoryProvider).lowStock(),
 );
+final branchComparisonReportProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
+  final r = rangeFor(ref.watch(reportPeriodProvider));
+  return ref.watch(reportsRepositoryProvider).branchComparison(r.start, r.end);
+});
 final topCustomersReportProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
   final r = rangeFor(ref.watch(reportPeriodProvider));
