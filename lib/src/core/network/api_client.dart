@@ -50,6 +50,13 @@ class ApiClient {
               // the 401 handler will redirect to login.
             }
           }
+          // Active branch (multi-branch). Mirrors the web client: sent ONLY when
+          // multi-branch is enabled (branchHeaderSyncProvider keeps this in sync);
+          // single-location tenants send nothing and get the default branch.
+          final bid = branchId;
+          if (bid != null && bid.isNotEmpty) {
+            options.headers['x-branch-id'] = bid;
+          }
           handler.next(options);
         },
       ),
@@ -58,6 +65,11 @@ class ApiClient {
 
   final Dio _dio;
   final FirebaseAuth _auth;
+
+  /// Active branch id attached as `x-branch-id` on every request. Kept in sync
+  /// by `branchHeaderSyncProvider` (null when multi-branch is off or unresolved,
+  /// so the request omits the header and the server uses the default branch).
+  String? branchId;
 
   /// Invoked on a 401 (after `/auth/*` endpoints, which handle their own).
   final Future<void> Function()? onUnauthorized;

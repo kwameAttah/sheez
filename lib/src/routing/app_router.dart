@@ -32,6 +32,7 @@ import '../features/media/presentation/media_gallery_page.dart';
 import '../features/pos/presentation/pos_page.dart';
 import '../features/products/presentation/products_page.dart';
 import '../features/sales/presentation/sales_page.dart';
+import '../features/branches/presentation/branches_settings_page.dart';
 import '../features/settings/presentation/receipt_settings_page.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/subscription/presentation/subscription_page.dart';
@@ -155,6 +156,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/settings/subscription',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: SubscriptionPage())),
+          GoRoute(
+              path: '/settings/branches',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: BranchesSettingsPage())),
           GoRoute(
               path: '/settings/data-management',
               pageBuilder: (_, __) =>

@@ -9,6 +9,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../../../models/enums.dart';
 import '../../../models/user.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../branches/data/branches_repository.dart';
 import '../../roles/data/roles_repository.dart';
 import '../data/users_repository.dart';
 
@@ -182,6 +183,9 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
   final _password = TextEditingController();
   late UserRole _role = widget.existing?.role ?? UserRole.cashier;
   late bool _isActive = widget.existing?.isActive ?? true;
+  late bool _allBranches = widget.existing?.allBranches ?? false;
+  late List<String> _branchIds =
+      List<String>.from(widget.existing?.branchIds ?? const <String>[]);
   bool _saving = false;
   String? _error;
 
@@ -207,6 +211,11 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
       _error = null;
     });
     final repo = ref.read(usersRepositoryProvider);
+    // Only send branch assignment when multi-branch is active; otherwise the
+    // server keeps its defaults (single-location tenants unaffected).
+    final multiBranch = ref.read(isMultiBranchActiveProvider);
+    final branchIds = multiBranch ? _branchIds : null;
+    final allBranches = multiBranch ? _allBranches : null;
     try {
       if (_isNew) {
         await repo.create(
@@ -215,13 +224,17 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
           password: _password.text,
           role: _role,
           phone: _phone.text.trim(),
+          branchIds: branchIds,
+          allBranches: allBranches,
         );
       } else {
         await repo.update(widget.existing!.id,
             name: _name.text.trim(),
             role: _role,
             phone: _phone.text.trim(),
-            isActive: _isActive);
+            isActive: _isActive,
+            branchIds: branchIds,
+            allBranches: allBranches);
       }
       ref.invalidate(usersListProvider);
       if (mounted) Navigator.pop(context);
@@ -334,6 +347,43 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                 activeThumbColor: AppColors.brand500,
                 onChanged: (v) => setState(() => _isActive = v),
               ),
+            if (ref.watch(isMultiBranchActiveProvider)) ...[
+              const SizedBox(height: 8),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Branch access',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('All branches (full access)'),
+                value: _allBranches,
+                activeThumbColor: AppColors.brand500,
+                onChanged: (v) => setState(() {
+                  _allBranches = v;
+                  if (v) _branchIds = [];
+                }),
+              ),
+              if (!_allBranches)
+                for (final b in ref.watch(activeBranchesProvider))
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    dense: true,
+                    title: Text('${b.name}  (${b.code})'),
+                    value: _branchIds.contains(b.id),
+                    onChanged: (checked) => setState(() {
+                      if (checked == true) {
+                        if (!_branchIds.contains(b.id)) {
+                          _branchIds = [..._branchIds, b.id];
+                        }
+                      } else {
+                        _branchIds =
+                            _branchIds.where((id) => id != b.id).toList();
+                      }
+                    }),
+                  ),
+            ],
             const SizedBox(height: 18),
             SizedBox(
               height: 50,

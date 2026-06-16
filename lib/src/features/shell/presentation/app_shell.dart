@@ -11,6 +11,8 @@ import '../../pos/presentation/online_order_alarm_bar.dart';
 import '../../subscription/presentation/subscription_banner.dart';
 import '../../system_update/presentation/update_banner.dart';
 import '../../roles/data/roles_repository.dart';
+import '../../branches/data/branches_repository.dart';
+import '../../branches/presentation/branch_switcher.dart';
 import 'nav_destinations.dart';
 
 /// Whether the nav chrome is revealed while on the immersive POS screen.
@@ -42,6 +44,9 @@ class AppShell extends ConsumerWidget {
     final role = auth?.user?.role ?? UserRole.cashier;
     final permissions =
         ref.watch(myPermissionsProvider).valueOrNull ?? const <String>{};
+    // Keep the active-branch → x-branch-id header synced while signed in (also
+    // triggers the branch list/config load that the switcher renders from).
+    ref.watch(branchHeaderSyncProvider);
 
     final primary = primaryDestinations
         .where((d) => d.visibleFor(role, permissions))
@@ -198,6 +203,10 @@ class _PhoneScaffold extends StatelessWidget {
               actions: [
                 const Padding(
                   padding: EdgeInsets.only(right: 4),
+                  child: Center(child: BranchSwitcher(compact: true)),
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(right: 4),
                   child: Center(child: SyncStatusChip()),
                 ),
                 Padding(
@@ -268,6 +277,8 @@ class _RailHeader extends StatelessWidget {
             ),
           if (extended) const SizedBox(height: 12),
           const SyncStatusChip(),
+          const SizedBox(height: 10),
+          const BranchSwitcher(),
         ],
       ),
     );

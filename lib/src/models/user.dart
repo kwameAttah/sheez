@@ -11,6 +11,8 @@ class User {
     this.phone,
     this.mustChangePassword = false,
     this.lastLoginAt,
+    this.branchIds = const [],
+    this.allBranches = false,
   });
 
   final String id;
@@ -22,6 +24,12 @@ class User {
   final bool mustChangePassword;
   final DateTime? lastLoginAt;
 
+  /// Branch ids this user belongs to (empty for all-branches users).
+  final List<String> branchIds;
+
+  /// Whether the user can act across every branch (admins by default).
+  final bool allBranches;
+
   factory User.fromJson(Map<String, dynamic> json) => User(
         id: json['id'].toString(),
         email: (json['email'] ?? '').toString(),
@@ -31,6 +39,10 @@ class User {
         phone: asStringOrNull(json['phone']),
         mustChangePassword: asBool(json['mustChangePassword']),
         lastLoginAt: asDateOrNull(json['lastLoginAt']),
+        branchIds: (json['branchIds'] as List? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        allBranches: asBool(json['allBranches'], (json['role'] as String?) == 'ADMIN'),
       );
 
   bool get isAdmin => role == UserRole.admin;
@@ -45,6 +57,8 @@ class User {
         phone: phone,
         mustChangePassword: mustChangePassword ?? this.mustChangePassword,
         lastLoginAt: lastLoginAt,
+        branchIds: branchIds,
+        allBranches: allBranches,
       );
 }
 

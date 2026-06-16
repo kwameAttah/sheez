@@ -24,6 +24,8 @@ class UsersRepository {
     required String password,
     required UserRole role,
     String? phone,
+    List<String>? branchIds,
+    bool? allBranches,
   }) =>
       _api.post<User>('/users',
           body: {
@@ -32,17 +34,26 @@ class UsersRepository {
             'password': password,
             'role': role.wire,
             if (phone != null && phone.isNotEmpty) 'phone': phone,
+            if (branchIds != null) 'branchIds': branchIds,
+            if (allBranches != null) 'allBranches': allBranches,
           },
           parse: (d) => User.fromJson(d as Map<String, dynamic>));
 
   Future<User> update(String id,
-          {String? name, UserRole? role, String? phone, bool? isActive}) =>
+          {String? name,
+          UserRole? role,
+          String? phone,
+          bool? isActive,
+          List<String>? branchIds,
+          bool? allBranches}) =>
       _api.put<User>('/users/$id',
           body: {
             if (name != null) 'name': name,
             if (role != null) 'role': role.wire,
             if (phone != null) 'phone': phone,
             if (isActive != null) 'isActive': isActive,
+            if (branchIds != null) 'branchIds': branchIds,
+            if (allBranches != null) 'allBranches': allBranches,
           },
           parse: (d) => User.fromJson(d as Map<String, dynamic>));
 
