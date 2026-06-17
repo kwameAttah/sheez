@@ -115,12 +115,10 @@ void main() {
   });
 
   group('buildReceiptPrintCss', () {
-    test('thermal80: 70mm @page (matched to printable width), scoped to root, hides the rest under print', () {
+    test('thermal80: 80mm @page, scoped to root, hides the rest under print', () {
       final css =
           buildReceiptPrintCss(ReceiptConfig.defaultFor(ReceiptCopy.customer));
-      // @page is matched to the laid-out copy width (70mm), not the 80mm paper —
-      // see the comment in buildReceiptPrintCss.
-      expect(css, contains('@page { size: 70mm auto; margin: 0; }'));
+      expect(css, contains('@page { size: 80mm auto; margin: 0; }'));
       expect(css, contains('@media print'));
       expect(css, contains('#fb-receipt-print-root'));
       expect(
@@ -132,6 +130,13 @@ void main() {
       expect(css, contains('.copy-label {'));
     });
 
+    test('thermal58 drives a 58mm @page (true paper width, no scale-to-fit)', () {
+      final cfg = ReceiptConfig.defaultFor(ReceiptCopy.customer)
+          .copyWith(paperType: ReceiptPaperType.thermal58);
+      final css = buildReceiptPrintCss(cfg);
+      expect(css, contains('@page { size: 58mm auto; margin: 0; }'));
+    });
+
     test('A4 paper type drives @page size', () {
       final cfg = ReceiptConfig.defaultFor(ReceiptCopy.customer)
           .copyWith(paperType: ReceiptPaperType.a4);
@@ -141,16 +146,61 @@ void main() {
   });
 
   group('wrapReceiptCopy', () {
-    test('wraps inner HTML in a .copy block with printable width + font', () {
-      // Kitchen copy: large font scale (1.2) on 80mm paper. Width is held ~2mm
-      // inside the printable head (70mm) so the amount column isn't clipped —
-      // see the comment in wrapReceiptCopy.
+    test('insets the copy to paper width minus side margins, centered', () {
+      // Kitchen copy: large font (1.2) on 80mm paper, default 10mm side margin
+      // → content width 80 − 2*10 = 60mm, centered within the full-width @page.
       final wrapped = wrapReceiptCopy(
           '<div>x</div>', ReceiptConfig.defaultFor(ReceiptCopy.kitchen));
       expect(wrapped, startsWith('<div class="copy"'));
-      expect(wrapped, contains('width:70mm'));
+      expect(wrapped, contains('width:60.0mm'));
+      expect(wrapped, contains('margin:0 auto'));
       expect(wrapped, contains('font-size:15.60px')); // 13 * 1.2
       expect(wrapped, contains('<div>x</div>'));
+    });
+
+    test('side margin widens/narrows the content; thermal58 + clamp', () {
+      final cfg58 = ReceiptConfig.defaultFor(ReceiptCopy.customer)
+          .copyWith(paperType: ReceiptPaperType.thermal58, sideMarginMm: 5.0);
+      expect(wrapReceiptCopy('<i></i>', cfg58), contains('width:48.0mm')); // 58−10
+
+      final cfg80 = ReceiptConfig.defaultFor(ReceiptCopy.customer)
+          .copyWith(sideMarginMm: 5.0);
+      expect(wrapReceiptCopy('<i></i>', cfg80), contains('width:70.0mm')); // 80−10
+
+      // Clamped to kMaxSideMarginMm (15) → 80 − 2*15 = 50mm; never narrower.
+      final cfgClamp = ReceiptConfig.defaultFor(ReceiptCopy.customer)
+          .copyWith(sideMarginMm: 99.0);
+      expect(wrapReceiptCopy('<i></i>', cfgClamp), contains('width:50.0mm'));
+    });
+
+    test('A4 uses max-width, not a mm paper width', () {
+      final a4 = ReceiptConfig.defaultFor(ReceiptCopy.customer)
+          .copyWith(paperType: ReceiptPaperType.a4);
+      final wrapped = wrapReceiptCopy('<div>x</div>', a4);
+      expect(wrapped, contains('max-width:100%'));
+      expect(wrapped, isNot(contains('mm')));
+    });
+  });
+
+  group('ReceiptConfig.sideMarginMm', () {
+    test('legacy doc (no field) falls back to the safe per-paper default', () {
+      expect(
+        ReceiptConfig.fromJson({'paperType': 'THERMAL_80'}, ReceiptCopy.customer)
+            .sideMarginMm,
+        10.0,
+      );
+      expect(
+        ReceiptConfig.fromJson({'paperType': 'THERMAL_58'}, ReceiptCopy.customer)
+            .sideMarginMm,
+        9.0,
+      );
+    });
+
+    test('clamps an out-of-range stored value and round-trips via toJson', () {
+      final cfg = ReceiptConfig.fromJson(
+          {'paperType': 'THERMAL_80', 'sideMarginMm': 99}, ReceiptCopy.customer);
+      expect(cfg.sideMarginMm, 15.0); // clamped to kMaxSideMarginMm
+      expect(cfg.toJson()['sideMarginMm'], 15.0);
     });
   });
 

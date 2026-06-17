@@ -275,6 +275,30 @@ class _ReceiptEditorState extends ConsumerState<_ReceiptEditor> {
                 (t) => t.label,
                 (t) => _update(cfg.copyWith(fontScale: t)),
               ),
+              // Side margin — pulls the printout in from the paper edges so the
+              // right-hand price column isn't clipped by the printer. Thermal
+              // only (A4 has its own margins).
+              if (cfg.paperType != ReceiptPaperType.a4) ...[
+                const SizedBox(height: 12),
+                Text('Side margin — ${cfg.sideMarginMm.toStringAsFixed(1)} mm',
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600)),
+                Slider(
+                  value: clampSideMargin(cfg.sideMarginMm),
+                  min: 0,
+                  max: kMaxSideMarginMm,
+                  divisions: 30,
+                  label: '${cfg.sideMarginMm.toStringAsFixed(1)} mm',
+                  activeColor: AppColors.brand500,
+                  onChanged: (v) =>
+                      _update(cfg.copyWith(sideMarginMm: clampSideMargin(v))),
+                ),
+                const Text(
+                  'If the price column is cut off the right edge, increase this. '
+                  'The receipt stays centered with a gap on both sides.',
+                  style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                ),
+              ],
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Show item SKU under each line'),

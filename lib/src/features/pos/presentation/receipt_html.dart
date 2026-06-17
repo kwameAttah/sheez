@@ -174,19 +174,24 @@ String wrapReceiptCopy(String innerHtml, ReceiptConfig config) {
   // small sizes RawBT's rasterizer renders glyphs as mostly anti-aliased gray
   // edges so text reads faint even at weight 700; larger glyphs print darker.
   final px = (13.0 * cfg.fontScale.factor).toStringAsFixed(2);
-  // Lay out at a width safely INSIDE the printable area, not the paper width: an
-  // 80mm thermal head images ~72mm (576 dots @ 203dpi) and 58mm ~48mm, but RawBT
-  // / the printer can add a small offset, so right-aligned amounts pinned to the
-  // very edge get clipped (the customer loses the price column). A ~2mm right
-  // safety margin keeps the amounts on paper. If a sliver still clips on a given
-  // printer, nudge these down a touch (and keep the @page size in
-  // buildReceiptPrintCss matched to them).
-  final width = switch (cfg.paperType) {
-    ReceiptPaperType.thermal58 => '46mm',
-    ReceiptPaperType.thermal80 => '70mm',
-    ReceiptPaperType.a4 => 'auto',
+  // Lay the copy out at the TRUE paper width (see buildReceiptPrintCss @page) and
+  // inset it, centered, by a side margin. RawBT scales the print page to fill the
+  // configured paper width, so a copy/@page NARROWER than the paper gets scaled
+  // UP, pushing the right-hand amount column past the printable head — that was
+  // the old "match @page to copy width" approach, and it clipped. Keeping @page
+  // at the real paper width means no scaling, and the centered inset leaves a
+  // real gap on both edges so the amount column always prints. The margin is
+  // tenant-tunable per copy (receipt settings) for printers that still clip.
+  final margin = clampSideMargin(cfg.sideMarginMm);
+  final (paperMm, isThermal) = switch (cfg.paperType) {
+    ReceiptPaperType.thermal58 => (58.0, true),
+    ReceiptPaperType.thermal80 => (80.0, true),
+    ReceiptPaperType.a4 => (0.0, false),
   };
-  return '<div class="copy" style="width:$width;font-size:${px}px">$innerHtml</div>';
+  final style = isThermal
+      ? 'width:${(paperMm - 2 * margin).toStringAsFixed(1)}mm;margin:0 auto;font-size:${px}px'
+      : 'max-width:100%;margin:0 auto;font-size:${px}px';
+  return '<div class="copy" style="$style">$innerHtml</div>';
 }
 
 /// Builds the print stylesheet for receipts laid out per [config] (a
@@ -204,13 +209,14 @@ String buildReceiptPrintCss(ReceiptConfig config,
       ? ReceiptConfig.defaultFor(ReceiptCopy.customer)
       : config;
 
-  // @page width is matched to the laid-out copy width (see wrapReceiptCopy), NOT
-  // the paper width: an oversized page (e.g. 80mm for a 70mm copy) lets the
-  // printer scale/offset the layout so the right-hand amount column overshoots
-  // the printable head and gets clipped. Matching them keeps the print 1:1.
+  // @page is the TRUE paper width so RawBT prints 1:1 (no scale-to-fit). The
+  // content is inset and centered within it by wrapReceiptCopy — that inset is
+  // what keeps the right-hand amount column off the paper edge (see the note
+  // there). Do NOT shrink @page to the content width: RawBT would scale it back
+  // up to the paper and re-clip the amounts.
   final pageSize = switch (cfg.paperType) {
-    ReceiptPaperType.thermal58 => '46mm auto',
-    ReceiptPaperType.thermal80 => '70mm auto',
+    ReceiptPaperType.thermal58 => '58mm auto',
+    ReceiptPaperType.thermal80 => '80mm auto',
     ReceiptPaperType.a4 => 'A4',
   };
   final r = '#$rootId';

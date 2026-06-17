@@ -211,10 +211,16 @@ Future<Uint8List> buildReceiptPdf(
   }
 
   final doc = pw.Document();
+  // Inset the content horizontally by the configured side margin (mm → pts) so
+  // the native print / direct-thermal path matches the web layout's edge gap.
+  // A4 keeps the default. See ReceiptConfig.sideMarginMm.
+  final sideMm =
+      cfg.paperType == ReceiptPaperType.a4 ? 0.0 : clampSideMargin(cfg.sideMarginMm);
   doc.addPage(
     pw.Page(
       pageFormat: format,
-      margin: const pw.EdgeInsets.all(8),
+      margin: pw.EdgeInsets.symmetric(
+          horizontal: sideMm * PdfPageFormat.mm, vertical: 8),
       build: (context) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: blocks,

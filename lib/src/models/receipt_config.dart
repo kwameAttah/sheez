@@ -28,6 +28,23 @@ enum ReceiptFontScale {
       .firstWhere((e) => e.wire == v, orElse: () => ReceiptFontScale.medium);
 }
 
+/// Safe horizontal inset (mm, per side) laid out within a full paper-width print
+/// page so the right-hand amount column always clears the printable head.
+/// Thermal only — A4 ignores it. Tuned for the Xprinter XP-80T (80mm head images
+/// ~72mm) and a typical 58mm head (~48mm); the tenant fine-tunes it per copy in
+/// receipt settings when a specific printer still clips.
+double defaultSideMarginMm(ReceiptPaperType p) => switch (p) {
+  ReceiptPaperType.thermal58 => 9.0,
+  ReceiptPaperType.thermal80 => 10.0,
+  ReceiptPaperType.a4 => 0.0,
+};
+
+/// Hard ceiling on the side margin so the content can't be reduced to an
+/// illegible sliver. Clamped everywhere the value is read.
+const double kMaxSideMarginMm = 15.0;
+
+double clampSideMargin(double v) => v.clamp(0.0, kMaxSideMarginMm);
+
 /// The three receipt outputs a sale can produce, each independently configured.
 enum ReceiptCopy {
   customer('CUSTOMER', "Customer copy"),
@@ -106,6 +123,7 @@ class ReceiptConfig {
     required this.fontScale,
     required this.showItemSku,
     required this.sections,
+    required this.sideMarginMm,
   });
 
   /// Whether this copy is printed at all.
@@ -113,6 +131,11 @@ class ReceiptConfig {
   final ReceiptPaperType paperType;
   final ReceiptFontScale fontScale;
   final bool showItemSku;
+
+  /// Horizontal inset (mm, per side) within the full paper-width print page —
+  /// keeps the right-hand amount column off the paper edge. See
+  /// [defaultSideMarginMm] / [clampSideMargin]. Thermal only (A4 ignores it).
+  final double sideMarginMm;
 
   /// Ordered list of sections with their enabled state (drives layout order).
   final List<ReceiptSectionSetting> sections;
@@ -126,6 +149,7 @@ class ReceiptConfig {
     ReceiptFontScale? fontScale,
     bool? showItemSku,
     List<ReceiptSectionSetting>? sections,
+    double? sideMarginMm,
   }) =>
       ReceiptConfig(
         enabled: enabled ?? this.enabled,
@@ -133,6 +157,7 @@ class ReceiptConfig {
         fontScale: fontScale ?? this.fontScale,
         showItemSku: showItemSku ?? this.showItemSku,
         sections: sections ?? this.sections,
+        sideMarginMm: sideMarginMm ?? this.sideMarginMm,
       );
 
   static List<ReceiptSectionSetting> _sections(Set<ReceiptSection> on) =>
@@ -145,6 +170,7 @@ class ReceiptConfig {
         return ReceiptConfig(
           enabled: true,
           paperType: ReceiptPaperType.thermal80,
+          sideMarginMm: defaultSideMarginMm(ReceiptPaperType.thermal80),
           fontScale: ReceiptFontScale.medium,
           showItemSku: false,
           sections: _sections({
@@ -165,6 +191,7 @@ class ReceiptConfig {
         return ReceiptConfig(
           enabled: true,
           paperType: ReceiptPaperType.thermal80,
+          sideMarginMm: defaultSideMarginMm(ReceiptPaperType.thermal80),
           fontScale: ReceiptFontScale.medium,
           showItemSku: true,
           sections: _sections({
@@ -182,6 +209,7 @@ class ReceiptConfig {
         return ReceiptConfig(
           enabled: false,
           paperType: ReceiptPaperType.thermal80,
+          sideMarginMm: defaultSideMarginMm(ReceiptPaperType.thermal80),
           fontScale: ReceiptFontScale.large,
           showItemSku: false,
           sections: _sections({
@@ -213,12 +241,21 @@ class ReceiptConfig {
       if (!seen.contains(s)) parsed.add(ReceiptSectionSetting(s, false));
     }
 
+    final paperType = ReceiptPaperType.fromWire(json['paperType'] as String?);
+    // Legacy docs (no sideMarginMm) get the safe per-paper default, so a tenant
+    // hit by edge-clipping is fixed on first load even before touching settings.
+    final rawMargin = asDoubleOrNull(json['sideMarginMm']);
+    final sideMarginMm = rawMargin == null
+        ? defaultSideMarginMm(paperType)
+        : clampSideMargin(rawMargin);
+
     return ReceiptConfig(
       enabled: asBool(json['enabled'], true),
-      paperType: ReceiptPaperType.fromWire(json['paperType'] as String?),
+      paperType: paperType,
       fontScale: ReceiptFontScale.fromWire(json['fontScale'] as String?),
       showItemSku: asBool(json['showItemSku']),
       sections: parsed.isEmpty ? defaultFor(copy).sections : parsed,
+      sideMarginMm: sideMarginMm,
     );
   }
 
@@ -227,6 +264,7 @@ class ReceiptConfig {
         'paperType': paperType.wire,
         'fontScale': fontScale.wire,
         'showItemSku': showItemSku,
+        'sideMarginMm': sideMarginMm,
         'sections': [for (final s in sections) s.toJson()],
       };
 }
