@@ -2,6 +2,46 @@ import '../core/utils/json_utils.dart';
 import 'enums.dart';
 import 'receipt_config.dart';
 
+/// One configurable customer field on the public order form (show + required).
+class PublicOrderFieldConfig {
+  const PublicOrderFieldConfig({required this.enabled, required this.required});
+  final bool enabled;
+  final bool required;
+  PublicOrderFieldConfig copyWith({bool? enabled, bool? required}) =>
+      PublicOrderFieldConfig(
+        enabled: enabled ?? this.enabled,
+        required: required ?? this.required,
+      );
+  Map<String, dynamic> toJson() => {'enabled': enabled, 'required': required};
+}
+
+/// Field keys in their display order on the storefront form.
+const List<String> kPublicOrderFieldKeys = ['name', 'phone', 'email', 'address', 'notes'];
+
+/// Server-mirrored defaults — preserve historical behaviour; email hidden.
+const Map<String, PublicOrderFieldConfig> kDefaultPublicOrderFields = {
+  'name': PublicOrderFieldConfig(enabled: true, required: true),
+  'phone': PublicOrderFieldConfig(enabled: true, required: true),
+  'email': PublicOrderFieldConfig(enabled: false, required: false),
+  'address': PublicOrderFieldConfig(enabled: true, required: false),
+  'notes': PublicOrderFieldConfig(enabled: true, required: false),
+};
+
+Map<String, PublicOrderFieldConfig> _parsePublicOrderFields(dynamic raw) {
+  final stored = raw is Map<String, dynamic> ? raw : const <String, dynamic>{};
+  final out = <String, PublicOrderFieldConfig>{};
+  kDefaultPublicOrderFields.forEach((key, def) {
+    final v = stored[key];
+    out[key] = v is Map<String, dynamic>
+        ? PublicOrderFieldConfig(
+            enabled: asBool(v['enabled'], def.enabled),
+            required: asBool(v['required'], def.required),
+          )
+        : def;
+  });
+  return out;
+}
+
 class StoreSettings {
   const StoreSettings({
     required this.id,
@@ -38,9 +78,12 @@ class StoreSettings {
     this.posGroupedMenu = false,
     this.kitchenRecipesEnabled = false,
     this.modifiersEnabled = false,
+    this.deliveryStatusSmsEnabled = false,
     this.publicShowOrdering = true,
     this.publicShowFeedback = true,
     this.publicShowGift = true,
+    this.publicOrderBranchMode = 'PICKER',
+    this.publicOrderFields = kDefaultPublicOrderFields,
   });
 
   final String id;
@@ -95,12 +138,21 @@ class StoreSettings {
   final bool kitchenRecipesEnabled;
   final bool modifiersEnabled;
 
+  /// When true, the customer receives an SMS when their delivery order is
+  /// dispatched or delivered (gated server-side by the same flag). Default off.
+  final bool deliveryStatusSmsEnabled;
+
   /// Storefront landing options — which action cards the public `/order/:slug`
   /// page shows. Feedback/gift are additionally gated by platform entitlement at
   /// serve time; these flags are the store owner's own choice.
   final bool publicShowOrdering;
   final bool publicShowFeedback;
   final bool publicShowGift;
+
+  /// Public online-ordering config: branch routing mode ('PICKER' | 'PER_LINK')
+  /// and per-field show/required for the customer order form.
+  final String publicOrderBranchMode;
+  final Map<String, PublicOrderFieldConfig> publicOrderFields;
 
   factory StoreSettings.fromJson(Map<String, dynamic> json) => StoreSettings(
         id: (json['id'] ?? '').toString(),
@@ -141,9 +193,13 @@ class StoreSettings {
         posGroupedMenu: asBool(json['posGroupedMenu']),
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
         modifiersEnabled: asBool(json['modifiersEnabled']),
+        deliveryStatusSmsEnabled: asBool(json['deliveryStatusSmsEnabled']),
         publicShowOrdering: asBool(json['publicShowOrdering'], true),
         publicShowFeedback: asBool(json['publicShowFeedback'], true),
         publicShowGift: asBool(json['publicShowGift'], true),
+        publicOrderBranchMode:
+            (json['publicOrderBranchMode'] ?? 'PICKER').toString(),
+        publicOrderFields: _parsePublicOrderFields(json['publicOrderFields']),
       );
 
   /// Used by the receipt settings live preview to swap in the in-progress
@@ -153,6 +209,8 @@ class StoreSettings {
     bool? publicShowOrdering,
     bool? publicShowFeedback,
     bool? publicShowGift,
+    String? publicOrderBranchMode,
+    Map<String, PublicOrderFieldConfig>? publicOrderFields,
   }) =>
       StoreSettings(
         id: id,
@@ -189,8 +247,11 @@ class StoreSettings {
         posGroupedMenu: posGroupedMenu,
         kitchenRecipesEnabled: kitchenRecipesEnabled,
         modifiersEnabled: modifiersEnabled,
+        deliveryStatusSmsEnabled: deliveryStatusSmsEnabled,
         publicShowOrdering: publicShowOrdering ?? this.publicShowOrdering,
         publicShowFeedback: publicShowFeedback ?? this.publicShowFeedback,
         publicShowGift: publicShowGift ?? this.publicShowGift,
+        publicOrderBranchMode: publicOrderBranchMode ?? this.publicOrderBranchMode,
+        publicOrderFields: publicOrderFields ?? this.publicOrderFields,
       );
 }
