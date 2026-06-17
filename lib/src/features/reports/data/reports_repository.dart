@@ -120,7 +120,7 @@ final reportsRepositoryProvider = Provider<ReportsRepository>(
 );
 
 /// Calendar period the reports screen is scoped to.
-enum ReportPeriod { day, month, year, allTime }
+enum ReportPeriod { day, month, year, allTime, custom }
 
 /// The currently selected report period (drives every date-based provider).
 /// Defaults to `month` — the closest calendar equivalent to the old
@@ -128,33 +128,50 @@ enum ReportPeriod { day, month, year, allTime }
 final reportPeriodProvider =
     StateProvider<ReportPeriod>((ref) => ReportPeriod.month);
 
+/// Explicit start/end window used when [reportPeriodProvider] is
+/// [ReportPeriod.custom]. Null until the user picks a range. Stored as a plain
+/// record so this data layer needs no Flutter import; the UI converts the
+/// picked `DateTimeRange`.
+final reportCustomRangeProvider =
+    StateProvider<({DateTime start, DateTime end})?>((ref) => null);
+
 /// Calendar-period date range. `day` = since midnight today, `month` = since
-/// the 1st, `year` = since Jan 1, `allTime` = everything.
-({DateTime start, DateTime end}) rangeFor(ReportPeriod p) {
+/// the 1st, `year` = since Jan 1, `allTime` = everything, `custom` = the
+/// [custom] window (whole days, end-inclusive).
+({DateTime start, DateTime end}) rangeFor(ReportPeriod p,
+    [({DateTime start, DateTime end})? custom]) {
   final now = DateTime.now();
-  final end = now;
+  if (p == ReportPeriod.custom) {
+    final s = custom?.start ?? DateTime(now.year, now.month, now.day);
+    final e = custom?.end ?? now;
+    return (
+      start: DateTime(s.year, s.month, s.day),
+      end: DateTime(e.year, e.month, e.day, 23, 59, 59),
+    );
+  }
   final start = switch (p) {
     ReportPeriod.day => DateTime(now.year, now.month, now.day),
     ReportPeriod.month => DateTime(now.year, now.month, 1),
     ReportPeriod.year => DateTime(now.year, 1, 1),
     ReportPeriod.allTime => DateTime(2000),
+    ReportPeriod.custom => DateTime(now.year, now.month, now.day),
   };
-  return (start: start, end: end);
+  return (start: start, end: now);
 }
 
 final salesByProductReportProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
-  final r = rangeFor(ref.watch(reportPeriodProvider));
+  final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
   return ref.watch(reportsRepositoryProvider).salesByProduct(r.start, r.end);
 });
 final salesByCategoryReportProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
-  final r = rangeFor(ref.watch(reportPeriodProvider));
+  final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
   return ref.watch(reportsRepositoryProvider).salesByCategory(r.start, r.end);
 });
 final paymentMethodsReportProvider =
     FutureProvider.autoDispose<PaymentMethodsReport>((ref) {
-  final r = rangeFor(ref.watch(reportPeriodProvider));
+  final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
   return ref.watch(reportsRepositoryProvider).paymentMethods(r.start, r.end);
 });
 final lowStockReportProvider =
@@ -163,19 +180,19 @@ final lowStockReportProvider =
 );
 final branchComparisonReportProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
-  final r = rangeFor(ref.watch(reportPeriodProvider));
+  final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
   return ref.watch(reportsRepositoryProvider).branchComparison(r.start, r.end);
 });
 final topCustomersReportProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
-  final r = rangeFor(ref.watch(reportPeriodProvider));
+  final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
   return ref.watch(reportsRepositoryProvider).topCustomers(r.start, r.end);
 });
 
 /// Period totals (revenue / orders / avg order) summed from the trend rows.
 final salesSummaryProvider =
     FutureProvider.autoDispose<SalesSummary>((ref) async {
-  final r = rangeFor(ref.watch(reportPeriodProvider));
+  final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
   final rows = await ref.watch(reportsRepositoryProvider).salesTrends(r.start, r.end);
   var revenue = 0.0;
   var orders = 0;
@@ -201,7 +218,7 @@ final salesSummaryProvider =
 /// calendar year — we don't fan out a request per historical year.
 final weekdayHeatmapProvider =
     FutureProvider.autoDispose<WeekdayHeatmap>((ref) async {
-  final r = rangeFor(ref.watch(reportPeriodProvider));
+  final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
   final days = await ref
       .watch(reportsRepositoryProvider)
       .salesHeatmap(r.end.year, 'count');

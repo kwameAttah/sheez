@@ -8,6 +8,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../reports/data/reports_repository.dart';
+import '../../reports/presentation/report_range_selector.dart';
 
 /// Cross-branch comparison — revenue / orders / avg order / voids per branch for
 /// the selected period. Port of
@@ -17,7 +18,6 @@ class BranchComparisonPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final period = ref.watch(reportPeriodProvider);
     final rows = ref.watch(branchComparisonReportProvider);
     return Scaffold(
       appBar: AppBar(
@@ -31,18 +31,7 @@ class BranchComparisonPage extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: SegmentedButton<ReportPeriod>(
-              segments: const [
-                ButtonSegment(value: ReportPeriod.day, label: Text('Today')),
-                ButtonSegment(value: ReportPeriod.month, label: Text('Month')),
-                ButtonSegment(value: ReportPeriod.year, label: Text('Year')),
-                ButtonSegment(value: ReportPeriod.allTime, label: Text('All')),
-              ],
-              selected: {period},
-              onSelectionChanged: (s) =>
-                  ref.read(reportPeriodProvider.notifier).state = s.first,
-              showSelectedIcon: false,
-            ),
+            child: const ReportRangeSelector(),
           ),
           Expanded(
             child: AsyncValueView<List<Map<String, dynamic>>>(

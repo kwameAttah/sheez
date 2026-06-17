@@ -12,6 +12,7 @@ import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/skeletons.dart';
 import '../../branches/data/branches_repository.dart';
 import '../data/reports_repository.dart';
+import 'report_range_selector.dart';
 
 class ReportsPage extends ConsumerWidget {
   const ReportsPage({super.key});
@@ -21,6 +22,7 @@ class ReportsPage extends ConsumerWidget {
     ReportPeriod.month: 'This month',
     ReportPeriod.year: 'This year',
     ReportPeriod.allTime: 'All time',
+    ReportPeriod.custom: 'Custom range',
   };
 
   @override
@@ -44,7 +46,7 @@ class ReportsPage extends ConsumerWidget {
           Text(_periodLabels[period]!,
               style: const TextStyle(color: AppColors.charcoal500)),
           const SizedBox(height: 16),
-          _PeriodSelector(period: period),
+          const ReportRangeSelector(),
           const SizedBox(height: 20),
           const _SummaryHeader(),
           const SizedBox(height: 20),
@@ -119,31 +121,6 @@ class ReportsPage extends ConsumerWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PeriodSelector extends ConsumerWidget {
-  const _PeriodSelector({required this.period});
-
-  final ReportPeriod period;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return SizedBox(
-      width: double.infinity,
-      child: SegmentedButton<ReportPeriod>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: ReportPeriod.day, label: Text('Day')),
-          ButtonSegment(value: ReportPeriod.month, label: Text('Month')),
-          ButtonSegment(value: ReportPeriod.year, label: Text('Year')),
-          ButtonSegment(value: ReportPeriod.allTime, label: Text('All time')),
-        ],
-        selected: {period},
-        onSelectionChanged: (s) =>
-            ref.read(reportPeriodProvider.notifier).state = s.first,
       ),
     );
   }
