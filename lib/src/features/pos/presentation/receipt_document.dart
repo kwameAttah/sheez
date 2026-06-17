@@ -154,8 +154,15 @@ Future<Uint8List> buildReceiptPdf(
           line('Total', money(sale.total), bold: true),
         ]);
       case ReceiptSection.payment:
+        // Show each split-payment line when present; otherwise the single method.
+        final payLines = sale.payments.isNotEmpty
+            ? [
+                for (final p in sale.payments)
+                  line(p.paymentMethod.label, money(p.amount))
+              ]
+            : [line(sale.paymentMethod.label, money(sale.amountPaid))];
         return pw.Column(children: [
-          line(sale.paymentMethod.label, money(sale.amountPaid)),
+          ...payLines,
           if (sale.change > 0) line('Change', money(sale.change)),
         ]);
       case ReceiptSection.footerText:

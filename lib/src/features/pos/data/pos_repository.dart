@@ -29,6 +29,19 @@ class CreateSaleLine {
       };
 }
 
+/// One line of a split payment request: a method and the amount it covers.
+/// (Distinct from `SalePayment` in `models/sale.dart`, which is the response.)
+class SalePaymentInput {
+  const SalePaymentInput({required this.method, required this.amount});
+  final PaymentMethod method;
+  final double amount;
+
+  Map<String, dynamic> toJson() => {
+        'paymentMethod': method.wire,
+        'amount': amount,
+      };
+}
+
 class CreateSaleInput {
   const CreateSaleInput({
     required this.items,
@@ -41,11 +54,18 @@ class CreateSaleInput {
     this.customerName,
     this.customerPhone,
     this.couponCode,
+    this.payments,
   });
 
   final List<CreateSaleLine> items;
   final PaymentMethod paymentMethod;
   final double amountPaid;
+
+  /// Split payment lines (optional). When non-empty, the sale is paid across
+  /// multiple methods and the backend records each. [paymentMethod]/[amountPaid]
+  /// still carry the primary method + total for the single-payment/offline path.
+  final List<SalePaymentInput>? payments;
+
   final OrderType orderType;
   final double? discount;
   final String? notes;

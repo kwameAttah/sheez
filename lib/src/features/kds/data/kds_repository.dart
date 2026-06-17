@@ -6,6 +6,8 @@ import '../../../core/network/api_client.dart';
 import '../../../core/providers.dart';
 import '../../../models/enums.dart';
 import '../../../models/kds.dart';
+import '../../pos/application/online_order_sounds.dart';
+import '../../settings/data/settings_repository.dart';
 import '../application/kds_alert_controller.dart';
 
 /// Port of `../client/src/api/kds.ts`.
@@ -13,10 +15,15 @@ class KdsRepository {
   KdsRepository(this._api);
   final ApiClient _api;
 
-  Future<List<KdsOrder>> orders({KitchenStatus? status}) =>
+  /// Active board (no [date]) returns today's unfinished tickets. Passing a
+  /// [date] switches the backend to history mode for that calendar day.
+  Future<List<KdsOrder>> orders({KitchenStatus? status, DateTime? date}) =>
       _api.get<List<KdsOrder>>(
         '/kds/orders',
-        query: {if (status != null) 'status': status.wire},
+        query: {
+          if (status != null) 'status': status.wire,
+          if (date != null) 'date': _ymd(date),
+        },
         parse: (d) => (d as List? ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(KdsOrder.fromJson)
@@ -30,7 +37,30 @@ class KdsRepository {
       _api.patch<KdsOrder>('/kds/orders/$id/status',
           body: {'status': status.wire},
           parse: (d) => KdsOrder.fromJson(d as Map<String, dynamic>));
+
+  /// Clear a single ticket off the board (stamps it SERVED + cleared marker on
+  /// the server). It stays visible in History.
+  Future<KdsOrder> clearOrder(String id, {String? source}) =>
+      _api.post<KdsOrder>(
+        '/kds/orders/$id/clear',
+        body: {if (source != null) 'source': source},
+        parse: (d) => KdsOrder.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Bulk clear the board. [scope] is `olderThanToday` or `allActive`. Returns
+  /// the number of tickets cleared.
+  Future<int> bulkClear(String scope) => _api.post<int>(
+        '/kds/clear',
+        body: {'scope': scope},
+        parse: (d) =>
+            ((d as Map<String, dynamic>)['cleared'] as num?)?.toInt() ?? 0,
+      );
 }
+
+String _ymd(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-'
+    '${d.month.toString().padLeft(2, '0')}-'
+    '${d.day.toString().padLeft(2, '0')}';
 
 final kdsRepositoryProvider = Provider<KdsRepository>(
   (ref) => KdsRepository(ref.watch(apiClientProvider)),
@@ -88,7 +118,14 @@ class KdsOrdersNotifier extends AutoDisposeAsyncNotifier<List<KdsOrder>> {
     state = AsyncData(fresh);
 
     if (hasNewArrivals) {
-      await ref.read(kdsAlertControllerProvider.notifier).onNewOrders();
+      // Ring the admin-selected alert tone. The sound choice + master on/off are
+      // shared with the POS online-order alarm (`posOnlineOrderSound*` settings);
+      // the KDS sound-arm button still gates whether it actually plays.
+      final settings = ref.read(storeSettingsProvider).valueOrNull;
+      if (settings?.posOnlineOrderSound ?? true) {
+        final asset = soundForKey(settings?.posOnlineOrderSoundName).asset;
+        await ref.read(kdsAlertControllerProvider.notifier).onNewOrders(asset);
+      }
     }
   }
 
@@ -104,4 +141,19 @@ final kdsOrdersProvider =
 
 final kdsStatsProvider = FutureProvider.autoDispose<KdsStats>(
   (ref) => ref.watch(kdsRepositoryProvider).stats(),
+);
+
+/// Selected day for the History tab (defaults to today, normalized to midnight
+/// so the [kdsHistoryProvider] family key stays stable across rebuilds).
+final kdsHistoryDateProvider = StateProvider.autoDispose<DateTime>((ref) {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day);
+});
+
+/// Loads kitchen tickets for a given day (all statuses) for the History view.
+/// A plain [FutureProvider] — no polling and no new-order alarm — so browsing
+/// history never feeds the live board's alarm logic.
+final kdsHistoryProvider =
+    FutureProvider.autoDispose.family<List<KdsOrder>, DateTime>(
+  (ref, day) => ref.watch(kdsRepositoryProvider).orders(date: day),
 );

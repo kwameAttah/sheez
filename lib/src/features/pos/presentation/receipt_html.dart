@@ -97,7 +97,13 @@ String buildReceiptInnerHtml(
             '${sale.tax > 0 ? row('Tax', money(sale.tax)) : ''}'
             '${row('Total', money(sale.total), bold: true)}';
       case ReceiptSection.payment:
-        return '${row(sale.paymentMethod.label, money(sale.amountPaid))}'
+        // Show each split-payment line when present; otherwise the single method.
+        final payRows = sale.payments.isNotEmpty
+            ? sale.payments
+                .map((p) => row(p.paymentMethod.label, money(p.amount)))
+                .join()
+            : row(sale.paymentMethod.label, money(sale.amountPaid));
+        return '$payRows'
             '${sale.change > 0 ? row('Change', money(sale.change)) : ''}';
       case ReceiptSection.footerText:
         final text = (settings.receiptFooter ?? '').isNotEmpty

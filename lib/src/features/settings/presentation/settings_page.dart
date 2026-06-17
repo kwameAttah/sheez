@@ -90,7 +90,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posShowSalesTotal': 'Show running sales total',
     'posShowCoupon': 'Enable coupons in POS',
     'offlineModeEnabled': 'Offline mode — keep POS & Sales working without internet',
-    'posOnlineOrderSound': 'Play sound for new online orders',
+    'posOnlineOrderSound': 'Play sound for new orders (POS & kitchen display)',
     'posGroupedMenu': 'Grouped menu (main-category drill-down)',
     'modifiersEnabled': 'Enable product modifiers',
     'kitchenRecipesEnabled': 'Enable kitchen recipes',

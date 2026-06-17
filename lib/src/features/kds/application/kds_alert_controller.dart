@@ -1,5 +1,6 @@
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/audio/sound_player.dart';
 
 /// State of the Kitchen Display audible alert.
 class KdsAlertState {
@@ -23,11 +24,13 @@ class KdsAlertState {
 /// the kitchen acknowledges it. See [KdsOrdersNotifier], which calls
 /// [onNewOrders] when a fresh ticket is detected during polling.
 class KdsAlertController extends Notifier<KdsAlertState> {
-  final AudioPlayer _player = AudioPlayer(playerId: 'kds-alert');
+  // Cross-platform player: on web this uses a native HTMLAudioElement, because
+  // the `audioplayers` web backend throws MissingPluginException and silently
+  // breaks playback (the same reason the POS online-order alert uses it).
+  final SoundPlayer _player = createSoundPlayer('kds-alert');
 
   @override
   KdsAlertState build() {
-    _player.setReleaseMode(ReleaseMode.loop);
     ref.onDispose(_player.dispose);
     return const KdsAlertState();
   }
@@ -45,13 +48,12 @@ class KdsAlertController extends Notifier<KdsAlertState> {
   void toggle() => state.enabled ? disable() : enable();
 
   /// Called when polling finds one or more new orders. Starts the looping tone
-  /// if sound is armed and not already ringing.
-  Future<void> onNewOrders() async {
+  /// (the admin-selected [asset]) if sound is armed and not already ringing.
+  Future<void> onNewOrders(String asset) async {
     if (!state.enabled || state.alarmActive) return;
     state = state.copyWith(alarmActive: true);
     try {
-      await _player.stop();
-      await _player.play(AssetSource('sounds/new_order_alert.wav'));
+      await _player.play(asset, loop: true);
     } catch (_) {
       // Audio can fail on web before the first gesture — fall back to silent.
     }

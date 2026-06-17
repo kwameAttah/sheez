@@ -18,8 +18,17 @@ import '../application/cart_controller.dart';
 import '../data/pos_repository.dart';
 import 'receipt_document.dart';
 
+/// One editable line of a split payment (method + amount field).
+class _SplitLine {
+  _SplitLine(this.method, [String text = ''])
+      : controller = TextEditingController(text: text);
+  PaymentMethod method;
+  final TextEditingController controller;
+  double get amount => Formatters.parseMoney(controller.text) ?? 0;
+}
+
 /// Payment capture: choose a method, (for cash) enter tender to compute change,
-/// then create the sale via `/pos/sales`.
+/// or split across methods, then create the sale via `/pos/sales`.
 class CheckoutSheet extends ConsumerStatefulWidget {
   const CheckoutSheet({super.key, required this.total});
   final double total;
@@ -40,6 +49,10 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   Map<String, dynamic>? _appliedCoupon;
   String? _couponError;
 
+  // Split payment across multiple methods.
+  bool _splitMode = false;
+  final List<_SplitLine> _split = [];
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +65,9 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     _custName.dispose();
     _custPhone.dispose();
     _couponCode.dispose();
+    for (final l in _split) {
+      l.controller.dispose();
+    }
     super.dispose();
   }
 
@@ -59,6 +75,134 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       Formatters.parseMoney(_tendered.text) ?? widget.total;
   double get _change =>
       _method == PaymentMethod.cash ? (_amountPaid - widget.total) : 0;
+
+  // ---- split payment ----
+  double get _splitPaid => _split.fold(0.0, (s, l) => s + l.amount);
+  double get _splitRemaining => widget.total - _splitPaid;
+  bool get _splitBalanced => _splitRemaining.abs() < 0.005;
+
+  PaymentMethod get _secondMethod => PaymentMethod.values
+      .firstWhere((m) => m != PaymentMethod.cash, orElse: () => PaymentMethod.cash);
+
+  void _setSplit(bool on) => setState(() {
+        _splitMode = on;
+        _error = null;
+        if (on && _split.isEmpty) {
+          _split
+            ..add(_SplitLine(PaymentMethod.cash))
+            ..add(_SplitLine(_secondMethod));
+        }
+      });
+
+  void _addLine() => setState(() {
+        final used = _split.map((l) => l.method).toSet();
+        final next = PaymentMethod.values
+            .firstWhere((m) => !used.contains(m), orElse: () => PaymentMethod.cash);
+        final line = _SplitLine(next);
+        final rem = _splitRemaining;
+        if (rem > 0) line.controller.text = rem.toStringAsFixed(2);
+        _split.add(line);
+      });
+
+  void _removeLine(int i) => setState(() {
+        _split[i].controller.dispose();
+        _split.removeAt(i);
+      });
+
+  void _fillRemaining(int i) {
+    var others = 0.0;
+    for (var j = 0; j < _split.length; j++) {
+      if (j != i) others += _split[j].amount;
+    }
+    final rem = widget.total - others;
+    setState(() =>
+        _split[i].controller.text = (rem > 0 ? rem : 0).toStringAsFixed(2));
+  }
+
+  List<Widget> _splitSection() => [
+        const Text('Split across methods',
+            style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        for (var i = 0; i < _split.length; i++) _splitLineRow(i),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed:
+                _split.length >= PaymentMethod.values.length ? null : _addLine,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Add payment method'),
+          ),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Remaining',
+                style: TextStyle(color: AppColors.charcoal600)),
+            Text(
+              Formatters.money(_splitRemaining),
+              style: AppTypography.mono(
+                size: 18,
+                weight: FontWeight.w700,
+                color: _splitBalanced
+                    ? AppColors.sage600
+                    : (_splitRemaining < 0
+                        ? AppColors.danger
+                        : AppColors.charcoal700),
+              ),
+            ),
+          ],
+        ),
+      ];
+
+  Widget _splitLineRow(int i) {
+    final line = _split[i];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 5,
+            child: DropdownButton<PaymentMethod>(
+              value: line.method,
+              isExpanded: true,
+              underline: const SizedBox.shrink(),
+              items: [
+                for (final m in PaymentMethod.values)
+                  DropdownMenuItem(value: m, child: Text(m.label)),
+              ],
+              onChanged: (m) => setState(() => line.method = m ?? line.method),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 4,
+            child: TextField(
+              controller: line.controller,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                isDense: true,
+                prefixText: '₵ ',
+                hintText: '0.00',
+                suffixIcon: IconButton(
+                  tooltip: 'Pay remaining',
+                  icon: const Icon(Icons.south_east, size: 16),
+                  onPressed: () => _fillRemaining(i),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Remove',
+            icon: const Icon(Icons.close, size: 18),
+            color: AppColors.charcoal400,
+            onPressed: _split.length > 1 ? () => _removeLine(i) : null,
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _validateCoupon() async {
     final code = _couponCode.text.trim();
@@ -106,29 +250,56 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   }
 
   Future<void> _charge() async {
-    if (_method == PaymentMethod.cash && _amountPaid < widget.total) {
+    final online = ref.read(syncControllerProvider).isOnline;
+
+    if (_splitMode) {
+      if (_split.any((l) => l.amount <= 0)) {
+        setState(() =>
+            _error = 'Each payment line needs an amount greater than zero.');
+        return;
+      }
+      if (!_splitBalanced) {
+        setState(() => _error = _splitRemaining > 0
+            ? 'Still ${Formatters.money(_splitRemaining)} left to allocate.'
+            : 'Split is over the total by ${Formatters.money(-_splitRemaining)}.');
+        return;
+      }
+      if (!online) {
+        setState(() =>
+            _error = 'Split payments require an internet connection.');
+        return;
+      }
+    } else if (_method == PaymentMethod.cash && _amountPaid < widget.total) {
       setState(() => _error = 'Amount tendered is less than the total.');
       return;
     }
+
     setState(() {
       _submitting = true;
       _error = null;
     });
 
     final cart = ref.read(cartControllerProvider);
+    final payments = _splitMode
+        ? [for (final l in _split) SalePaymentInput(method: l.method, amount: l.amount)]
+        : null;
+    final primaryMethod = _splitMode
+        ? _split.reduce((a, b) => b.amount > a.amount ? b : a).method
+        : _method;
     final input = CreateSaleInput(
       items: [
         for (final l in cart.lines)
           CreateSaleLine(productId: l.product.id, quantity: l.quantity),
       ],
-      paymentMethod: _method,
-      amountPaid: _method == PaymentMethod.cash ? _amountPaid : widget.total,
+      paymentMethod: primaryMethod,
+      amountPaid: _splitMode
+          ? widget.total
+          : (_method == PaymentMethod.cash ? _amountPaid : widget.total),
+      payments: payments,
       customerName: _custName.text.trim(),
       customerPhone: _custPhone.text.trim(),
       couponCode: _appliedCoupon != null ? _couponCode.text.trim() : null,
     );
-
-    final online = ref.read(syncControllerProvider).isOnline;
 
     try {
       if (online) {
@@ -139,6 +310,13 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
           return;
         } on ApiException catch (e) {
           if (!e.isNetworkError) rethrow;
+          if (_splitMode) {
+            // A split sale must hit the live API — the offline path only
+            // records a single payment, so don't silently downgrade it.
+            setState(() => _error =
+                'Lost connection — reconnect to complete the split payment.');
+            return;
+          }
         }
       }
       final sale = await _completeOffline(input, cart);
@@ -201,8 +379,9 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final showCustomer =
-        ref.watch(storeSettingsProvider).valueOrNull?.posShowCustomer ?? false;
+    final settings = ref.watch(storeSettingsProvider).valueOrNull;
+    final showCustomer = settings?.posShowCustomer ?? false;
+    final splitEnabled = settings?.posShowSplitPayment ?? false;
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -233,45 +412,64 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
             ],
           ),
           const SizedBox(height: 20),
-          const Text('Payment method',
-              style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final m in PaymentMethod.values)
-                ChoiceChip(
-                  label: Text(m.label),
-                  selected: _method == m,
-                  onSelected: (_) => setState(() => _method = m),
-                ),
-            ],
-          ),
-          if (_method == PaymentMethod.cash) ...[
-            const SizedBox(height: 16),
-            TextField(
-              controller: _tendered,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'Amount tendered',
-                prefixText: '₵ ',
-              ),
-            ),
-            const SizedBox(height: 12),
+          if (splitEnabled)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Change', style: TextStyle(color: AppColors.charcoal600)),
-                Text(
-                  Formatters.money(_change < 0 ? 0 : _change),
-                  style: AppTypography.mono(
-                      size: 18,
-                      weight: FontWeight.w700,
-                      color: AppColors.sage600),
+                const Text('Split payment',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                Switch(
+                  value: _splitMode,
+                  activeThumbColor: AppColors.brand500,
+                  onChanged: _setSplit,
                 ),
               ],
             ),
+          if (_splitMode)
+            ..._splitSection()
+          else ...[
+            const Text('Payment method',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final m in PaymentMethod.values)
+                  ChoiceChip(
+                    label: Text(m.label),
+                    selected: _method == m,
+                    onSelected: (_) => setState(() => _method = m),
+                  ),
+              ],
+            ),
+            if (_method == PaymentMethod.cash) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: _tendered,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Amount tendered',
+                  prefixText: '₵ ',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Change',
+                      style: TextStyle(color: AppColors.charcoal600)),
+                  Text(
+                    Formatters.money(_change < 0 ? 0 : _change),
+                    style: AppTypography.mono(
+                        size: 18,
+                        weight: FontWeight.w700,
+                        color: AppColors.sage600),
+                  ),
+                ],
+              ),
+            ],
           ],
           if (showCustomer) ...[
             const SizedBox(height: 16),

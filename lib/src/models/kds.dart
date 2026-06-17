@@ -41,6 +41,8 @@ class KdsOrder {
     this.customerName,
     this.tableNumber,
     this.kitchenNotes,
+    this.kitchenClearedAt,
+    this.kitchenClearedByName,
   });
 
   final String id;
@@ -55,6 +57,13 @@ class KdsOrder {
   final String? tableNumber;
   final String? kitchenNotes;
 
+  /// Set when the ticket was cleared off the board (vs genuinely served).
+  /// History uses this to badge "Cleared" instead of "Served".
+  final DateTime? kitchenClearedAt;
+  final String? kitchenClearedByName;
+
+  bool get isCleared => kitchenClearedAt != null;
+
   factory KdsOrder.fromJson(Map<String, dynamic> json) => KdsOrder(
         id: json['id'].toString(),
         source: (json['source'] ?? 'pos').toString(),
@@ -66,6 +75,8 @@ class KdsOrder {
         customerName: asStringOrNull(json['customerName']),
         tableNumber: (json['table'] as Map<String, dynamic>?)?['number']?.toString(),
         kitchenNotes: asStringOrNull(json['kitchenNotes']),
+        kitchenClearedAt: asDateOrNull(json['kitchenClearedAt']),
+        kitchenClearedByName: asStringOrNull(json['kitchenClearedByName']),
         items: asMapList(json['items']).map(KdsItem.fromJson).toList(),
       );
 }
