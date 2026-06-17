@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
@@ -13,37 +15,81 @@ class DeliveryRepository {
   final ApiClient _api;
 
   // ---- orders ----
-  Future<Paginated<DeliveryOrder>> listOrders(
-          {DeliveryOrderStatus? status, int page = 1}) =>
-      _api.getPaginated(
-        '/delivery-orders',
-        query: {if (status != null) 'status': status.wire, 'page': page, 'limit': 25},
-        parseItem: DeliveryOrder.fromJson,
-      );
+  Future<Paginated<DeliveryOrder>> listOrders({
+    DeliveryOrderStatus? status,
+    int page = 1,
+  }) => _api.getPaginated(
+    '/delivery-orders',
+    query: {
+      if (status != null) 'status': status.wire,
+      'page': page,
+      'limit': 25,
+    },
+    parseItem: DeliveryOrder.fromJson,
+  );
 
   Future<DeliveryStats> stats() => _api.get<DeliveryStats>(
-        '/delivery-orders/stats',
-        parse: (d) => DeliveryStats.fromJson(d as Map<String, dynamic>),
-      );
+    '/delivery-orders/stats',
+    parse: (d) => DeliveryStats.fromJson(d as Map<String, dynamic>),
+  );
 
   Future<DeliveryOrder> setStatus(String id, DeliveryOrderStatus status) =>
-      _api.put<DeliveryOrder>('/delivery-orders/$id/status',
-          body: {'status': status.wire},
-          parse: (d) => DeliveryOrder.fromJson(d as Map<String, dynamic>));
+      _api.put<DeliveryOrder>(
+        '/delivery-orders/$id/status',
+        body: {'status': status.wire},
+        parse: (d) => DeliveryOrder.fromJson(d as Map<String, dynamic>),
+      );
 
   Future<DeliveryOrder> assignDriver(String id, String driverId) =>
-      _api.put<DeliveryOrder>('/delivery-orders/$id/assign',
-          body: {'driverId': driverId},
-          parse: (d) => DeliveryOrder.fromJson(d as Map<String, dynamic>));
+      _api.put<DeliveryOrder>(
+        '/delivery-orders/$id/assign',
+        body: {'driverId': driverId},
+        parse: (d) => DeliveryOrder.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Create a delivery order taken in-store (phone / walk-in). The backend
+  /// requires an existing [customerId]; the delivery fee is derived server-side
+  /// from [deliveryZoneId] when given.
+  Future<DeliveryOrder> createOrder({
+    required String customerId,
+    required String deliveryAddress,
+    required OrderChannel channel,
+    required PaymentMethod paymentMethod,
+    required List<({String productId, int quantity, String? notes})> items,
+    String? deliveryZoneId,
+    String? landmark,
+    String? customerNotes,
+  }) => _api.post<DeliveryOrder>(
+    '/delivery-orders',
+    body: {
+      'customerId': customerId,
+      'deliveryAddress': deliveryAddress,
+      'channel': channel.wire,
+      'paymentMethod': paymentMethod.wire,
+      'items': [
+        for (final it in items)
+          {
+            'productId': it.productId,
+            'quantity': it.quantity,
+            if (it.notes != null && it.notes!.isNotEmpty) 'notes': it.notes,
+          },
+      ],
+      if (deliveryZoneId != null) 'deliveryZoneId': deliveryZoneId,
+      if (landmark != null && landmark.isNotEmpty) 'landmark': landmark,
+      if (customerNotes != null && customerNotes.isNotEmpty)
+        'customerNotes': customerNotes,
+    },
+    parse: (d) => DeliveryOrder.fromJson(d as Map<String, dynamic>),
+  );
 
   // ---- zones ----
   Future<List<DeliveryZone>> listZones() => _api.get<List<DeliveryZone>>(
-        '/delivery-zones',
-        parse: (d) => (d as List? ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(DeliveryZone.fromJson)
-            .toList(),
-      );
+    '/delivery-zones',
+    parse: (d) => (d as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(DeliveryZone.fromJson)
+        .toList(),
+  );
 
   Future<DeliveryZone> createZone({
     required String name,
@@ -51,27 +97,28 @@ class DeliveryRepository {
     double minOrderAmount = 0,
     int estimatedTime = 30,
     List<String> areas = const [],
-  }) =>
-      _api.post<DeliveryZone>('/delivery-zones',
-          body: {
-            'name': name,
-            'deliveryFee': deliveryFee,
-            'minOrderAmount': minOrderAmount,
-            'estimatedTime': estimatedTime,
-            'areas': areas,
-          },
-          parse: (d) => DeliveryZone.fromJson(d as Map<String, dynamic>));
+  }) => _api.post<DeliveryZone>(
+    '/delivery-zones',
+    body: {
+      'name': name,
+      'deliveryFee': deliveryFee,
+      'minOrderAmount': minOrderAmount,
+      'estimatedTime': estimatedTime,
+      'areas': areas,
+    },
+    parse: (d) => DeliveryZone.fromJson(d as Map<String, dynamic>),
+  );
 
   Future<void> deleteZone(String id) => _api.delete('/delivery-zones/$id');
 
   // ---- drivers ----
   Future<List<Driver>> listDrivers() => _api.get<List<Driver>>(
-        '/drivers',
-        parse: (d) => (d as List? ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(Driver.fromJson)
-            .toList(),
-      );
+    '/drivers',
+    parse: (d) => (d as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(Driver.fromJson)
+        .toList(),
+  );
 }
 
 final deliveryRepositoryProvider = Provider<DeliveryRepository>(
@@ -81,12 +128,40 @@ final deliveryRepositoryProvider = Provider<DeliveryRepository>(
 final deliveryStatusFilterProvider =
     StateProvider.autoDispose<DeliveryOrderStatus?>((ref) => null);
 
+/// Loads delivery orders for the active status filter and keeps the list fresh
+/// by polling every 12s (mirrors the POS online-orders board). Polling assigns
+/// a new `AsyncData` directly so the list never flashes a skeleton on refresh.
+class DeliveryOrdersNotifier
+    extends AutoDisposeAsyncNotifier<Paginated<DeliveryOrder>> {
+  static const _pollInterval = Duration(seconds: 12);
+  Timer? _timer;
+
+  @override
+  Future<Paginated<DeliveryOrder>> build() async {
+    final status = ref.watch(deliveryStatusFilterProvider);
+    _timer?.cancel();
+    _timer = Timer.periodic(_pollInterval, (_) => _poll(status));
+    ref.onDispose(() => _timer?.cancel());
+    return ref.read(deliveryRepositoryProvider).listOrders(status: status);
+  }
+
+  Future<void> _poll(DeliveryOrderStatus? status) async {
+    try {
+      final fresh = await ref
+          .read(deliveryRepositoryProvider)
+          .listOrders(status: status);
+      state = AsyncData(fresh);
+    } catch (_) {
+      // Keep the current list on a transient fetch failure.
+    }
+  }
+}
+
 final deliveryOrdersProvider =
-    FutureProvider.autoDispose<Paginated<DeliveryOrder>>(
-  (ref) => ref
-      .watch(deliveryRepositoryProvider)
-      .listOrders(status: ref.watch(deliveryStatusFilterProvider)),
-);
+    AsyncNotifierProvider.autoDispose<
+      DeliveryOrdersNotifier,
+      Paginated<DeliveryOrder>
+    >(DeliveryOrdersNotifier.new);
 
 final deliveryStatsProvider = FutureProvider.autoDispose<DeliveryStats>(
   (ref) => ref.watch(deliveryRepositoryProvider).stats(),

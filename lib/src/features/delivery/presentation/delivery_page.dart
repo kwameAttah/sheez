@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_response.dart';
@@ -12,6 +13,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../../../models/delivery.dart';
 import '../../../models/driver.dart';
 import '../../../models/enums.dart';
+import '../../roles/data/roles_repository.dart';
 import '../data/delivery_repository.dart';
 
 class DeliveryPage extends ConsumerWidget {
@@ -35,7 +37,11 @@ class DeliveryPage extends ConsumerWidget {
                 labelColor: AppColors.brand700,
                 indicatorColor: AppColors.brand500,
                 unselectedLabelColor: AppColors.charcoal500,
-                tabs: [Tab(text: 'Orders'), Tab(text: 'Zones'), Tab(text: 'Drivers')],
+                tabs: [
+                  Tab(text: 'Orders'),
+                  Tab(text: 'Zones'),
+                  Tab(text: 'Drivers'),
+                ],
               ),
             ),
           ],
@@ -49,14 +55,70 @@ class DeliveryPage extends ConsumerWidget {
 }
 
 StatusTone _toneFor(DeliveryOrderStatus s) => switch (s) {
-      DeliveryOrderStatus.pending => StatusTone.warning,
-      DeliveryOrderStatus.confirmed => StatusTone.info,
-      DeliveryOrderStatus.preparing => StatusTone.info,
-      DeliveryOrderStatus.ready => StatusTone.brand,
-      DeliveryOrderStatus.dispatched => StatusTone.brand,
-      DeliveryOrderStatus.delivered => StatusTone.success,
-      DeliveryOrderStatus.cancelled => StatusTone.danger,
-    };
+  DeliveryOrderStatus.pending => StatusTone.warning,
+  DeliveryOrderStatus.confirmed => StatusTone.info,
+  DeliveryOrderStatus.preparing => StatusTone.info,
+  DeliveryOrderStatus.ready => StatusTone.brand,
+  DeliveryOrderStatus.dispatched => StatusTone.brand,
+  DeliveryOrderStatus.delivered => StatusTone.success,
+  DeliveryOrderStatus.cancelled => StatusTone.danger,
+};
+
+/// Compact KPI strip above the orders list. Matches the order-tile visual
+/// language (white card, cream border) rather than the taller dashboard
+/// [StatCard], to stay light above a list.
+class _StatsHeader extends StatelessWidget {
+  const _StatsHeader({required this.stats});
+  final DeliveryStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <(String, String)>[
+      ('Active', '${stats.active}'),
+      ('Delivered', '${stats.delivered}'),
+      ('Revenue', Formatters.money(stats.totalRevenue)),
+      if (stats.avgDeliveryTime > 0)
+        ('Avg time', '${stats.avgDeliveryTime.round()} min'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.cream100),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(items[i].$2, style: AppTypography.display(size: 18)),
+                    const SizedBox(height: 2),
+                    Text(
+                      items[i].$1,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.charcoal500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
 
 class _OrdersTab extends ConsumerWidget {
   const _OrdersTab();
@@ -65,57 +127,75 @@ class _OrdersTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final orders = ref.watch(deliveryOrdersProvider);
     final filter = ref.watch(deliveryStatusFilterProvider);
+    final stats = ref.watch(deliveryStatsProvider);
+    final canCreate = ref.watch(permissionsProvider).can('delivery.create');
 
-    return Column(
-      children: [
-        SizedBox(
-          height: 50,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: const Text('All'),
-                  selected: filter == null,
-                  onSelected: (_) =>
-                      ref.read(deliveryStatusFilterProvider.notifier).state = null,
-                ),
-              ),
-              for (final s in DeliveryOrderStatus.values)
+    return Scaffold(
+      floatingActionButton: canCreate
+          ? FloatingActionButton.extended(
+              onPressed: () => context.push('/delivery/new'),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('New order'),
+            )
+          : null,
+      body: Column(
+        children: [
+          stats.maybeWhen(
+            data: (s) => _StatsHeader(stats: s),
+            orElse: () => const SizedBox.shrink(),
+          ),
+          SizedBox(
+            height: 50,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              children: [
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    label: Text(s.label),
-                    selected: filter == s,
-                    onSelected: (_) => ref
-                        .read(deliveryStatusFilterProvider.notifier)
-                        .state = s,
+                    label: const Text('All'),
+                    selected: filter == null,
+                    onSelected: (_) =>
+                        ref.read(deliveryStatusFilterProvider.notifier).state =
+                            null,
                   ),
                 ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: AsyncValueView<Paginated<DeliveryOrder>>(
-            value: orders,
-            onRetry: () => ref.invalidate(deliveryOrdersProvider),
-            isEmpty: (d) => d.items.isEmpty,
-            empty: const EmptyState(
-              title: 'No delivery orders',
-              message: 'Phone and online orders appear here.',
-              icon: Icons.delivery_dining_outlined,
-            ),
-            data: (page) => ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-              itemCount: page.items.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (_, i) => _OrderTile(order: page.items[i]),
+                for (final s in DeliveryOrderStatus.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(s.label),
+                      selected: filter == s,
+                      onSelected: (_) =>
+                          ref
+                                  .read(deliveryStatusFilterProvider.notifier)
+                                  .state =
+                              s,
+                    ),
+                  ),
+              ],
             ),
           ),
-        ),
-      ],
+          Expanded(
+            child: AsyncValueView<Paginated<DeliveryOrder>>(
+              value: orders,
+              onRetry: () => ref.invalidate(deliveryOrdersProvider),
+              isEmpty: (d) => d.items.isEmpty,
+              empty: const EmptyState(
+                title: 'No delivery orders',
+                message: 'Phone and online orders appear here.',
+                icon: Icons.delivery_dining_outlined,
+              ),
+              data: (page) => ListView.separated(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                itemCount: page.items.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (_, i) => _OrderTile(order: page.items[i]),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -141,8 +221,10 @@ class _OrderTile extends ConsumerWidget {
           children: [
             Row(
               children: [
-                Text(order.orderNumber,
-                    style: AppTypography.mono(size: 13, weight: FontWeight.w700)),
+                Text(
+                  order.orderNumber,
+                  style: AppTypography.mono(size: 13, weight: FontWeight.w700),
+                ),
                 const SizedBox(width: 8),
                 StatusChip(order.status.label, tone: _toneFor(order.status)),
                 const Spacer(),
@@ -150,17 +232,27 @@ class _OrderTile extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 6),
-            Text(order.customer?.name ?? 'Walk-in',
-                style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text(order.deliveryAddress,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, color: AppColors.charcoal500)),
+            Text(
+              order.customer?.name ?? 'Walk-in',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            Text(
+              order.deliveryAddress,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.charcoal500,
+              ),
+            ),
             const SizedBox(height: 2),
             Text(
               '${order.channel.label} · ${Formatters.smartDate(order.createdAt)}'
               '${order.driver != null ? ' · ${order.driver!.name}' : ''}',
-              style: const TextStyle(fontSize: 12, color: AppColors.charcoal400),
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.charcoal400,
+              ),
             ),
           ],
         ),
@@ -185,7 +277,10 @@ class _OrderSheet extends ConsumerWidget {
   const _OrderSheet({required this.order});
   final DeliveryOrder order;
 
-  static const _flow = [
+  // Forward-only lifecycle (mirrors the server guard): the sheet only offers
+  // statuses that come AFTER the order's current one, plus Cancel.
+  static const _lifecycle = [
+    DeliveryOrderStatus.pending,
     DeliveryOrderStatus.confirmed,
     DeliveryOrderStatus.preparing,
     DeliveryOrderStatus.ready,
@@ -196,6 +291,13 @@ class _OrderSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final drivers = ref.watch(driversProvider);
+    final isTerminal =
+        order.status == DeliveryOrderStatus.delivered ||
+        order.status == DeliveryOrderStatus.cancelled;
+    final curIdx = _lifecycle.indexOf(order.status);
+    final nextStatuses = (curIdx < 0 || isTerminal)
+        ? const <DeliveryOrderStatus>[]
+        : _lifecycle.sublist(curIdx + 1);
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.6,
@@ -207,23 +309,29 @@ class _OrderSheet extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: Text(order.orderNumber,
-                    style: AppTypography.display(size: 22)),
+                child: Text(
+                  order.orderNumber,
+                  style: AppTypography.display(size: 22),
+                ),
               ),
               StatusChip(order.status.label, tone: _toneFor(order.status)),
             ],
           ),
           const SizedBox(height: 4),
-          Text('${order.customer?.name ?? 'Walk-in'} · ${order.deliveryAddress}',
-              style: const TextStyle(color: AppColors.charcoal500)),
+          Text(
+            '${order.customer?.name ?? 'Walk-in'} · ${order.deliveryAddress}',
+            style: const TextStyle(color: AppColors.charcoal500),
+          ),
           const Divider(height: 28),
           for (final item in order.items)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
                 children: [
-                  Text('${item.quantity.toStringAsFixed(0)}× ',
-                      style: AppTypography.mono(size: 14)),
+                  Text(
+                    '${item.quantity.toStringAsFixed(0)}× ',
+                    style: AppTypography.mono(size: 14),
+                  ),
                   Expanded(child: Text(item.productName)),
                   MoneyText(item.total, size: 13, weight: FontWeight.w500),
                 ],
@@ -236,79 +344,106 @@ class _OrderSheet extends ConsumerWidget {
           const SizedBox(height: 20),
           Text('Update status', style: AppTypography.display(size: 16)),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final s in _flow)
-                ActionChip(
-                  label: Text(s.label),
-                  onPressed: () => _setStatus(context, ref, s),
-                ),
-              ActionChip(
-                label: const Text('Cancel order'),
-                onPressed: () =>
-                    _setStatus(context, ref, DeliveryOrderStatus.cancelled),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text('Assign driver', style: AppTypography.display(size: 16)),
-          const SizedBox(height: 8),
-          drivers.maybeWhen(
-            data: (list) => Wrap(
+          if (isTerminal)
+            Text(
+              'This order is ${order.status.label.toLowerCase()}.',
+              style: const TextStyle(color: AppColors.charcoal500),
+            )
+          else
+            Wrap(
               spacing: 8,
               children: [
-                for (final d in list.where((d) => d.isActive))
+                for (final s in nextStatuses)
                   ActionChip(
-                    avatar: const Icon(Icons.delivery_dining_rounded, size: 18),
-                    label: Text(d.name),
-                    onPressed: () => _assign(context, ref, d.id),
+                    label: Text(s.label),
+                    onPressed: () => _setStatus(context, ref, s),
                   ),
+                ActionChip(
+                  label: const Text('Cancel order'),
+                  onPressed: () =>
+                      _setStatus(context, ref, DeliveryOrderStatus.cancelled),
+                ),
               ],
             ),
-            orElse: () => const SizedBox.shrink(),
-          ),
+          if (!isTerminal) ...[
+            const SizedBox(height: 16),
+            Text('Assign driver', style: AppTypography.display(size: 16)),
+            const SizedBox(height: 8),
+            drivers.maybeWhen(
+              data: (list) => Wrap(
+                spacing: 8,
+                children: [
+                  for (final d in list.where((d) => d.isActive))
+                    ActionChip(
+                      avatar: const Icon(
+                        Icons.delivery_dining_rounded,
+                        size: 18,
+                      ),
+                      label: Text(d.name),
+                      onPressed: () => _assign(context, ref, d.id),
+                    ),
+                ],
+              ),
+              orElse: () => const SizedBox.shrink(),
+            ),
+          ],
         ],
       ),
     );
   }
 
   Widget _row(String label, double amount, {bool bold = false}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label,
-                style: TextStyle(
-                    fontWeight: bold ? FontWeight.w700 : FontWeight.w400)),
-            MoneyText(amount, size: bold ? 16 : 13),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+          ),
         ),
-      );
+        MoneyText(amount, size: bold ? 16 : 13),
+      ],
+    ),
+  );
 
   Future<void> _setStatus(
-      BuildContext context, WidgetRef ref, DeliveryOrderStatus s) async {
+    BuildContext context,
+    WidgetRef ref,
+    DeliveryOrderStatus s,
+  ) async {
     try {
       await ref.read(deliveryRepositoryProvider).setStatus(order.id, s);
       ref.invalidate(deliveryOrdersProvider);
+      ref.invalidate(deliveryStatsProvider);
       if (context.mounted) Navigator.pop(context);
     } on ApiException catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
       }
     }
   }
 
-  Future<void> _assign(BuildContext context, WidgetRef ref, String driverId) async {
+  Future<void> _assign(
+    BuildContext context,
+    WidgetRef ref,
+    String driverId,
+  ) async {
     try {
-      await ref.read(deliveryRepositoryProvider).assignDriver(order.id, driverId);
+      await ref
+          .read(deliveryRepositoryProvider)
+          .assignDriver(order.id, driverId);
       ref.invalidate(deliveryOrdersProvider);
+      ref.invalidate(deliveryStatsProvider);
       if (context.mounted) Navigator.pop(context);
     } on ApiException catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
       }
     }
   }
@@ -347,17 +482,23 @@ class _ZonesTab extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(14),
                 side: const BorderSide(color: AppColors.cream100),
               ),
-              title: Text(z.name,
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              title: Text(
+                z.name,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
               subtitle: Text(
-                  '~${z.estimatedTime} min · min ${Formatters.money(z.minOrderAmount)}'),
+                '~${z.estimatedTime} min · min ${Formatters.money(z.minOrderAmount)}',
+              ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   MoneyText(z.deliveryFee, size: 14),
                   IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded,
-                        size: 20, color: AppColors.danger),
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 20,
+                      color: AppColors.danger,
+                    ),
                     onPressed: () async {
                       try {
                         await ref
@@ -366,8 +507,9 @@ class _ZonesTab extends ConsumerWidget {
                         ref.invalidate(deliveryZonesProvider);
                       } on ApiException catch (e) {
                         if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(e.message)));
+                          ScaffoldMessenger.of(
+                            context,
+                          ).showSnackBar(SnackBar(content: Text(e.message)));
                         }
                       }
                     },
@@ -386,6 +528,7 @@ class _ZonesTab extends ConsumerWidget {
     final fee = TextEditingController(text: '0');
     final minOrder = TextEditingController(text: '0');
     final time = TextEditingController(text: '30');
+    final areas = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -395,49 +538,71 @@ class _ZonesTab extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'Name')),
+                controller: name,
+                decoration: const InputDecoration(labelText: 'Name'),
+              ),
               const SizedBox(height: 10),
               TextField(
-                  controller: fee,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Delivery fee')),
+                controller: fee,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Delivery fee'),
+              ),
               const SizedBox(height: 10),
               TextField(
-                  controller: minOrder,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Min order')),
+                controller: minOrder,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Min order'),
+              ),
               const SizedBox(height: 10),
               TextField(
-                  controller: time,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Est. time (min)')),
+                controller: time,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Est. time (min)'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: areas,
+                decoration: const InputDecoration(
+                  labelText: 'Areas',
+                  helperText: 'Comma-separated, e.g. East Legon, Adenta',
+                ),
+              ),
             ],
           ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Create')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Create'),
+          ),
         ],
       ),
     );
     if (ok != true || name.text.trim().isEmpty) return;
     try {
-      await ref.read(deliveryRepositoryProvider).createZone(
+      await ref
+          .read(deliveryRepositoryProvider)
+          .createZone(
             name: name.text.trim(),
             deliveryFee: double.tryParse(fee.text.trim()) ?? 0,
             minOrderAmount: double.tryParse(minOrder.text.trim()) ?? 0,
             estimatedTime: int.tryParse(time.text.trim()) ?? 30,
+            areas: areas.text
+                .split(',')
+                .map((s) => s.trim())
+                .where((s) => s.isNotEmpty)
+                .toList(),
           );
       ref.invalidate(deliveryZonesProvider);
     } on ApiException catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
       }
     }
   }
@@ -477,12 +642,18 @@ class _DriversTab extends ConsumerWidget {
             ),
             leading: CircleAvatar(
               backgroundColor: AppColors.brand50,
-              child: Text(d.name.isNotEmpty ? d.name[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                      color: AppColors.brand700, fontWeight: FontWeight.w700)),
+              child: Text(
+                d.name.isNotEmpty ? d.name[0].toUpperCase() : '?',
+                style: const TextStyle(
+                  color: AppColors.brand700,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
-            title: Text(d.name,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
+            title: Text(
+              d.name,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
             subtitle: Text('${d.totalDeliveries} deliveries'),
             trailing: StatusChip(d.status.label, tone: tone),
           );

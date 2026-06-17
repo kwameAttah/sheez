@@ -101,30 +101,37 @@ class _Segment extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-                color: active ? AppColors.brand700 : AppColors.cream300),
+              color: active ? AppColors.brand700 : AppColors.cream300,
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, size: 18, color: fg),
               const SizedBox(width: 8),
-              Text(label,
-                  style: TextStyle(color: fg, fontWeight: FontWeight.w700)),
+              Text(
+                label,
+                style: TextStyle(color: fg, fontWeight: FontWeight.w700),
+              ),
               if (badge > 0) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: active ? Colors.white24 : AppColors.brand50,
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: Text('$badge',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: active ? Colors.white : AppColors.brand700,
-                      )),
+                  child: Text(
+                    '$badge',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: active ? Colors.white : AppColors.brand700,
+                    ),
+                  ),
                 ),
               ],
             ],
@@ -185,10 +192,8 @@ class _OnlineOrdersViewState extends ConsumerState<OnlineOrdersView> {
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
           itemCount: list.length,
           separatorBuilder: (_, __) => const SizedBox(height: 10),
-          itemBuilder: (_, i) => _OnlineOrderCard(
-            order: list[i],
-            kitchenOn: kitchenOn,
-          ),
+          itemBuilder: (_, i) =>
+              _OnlineOrderCard(order: list[i], kitchenOn: kitchenOn),
         ),
       ),
     );
@@ -198,20 +203,31 @@ class _OnlineOrdersViewState extends ConsumerState<OnlineOrdersView> {
 /// Accent + chip tone for an order, driven by kitchen stage (kitchen on) or by
 /// whether it still needs payment (kitchen off).
 ({Color accent, StatusTone tone, String label}) _statusFor(
-    DeliveryOrder order, bool kitchenOn) {
+  DeliveryOrder order,
+  bool kitchenOn,
+) {
   if (kitchenOn && order.kitchenStatus != null) {
     return switch (order.kitchenStatus!) {
-      KitchenStatus.newOrder =>
-        (accent: AppColors.warning, tone: StatusTone.warning, label: 'New'),
-      KitchenStatus.preparing =>
-        (accent: AppColors.info, tone: StatusTone.info, label: 'Preparing'),
-      KitchenStatus.ready =>
-        (accent: AppColors.sage600, tone: StatusTone.success, label: 'Ready'),
+      KitchenStatus.newOrder => (
+        accent: AppColors.warning,
+        tone: StatusTone.warning,
+        label: 'New',
+      ),
+      KitchenStatus.preparing => (
+        accent: AppColors.info,
+        tone: StatusTone.info,
+        label: 'Preparing',
+      ),
+      KitchenStatus.ready => (
+        accent: AppColors.sage600,
+        tone: StatusTone.success,
+        label: 'Ready',
+      ),
       KitchenStatus.served => (
-          accent: AppColors.charcoal400,
-          tone: StatusTone.neutral,
-          label: 'Served'
-        ),
+        accent: AppColors.charcoal400,
+        tone: StatusTone.neutral,
+        label: 'Served',
+      ),
     };
   }
   // Kitchen off (or no kitchen stage): tone by payment state.
@@ -220,7 +236,7 @@ class _OnlineOrdersViewState extends ConsumerState<OnlineOrdersView> {
       : (
           accent: AppColors.warning,
           tone: StatusTone.warning,
-          label: 'To collect'
+          label: 'To collect',
         );
 }
 
@@ -229,11 +245,16 @@ String _primaryLabel(DeliveryOrder order, bool kitchenOn) {
   return kitchenOn ? 'Receive payment' : 'Settle & close';
 }
 
+/// Badge label + tone for an order's fulfillment intent. `takeAway` reads as
+/// "Pickup" to match the storefront + settle-sheet vocabulary.
+({String label, StatusTone tone}) _fulfillmentBadge(OrderType t) => switch (t) {
+  OrderType.delivery => (label: 'Delivery', tone: StatusTone.info),
+  OrderType.takeAway => (label: 'Pickup', tone: StatusTone.warning),
+  OrderType.dineIn => (label: 'Dine-in', tone: StatusTone.neutral),
+};
+
 class _OnlineOrderCard extends ConsumerWidget {
-  const _OnlineOrderCard({
-    required this.order,
-    required this.kitchenOn,
-  });
+  const _OnlineOrderCard({required this.order, required this.kitchenOn});
 
   final DeliveryOrder order;
   final bool kitchenOn;
@@ -268,9 +289,13 @@ class _OnlineOrderCard extends ConsumerWidget {
                     children: [
                       Row(
                         children: [
-                          Text(order.orderNumber,
-                              style: AppTypography.mono(
-                                  size: 14, weight: FontWeight.w700)),
+                          Text(
+                            order.orderNumber,
+                            style: AppTypography.mono(
+                              size: 14,
+                              weight: FontWeight.w700,
+                            ),
+                          ),
                           const SizedBox(width: 8),
                           StatusChip(s.label, tone: s.tone),
                           const Spacer(),
@@ -278,22 +303,42 @@ class _OnlineOrderCard extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        '${order.customer?.name ?? 'Online customer'} · '
-                        '${order.items.length} item(s) · '
-                        '${Formatters.smartDate(order.createdAt)}',
-                        style: const TextStyle(
-                            fontSize: 12, color: AppColors.charcoal500),
+                      Row(
+                        children: [
+                          if (order.orderType != null) ...[
+                            StatusChip(
+                              _fulfillmentBadge(order.orderType!).label,
+                              tone: _fulfillmentBadge(order.orderType!).tone,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Expanded(
+                            child: Text(
+                              '${order.customer?.name ?? 'Online customer'} · '
+                              '${order.items.length} item(s) · '
+                              '${Formatters.smartDate(order.createdAt)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.charcoal500,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       if (summary.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        Text(summary,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.charcoal700,
-                                fontWeight: FontWeight.w500)),
+                        Text(
+                          summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.charcoal700,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                       ],
                       const SizedBox(height: 12),
                       SizedBox(
@@ -302,10 +347,11 @@ class _OnlineOrderCard extends ConsumerWidget {
                         child: FilledButton.icon(
                           onPressed: () => _openSheet(context),
                           icon: Icon(
-                              order.isPaid
-                                  ? Icons.check_circle_outline_rounded
-                                  : Icons.payments_outlined,
-                              size: 18),
+                            order.isPaid
+                                ? Icons.check_circle_outline_rounded
+                                : Icons.payments_outlined,
+                            size: 18,
+                          ),
                           label: Text(_primaryLabel(order, kitchenOn)),
                         ),
                       ),
@@ -328,10 +374,7 @@ class _OnlineOrderCard extends ConsumerWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _OnlineOrderSheet(
-        order: order,
-        kitchenOn: kitchenOn,
-      ),
+      builder: (_) => _OnlineOrderSheet(order: order, kitchenOn: kitchenOn),
     );
   }
 }
@@ -340,10 +383,7 @@ class _OnlineOrderCard extends ConsumerWidget {
 /// off), and either a payment capture (unpaid) or a "mark collected" action
 /// (prepaid). On success it closes the order and offers the receipt.
 class _OnlineOrderSheet extends ConsumerStatefulWidget {
-  const _OnlineOrderSheet({
-    required this.order,
-    required this.kitchenOn,
-  });
+  const _OnlineOrderSheet({required this.order, required this.kitchenOn});
 
   final DeliveryOrder order;
   final bool kitchenOn;
@@ -353,11 +393,13 @@ class _OnlineOrderSheet extends ConsumerStatefulWidget {
 }
 
 class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
-  OrderType _fulfillment = OrderType.dineIn;
+  // Pre-select what the customer actually chose; the cashier can still override.
+  late OrderType _fulfillment = widget.order.orderType ?? OrderType.dineIn;
   String? _tableId;
   PaymentMethod _method = PaymentMethod.cash;
-  late final TextEditingController _tendered =
-      TextEditingController(text: widget.order.total.toStringAsFixed(2));
+  late final TextEditingController _tendered = TextEditingController(
+    text: widget.order.total.toStringAsFixed(2),
+  );
   bool _submitting = false;
   String? _error;
 
@@ -397,7 +439,11 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
           order.id,
           paymentMethod: _method,
           amountPaid: _method == PaymentMethod.cash ? _amountPaid : order.total,
-          orderType: kitchenOn ? null : _fulfillment,
+          // Always record the fulfillment on the sale. When the kitchen display
+          // is on the selector is hidden, but `_fulfillment` is pre-filled from
+          // the order's type, so the sale still reflects what the customer chose
+          // instead of silently defaulting to Dine-in.
+          orderType: _fulfillment,
           tableId: (!kitchenOn && _fulfillment == OrderType.dineIn)
               ? _tableId
               : null,
@@ -419,16 +465,17 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
     if (!mounted) return;
     Navigator.pop(context);
     if (sale != null) {
-      final settings = ref.read(storeSettingsProvider).valueOrNull ??
+      final settings =
+          ref.read(storeSettingsProvider).valueOrNull ??
           StoreSettings.fromJson(const {});
       showDialog<void>(
         context: context,
         builder: (_) => _SettleSuccessDialog(sale: sale, settings: settings),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${order.orderNumber} closed.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('${order.orderNumber} closed.')));
     }
   }
 
@@ -462,9 +509,18 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
           Row(
             children: [
               Expanded(
-                child: Text(order.orderNumber,
-                    style: AppTypography.display(size: 22)),
+                child: Text(
+                  order.orderNumber,
+                  style: AppTypography.display(size: 22),
+                ),
               ),
+              if (order.orderType != null) ...[
+                StatusChip(
+                  _fulfillmentBadge(order.orderType!).label,
+                  tone: _fulfillmentBadge(order.orderType!).tone,
+                ),
+                const SizedBox(width: 6),
+              ],
               StatusChip(
                 order.isPaid ? 'Paid online' : 'Unpaid',
                 tone: order.isPaid ? StatusTone.success : StatusTone.warning,
@@ -472,16 +528,20 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
             ],
           ),
           const SizedBox(height: 4),
-          Text(order.customer?.name ?? 'Online customer',
-              style: const TextStyle(color: AppColors.charcoal600)),
+          Text(
+            order.customer?.name ?? 'Online customer',
+            style: const TextStyle(color: AppColors.charcoal600),
+          ),
           const Divider(height: 28),
           for (final item in order.items)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
                 children: [
-                  Text('${item.quantity.toStringAsFixed(0)}× ',
-                      style: AppTypography.mono(size: 14)),
+                  Text(
+                    '${item.quantity.toStringAsFixed(0)}× ',
+                    style: AppTypography.mono(size: 14),
+                  ),
                   Expanded(child: Text(item.productName)),
                   MoneyText(item.total, size: 13, weight: FontWeight.w500),
                 ],
@@ -490,7 +550,8 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
           const Divider(height: 28),
           _totalRow('Subtotal', order.subtotal),
           if (order.tax > 0) _totalRow('Tax', order.tax),
-          if (order.deliveryFee > 0) _totalRow('Delivery fee', order.deliveryFee),
+          if (order.deliveryFee > 0)
+            _totalRow('Delivery fee', order.deliveryFee),
           _totalRow('Total', order.total, bold: true),
 
           if (showFulfillment) ...[
@@ -516,6 +577,16 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
                     selected: _fulfillment == OrderType.takeAway,
                     onTap: () =>
                         setState(() => _fulfillment = OrderType.takeAway),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ChoiceTile(
+                    label: 'Delivery',
+                    icon: Icons.delivery_dining_rounded,
+                    selected: _fulfillment == OrderType.delivery,
+                    onTap: () =>
+                        setState(() => _fulfillment = OrderType.delivery),
                   ),
                 ),
               ],
@@ -548,8 +619,9 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
               const SizedBox(height: 12),
               TextField(
                 controller: _tendered,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
                   labelText: 'Amount tendered',
@@ -560,14 +632,17 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Change',
-                      style: TextStyle(color: AppColors.charcoal600)),
+                  const Text(
+                    'Change',
+                    style: TextStyle(color: AppColors.charcoal600),
+                  ),
                   Text(
                     Formatters.money(_change < 0 ? 0 : _change),
                     style: AppTypography.mono(
-                        size: 18,
-                        weight: FontWeight.w700,
-                        color: AppColors.sage600),
+                      size: 18,
+                      weight: FontWeight.w700,
+                      color: AppColors.sage600,
+                    ),
                   ),
                 ],
               ),
@@ -582,8 +657,11 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
               ),
               child: const Row(
                 children: [
-                  Icon(Icons.verified_rounded,
-                      size: 18, color: AppColors.sage600),
+                  Icon(
+                    Icons.verified_rounded,
+                    size: 18,
+                    color: AppColors.sage600,
+                  ),
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -610,11 +688,15 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
                       height: 22,
                       width: 22,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2.4, color: Colors.white),
+                        strokeWidth: 2.4,
+                        color: Colors.white,
+                      ),
                     )
-                  : Text(order.isPaid
-                      ? 'Mark collected & close'
-                      : 'Receive payment & close · ${Formatters.money(order.total)}'),
+                  : Text(
+                      order.isPaid
+                          ? 'Mark collected & close'
+                          : 'Receive payment & close · ${Formatters.money(order.total)}',
+                    ),
             ),
           ),
         ],
@@ -623,17 +705,20 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
   }
 
   Widget _totalRow(String label, double amount, {bool bold = false}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label,
-                style: TextStyle(
-                    fontWeight: bold ? FontWeight.w700 : FontWeight.w400)),
-            MoneyText(amount, size: bold ? 16 : 13),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+          ),
         ),
-      );
+        MoneyText(amount, size: bold ? 16 : 13),
+      ],
+    ),
+  );
 }
 
 class _ChoiceTile extends StatelessWidget {
@@ -664,16 +749,19 @@ class _ChoiceTile extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-                color: selected ? AppColors.brand400 : AppColors.cream300,
-                width: selected ? 1.5 : 1),
+              color: selected ? AppColors.brand400 : AppColors.cream300,
+              width: selected ? 1.5 : 1,
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, size: 18, color: fg),
               const SizedBox(width: 8),
-              Text(label,
-                  style: TextStyle(color: fg, fontWeight: FontWeight.w700)),
+              Text(
+                label,
+                style: TextStyle(color: fg, fontWeight: FontWeight.w700),
+              ),
             ],
           ),
         ),
@@ -703,13 +791,17 @@ class _TablePicker extends ConsumerWidget {
           ),
           items: [
             const DropdownMenuItem<String?>(
-                value: null, child: Text('No table')),
+              value: null,
+              child: Text('No table'),
+            ),
             for (final t in active)
               DropdownMenuItem<String?>(
                 value: t.id,
-                child: Text(t.name != null && t.name!.isNotEmpty
-                    ? '${t.number} · ${t.name}'
-                    : 'Table ${t.number}'),
+                child: Text(
+                  t.name != null && t.name!.isNotEmpty
+                      ? '${t.number} · ${t.name}'
+                      : 'Table ${t.number}',
+                ),
               ),
           ],
           onChanged: onChanged,
@@ -755,19 +847,28 @@ class _SettleSuccessDialogState extends State<_SettleSuccessDialog> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: const BoxDecoration(
-                color: AppColors.sage100, shape: BoxShape.circle),
-            child: const Icon(Icons.check_rounded,
-                color: AppColors.sage600, size: 36),
+              color: AppColors.sage100,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.check_rounded,
+              color: AppColors.sage600,
+              size: 36,
+            ),
           ),
           const SizedBox(height: 16),
           Text('Order closed', style: AppTypography.display(size: 22)),
           const SizedBox(height: 4),
-          Text(sale.receiptNumber,
-              style: AppTypography.mono(size: 13, color: AppColors.charcoal500)),
+          Text(
+            sale.receiptNumber,
+            style: AppTypography.mono(size: 13, color: AppColors.charcoal500),
+          ),
           if (sale.change > 0) ...[
             const SizedBox(height: 16),
-            const Text('Change due',
-                style: TextStyle(color: AppColors.charcoal600)),
+            const Text(
+              'Change due',
+              style: TextStyle(color: AppColors.charcoal600),
+            ),
             MoneyText(sale.change, size: 24, color: AppColors.sage600),
           ],
           if (widget.settings.posPrintReceipt) ...[
@@ -780,7 +881,8 @@ class _SettleSuccessDialogState extends State<_SettleSuccessDialog> {
                     ? const SizedBox(
                         height: 16,
                         width: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2))
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Icon(Icons.print_rounded),
                 label: const Text('Print receipt'),
               ),

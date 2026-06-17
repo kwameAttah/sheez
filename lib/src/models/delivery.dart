@@ -27,18 +27,18 @@ class DeliveryZone {
   final String? description;
 
   factory DeliveryZone.fromJson(Map<String, dynamic> json) => DeliveryZone(
-        id: json['id'].toString(),
-        name: (json['name'] ?? '').toString(),
-        areas: (json['areas'] as List? ?? const [])
-            .map((e) => e.toString())
-            .toList(),
-        deliveryFee: asDouble(json['deliveryFee']),
-        minOrderAmount: asDouble(json['minOrderAmount']),
-        estimatedTime: asInt(json['estimatedTime']),
-        isActive: asBool(json['isActive'], true),
-        sortOrder: asInt(json['sortOrder']),
-        description: asStringOrNull(json['description']),
-      );
+    id: json['id'].toString(),
+    name: (json['name'] ?? '').toString(),
+    areas: (json['areas'] as List? ?? const [])
+        .map((e) => e.toString())
+        .toList(),
+    deliveryFee: asDouble(json['deliveryFee']),
+    minOrderAmount: asDouble(json['minOrderAmount']),
+    estimatedTime: asInt(json['estimatedTime']),
+    isActive: asBool(json['isActive'], true),
+    sortOrder: asInt(json['sortOrder']),
+    description: asStringOrNull(json['description']),
+  );
 }
 
 class DeliveryOrderItem {
@@ -89,6 +89,7 @@ class DeliveryOrder {
     this.zoneName,
     this.driver,
     this.customerNotes,
+    this.orderType,
   });
 
   final String id;
@@ -113,34 +114,42 @@ class DeliveryOrder {
   final NamedRef? driver;
   final String? customerNotes;
 
+  /// Fulfillment intent (Delivery / Pickup / Dine-in) — derived server-side.
+  /// `takeAway` == Pickup in this app's vocabulary. Null on legacy payloads.
+  final OrderType? orderType;
+
   /// Whether this order has already been paid (e.g. prepaid online via
   /// Paystack) — the cashier only needs to mark it collected, not take payment.
   bool get isPaid => paymentStatus == PaymentStatus.completed;
 
   factory DeliveryOrder.fromJson(Map<String, dynamic> json) => DeliveryOrder(
-        id: json['id'].toString(),
-        orderNumber: (json['orderNumber'] ?? '').toString(),
-        deliveryAddress: (json['deliveryAddress'] ?? '').toString(),
-        channel: OrderChannel.fromWire(json['channel'] as String?),
-        status: DeliveryOrderStatus.fromWire(json['status'] as String?),
-        subtotal: asDouble(json['subtotal']),
-        deliveryFee: asDouble(json['deliveryFee']),
-        total: asDouble(json['total']),
-        paymentMethod: PaymentMethod.fromWire(json['paymentMethod'] as String?),
-        paymentStatus: PaymentStatus.fromWire(json['paymentStatus'] as String?),
-        createdAt: asDate(json['createdAt']),
-        kitchenStatus: json['kitchenStatus'] == null
-            ? null
-            : KitchenStatus.fromWire(json['kitchenStatus'] as String?),
-        tax: asDouble(json['tax']),
-        items: asMapList(json['items']).map(DeliveryOrderItem.fromJson).toList(),
-        customer: json['customer'] is Map<String, dynamic>
-            ? SaleCustomerRef.fromJson(json['customer'] as Map<String, dynamic>)
-            : null,
-        zoneName: (json['deliveryZone'] as Map<String, dynamic>?)?['name']?.toString(),
-        driver: NamedRef.maybe(json['driver']),
-        customerNotes: asStringOrNull(json['customerNotes']),
-      );
+    id: json['id'].toString(),
+    orderNumber: (json['orderNumber'] ?? '').toString(),
+    deliveryAddress: (json['deliveryAddress'] ?? '').toString(),
+    channel: OrderChannel.fromWire(json['channel'] as String?),
+    status: DeliveryOrderStatus.fromWire(json['status'] as String?),
+    subtotal: asDouble(json['subtotal']),
+    deliveryFee: asDouble(json['deliveryFee']),
+    total: asDouble(json['total']),
+    paymentMethod: PaymentMethod.fromWire(json['paymentMethod'] as String?),
+    paymentStatus: PaymentStatus.fromWire(json['paymentStatus'] as String?),
+    createdAt: asDate(json['createdAt']),
+    kitchenStatus: json['kitchenStatus'] == null
+        ? null
+        : KitchenStatus.fromWire(json['kitchenStatus'] as String?),
+    tax: asDouble(json['tax']),
+    items: asMapList(json['items']).map(DeliveryOrderItem.fromJson).toList(),
+    customer: json['customer'] is Map<String, dynamic>
+        ? SaleCustomerRef.fromJson(json['customer'] as Map<String, dynamic>)
+        : null,
+    zoneName: (json['deliveryZone'] as Map<String, dynamic>?)?['name']
+        ?.toString(),
+    driver: NamedRef.maybe(json['driver']),
+    customerNotes: asStringOrNull(json['customerNotes']),
+    orderType: json['orderType'] == null
+        ? null
+        : OrderType.fromWire(json['orderType'] as String?),
+  );
 }
 
 class DeliveryStats {
@@ -149,17 +158,28 @@ class DeliveryStats {
     required this.totalRevenue,
     required this.totalDeliveryFees,
     required this.avgDeliveryTime,
+    required this.active,
+    required this.delivered,
+    required this.cancelled,
   });
 
   final int totalOrders;
   final double totalRevenue;
   final double totalDeliveryFees;
+
+  /// Average minutes between dispatch and delivery for delivered orders.
   final double avgDeliveryTime;
+  final int active;
+  final int delivered;
+  final int cancelled;
 
   factory DeliveryStats.fromJson(Map<String, dynamic> json) => DeliveryStats(
-        totalOrders: asInt(json['totalOrders']),
-        totalRevenue: asDouble(json['totalRevenue']),
-        totalDeliveryFees: asDouble(json['totalDeliveryFees']),
-        avgDeliveryTime: asDouble(json['avgDeliveryTime']),
-      );
+    totalOrders: asInt(json['totalOrders']),
+    totalRevenue: asDouble(json['totalRevenue']),
+    totalDeliveryFees: asDouble(json['totalDeliveryFees']),
+    avgDeliveryTime: asDouble(json['avgDeliveryTime']),
+    active: asInt(json['active']),
+    delivered: asInt(json['delivered']),
+    cancelled: asInt(json['cancelled']),
+  );
 }

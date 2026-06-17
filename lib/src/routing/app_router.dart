@@ -17,6 +17,7 @@ import '../features/customers/presentation/customer_groups_page.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/data_management/presentation/data_management_page.dart';
 import '../features/delivery/presentation/delivery_page.dart';
+import '../features/delivery/presentation/delivery_order_create_page.dart';
 import '../features/feedback/presentation/feedback_page.dart';
 import '../features/feedback/presentation/feedback_form_editor_page.dart';
 import '../features/finance/presentation/finance_page.dart';
@@ -202,6 +203,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/delivery',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: DeliveryPage())),
+          GoRoute(
+              path: '/delivery/new',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: DeliveryOrderCreatePage())),
           GoRoute(
               path: '/customers',
               pageBuilder: (_, __) =>
