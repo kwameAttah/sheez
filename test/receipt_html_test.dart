@@ -115,10 +115,12 @@ void main() {
   });
 
   group('buildReceiptPrintCss', () {
-    test('thermal80: 80mm @page, scoped to root, hides the rest under print', () {
+    test('thermal80: 70mm @page (matched to printable width), scoped to root, hides the rest under print', () {
       final css =
           buildReceiptPrintCss(ReceiptConfig.defaultFor(ReceiptCopy.customer));
-      expect(css, contains('@page { size: 80mm auto; margin: 0; }'));
+      // @page is matched to the laid-out copy width (70mm), not the 80mm paper —
+      // see the comment in buildReceiptPrintCss.
+      expect(css, contains('@page { size: 70mm auto; margin: 0; }'));
       expect(css, contains('@media print'));
       expect(css, contains('#fb-receipt-print-root'));
       expect(
@@ -140,11 +142,13 @@ void main() {
 
   group('wrapReceiptCopy', () {
     test('wraps inner HTML in a .copy block with printable width + font', () {
-      // Kitchen copy: large font scale (1.2) on 80mm paper → 72mm printable.
+      // Kitchen copy: large font scale (1.2) on 80mm paper. Width is held ~2mm
+      // inside the printable head (70mm) so the amount column isn't clipped —
+      // see the comment in wrapReceiptCopy.
       final wrapped = wrapReceiptCopy(
           '<div>x</div>', ReceiptConfig.defaultFor(ReceiptCopy.kitchen));
       expect(wrapped, startsWith('<div class="copy"'));
-      expect(wrapped, contains('width:72mm'));
+      expect(wrapped, contains('width:70mm'));
       expect(wrapped, contains('font-size:15.60px')); // 13 * 1.2
       expect(wrapped, contains('<div>x</div>'));
     });
