@@ -322,6 +322,36 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               const SizedBox(height: 16),
               InkWell(
                 borderRadius: BorderRadius.circular(20),
+                onTap: () => context.go('/settings/online-ordering'),
+                child: AppCard(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.shopping_bag_rounded,
+                          color: AppColors.brand600),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Online ordering',
+                                style: TextStyle(fontWeight: FontWeight.w600)),
+                            SizedBox(height: 2),
+                            Text(
+                                'Order form fields & branch routing for the public page',
+                                style: TextStyle(
+                                    fontSize: 12, color: AppColors.charcoal500)),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded,
+                          color: AppColors.charcoal400),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
                 onTap: () => context.go('/settings/data-management'),
                 child: AppCard(
                   child: Row(
