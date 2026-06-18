@@ -64,6 +64,9 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
   // Editable preview rows.
   final List<_RowCtrl> _rows = [];
 
+  // Optional group to assign every imported customer to (preview step).
+  String? _groupId;
+
   ImportResult? _result;
 
   CustomerImportRepository get _repo =>
@@ -173,7 +176,7 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
       .toList();
 
   Future<void> _commit() => _run(() async {
-        final result = await _repo.commit(_validRows);
+        final result = await _repo.commit(_validRows, groupId: _groupId);
         setState(() {
           _result = result;
           _step = _Step.result;
@@ -427,6 +430,13 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
     final validCount = _validRows.length;
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: _GroupAssignField(
+            value: _groupId,
+            onChanged: _busy ? null : (id) => setState(() => _groupId = id),
+          ),
+        ),
         Expanded(
           child: ListView.separated(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -605,6 +615,48 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
 }
 
 // ===================== sub-widgets =====================
+
+/// "Assign all to group" dropdown shown on the preview step. Populated from
+/// [customerGroupsProvider] with a leading "None" option. Hidden entirely when
+/// the tenant has no groups (or while they are still loading).
+class _GroupAssignField extends ConsumerWidget {
+  const _GroupAssignField({required this.value, required this.onChanged});
+  final String? value;
+  final ValueChanged<String?>? onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final groups = ref.watch(customerGroupsProvider);
+    return groups.maybeWhen(
+      data: (list) {
+        if (list.isEmpty) return const SizedBox.shrink();
+        // Guard against a stale selection (e.g. a group deleted meanwhile).
+        final selected =
+            list.any((g) => g.id == value) ? value : null;
+        return DropdownButtonFormField<String?>(
+          initialValue: selected,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Assign all to group (optional)',
+            isDense: true,
+            prefixIcon: Icon(Icons.sell_outlined, size: 18),
+            border: OutlineInputBorder(),
+          ),
+          items: [
+            const DropdownMenuItem<String?>(value: null, child: Text('None')),
+            for (final g in list)
+              DropdownMenuItem<String?>(
+                value: g.id,
+                child: Text(g.name, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: onChanged,
+        );
+      },
+      orElse: () => const SizedBox.shrink(),
+    );
+  }
+}
 
 class _ModeCard extends StatelessWidget {
   const _ModeCard({

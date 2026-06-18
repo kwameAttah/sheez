@@ -210,14 +210,31 @@ class CustomerSegment {
     required this.customerCount,
     required this.isActive,
     this.description,
+    this.groupId,
   });
 
   final String id;
   final String name;
+
+  /// One of `ALL`, `TIER_BASED`, `RULE_BASED`, `MANUAL`, `GROUP_BASED`.
   final String type;
   final int customerCount;
   final bool isActive;
   final String? description;
+
+  /// Set when [type] is `GROUP_BASED` — the customer group this segment targets.
+  final String? groupId;
+
+  /// Short, human label for the segment's audience [type] (Group / Tier /
+  /// All / Rule / Manual), used for the composer's audience chips.
+  String get typeLabel => switch (type) {
+        'GROUP_BASED' => 'Group',
+        'TIER_BASED' => 'Tier',
+        'ALL' => 'All',
+        'RULE_BASED' => 'Rule',
+        'MANUAL' => 'Manual',
+        _ => 'Segment',
+      };
 
   factory CustomerSegment.fromJson(Map<String, dynamic> json) => CustomerSegment(
         id: json['id'].toString(),
@@ -226,5 +243,57 @@ class CustomerSegment {
         customerCount: asInt(json['customerCount']),
         isActive: asBool(json['isActive'], true),
         description: asStringOrNull(json['description']),
+        groupId: asStringOrNull(json['groupId']),
+      );
+}
+
+/// Result of `POST /sms/campaigns/:id/cost-preview` — the authoritative
+/// pre-send recipient/parts/cost figures (the server's numbers already include
+/// the opt-out footer it appends, so the composer's live count may differ
+/// slightly; this is what actually gets billed).
+class SmsCostPreview {
+  const SmsCostPreview({
+    required this.recipientCount,
+    required this.costPerMessage,
+    required this.costPerSms,
+    required this.estimatedPartsPerRecipient,
+    required this.costPerRecipient,
+    required this.encoding,
+    required this.charCount,
+    required this.totalCost,
+    required this.walletBalance,
+    required this.hasSufficientBalance,
+    required this.deficit,
+  });
+
+  final int recipientCount;
+  final double costPerMessage;
+  final double costPerSms;
+  final int estimatedPartsPerRecipient;
+  final double costPerRecipient;
+
+  /// `'GSM-7'` or `'UCS-2'`.
+  final String encoding;
+  final int charCount;
+  final double totalCost;
+  final double walletBalance;
+  final bool hasSufficientBalance;
+
+  /// Amount the wallet falls short by when [hasSufficientBalance] is false; 0
+  /// otherwise.
+  final double deficit;
+
+  factory SmsCostPreview.fromJson(Map<String, dynamic> json) => SmsCostPreview(
+        recipientCount: asInt(json['recipientCount']),
+        costPerMessage: asDouble(json['costPerMessage']),
+        costPerSms: asDouble(json['costPerSms']),
+        estimatedPartsPerRecipient: asInt(json['estimatedPartsPerRecipient']),
+        costPerRecipient: asDouble(json['costPerRecipient']),
+        encoding: (json['encoding'] ?? '').toString(),
+        charCount: asInt(json['charCount']),
+        totalCost: asDouble(json['totalCost']),
+        walletBalance: asDouble(json['walletBalance']),
+        hasSufficientBalance: asBool(json['hasSufficientBalance']),
+        deficit: asDouble(json['deficit']),
       );
 }

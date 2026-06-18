@@ -9,6 +9,7 @@ import '../../../core/network/api_response.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/sms_parts.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
@@ -187,11 +188,16 @@ class _CampaignsTab extends ConsumerWidget {
                           fontSize: 12, color: AppColors.charcoal400),
                     ),
                     const Spacer(),
-                    if (c.status == SmsCampaignStatus.draft)
+                    if (c.status == SmsCampaignStatus.draft) ...[
+                      TextButton(
+                        onPressed: () => _schedule(context, ref, c.id),
+                        child: const Text('Schedule'),
+                      ),
                       TextButton(
                         onPressed: () => _send(context, ref, c.id),
                         child: const Text('Send'),
                       ),
+                    ],
                     if (c.status == SmsCampaignStatus.scheduled ||
                         c.status == SmsCampaignStatus.sending)
                       TextButton(
@@ -211,27 +217,73 @@ class _CampaignsTab extends ConsumerWidget {
   }
 
   Future<void> _send(BuildContext context, WidgetRef ref, String id) async {
-    final ok = await showDialog<bool>(
+    // Fetch the authoritative cost preview first (brief blocking spinner), then
+    // show a confirmation that lists recipients, parts, total cost and wallet
+    // balance — blocking the send when the balance is short.
+    final preview = await showDialog<SmsCostPreview>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Send campaign?'),
-        content: const Text('This will send SMS to all recipients and debit '
-            'your wallet. Continue?'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Send now')),
-        ],
-      ),
+      barrierDismissible: false,
+      builder: (ctx) => _CostPreviewLoader(campaignId: id),
     );
-    if (ok != true) return;
+    if (preview == null) return; // dismissed or failed (loader showed the error)
+    if (!context.mounted) return;
+
+    final action = await showDialog<_SendDecision>(
+      context: context,
+      builder: (ctx) => _SendConfirmDialog(preview: preview),
+    );
+    if (action == null || !context.mounted) return;
+
+    if (action == _SendDecision.topUp) {
+      // Jump to the Wallet tab (index 3) so the user can top up, then bail.
+      DefaultTabController.of(context).animateTo(3);
+      return;
+    }
+
     try {
       await ref.read(smsRepositoryProvider).sendCampaign(id);
       ref.invalidate(smsCampaignsProvider);
       ref.invalidate(smsWalletProvider);
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
+  Future<void> _schedule(BuildContext context, WidgetRef ref, String id) async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: now.add(const Duration(hours: 1)),
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !context.mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+    );
+    if (time == null) return;
+    final when =
+        DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (!when.isAfter(DateTime.now())) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pick a time in the future.')),
+        );
+      }
+      return;
+    }
+    try {
+      await ref.read(smsRepositoryProvider).scheduleCampaign(id, when);
+      ref.invalidate(smsCampaignsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Scheduled for ${Formatters.dateTime(when)}.')),
+        );
+      }
     } on ApiException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)
@@ -264,6 +316,159 @@ class _CampaignsTab extends ConsumerWidget {
     );
   }
 }
+
+/// What the user chose in the send-confirmation dialog.
+enum _SendDecision { send, topUp }
+
+/// Fetches the cost preview for a campaign, showing a small loading dialog while
+/// it resolves. Pops itself with the [SmsCostPreview] on success, or with
+/// `null` on cancel / error (surfacing the API error in a SnackBar first).
+class _CostPreviewLoader extends ConsumerStatefulWidget {
+  const _CostPreviewLoader({required this.campaignId});
+
+  final String campaignId;
+
+  @override
+  ConsumerState<_CostPreviewLoader> createState() => _CostPreviewLoaderState();
+}
+
+class _CostPreviewLoaderState extends ConsumerState<_CostPreviewLoader> {
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final preview =
+          await ref.read(smsRepositoryProvider).costPreview(widget.campaignId);
+      if (mounted) Navigator.of(context).pop(preview);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const AlertDialog(
+      content: Row(
+        children: [
+          SizedBox(
+            height: 22,
+            width: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.4),
+          ),
+          SizedBox(width: 16),
+          Expanded(child: Text('Calculating cost…')),
+        ],
+      ),
+    );
+  }
+}
+
+/// Confirmation dialog showing the authoritative send cost vs the wallet
+/// balance. When the balance is short, the primary action becomes "Top up".
+class _SendConfirmDialog extends StatelessWidget {
+  const _SendConfirmDialog({required this.preview});
+
+  final SmsCostPreview preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = preview;
+    final sufficient = p.hasSufficientBalance;
+    return AlertDialog(
+      title: const Text('Send campaign?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _row('Recipients', Formatters.number(p.recipientCount)),
+          _row('Parts / recipient',
+              '${p.estimatedPartsPerRecipient} (${p.encoding})'),
+          _row('Cost / recipient', Formatters.money(p.costPerRecipient)),
+          const Divider(height: 20),
+          _row('Total cost', Formatters.money(p.totalCost), bold: true),
+          _row('Wallet balance', Formatters.money(p.walletBalance)),
+          if (!sufficient) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8E3E3),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline_rounded,
+                      size: 18, color: AppColors.danger),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Insufficient balance — top up '
+                      '${Formatters.money(p.deficit)} to send.',
+                      style: const TextStyle(
+                          fontSize: 12.5, color: AppColors.charcoal700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        if (sufficient)
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _SendDecision.send),
+            child: const Text('Send now'),
+          )
+        else
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(context, _SendDecision.topUp),
+            icon: const Icon(Icons.add_card_rounded, size: 18),
+            label: const Text('Top up'),
+          ),
+      ],
+    );
+  }
+
+  Widget _row(String label, String value, {bool bold = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 13, color: AppColors.charcoal500)),
+            Text(
+              value,
+              style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: bold ? FontWeight.w700 : FontWeight.w500),
+            ),
+          ],
+        ),
+      );
+}
+
+/// Leading icon for an audience chip, keyed off the segment's `type`.
+IconData _segmentTypeIcon(String type) => switch (type) {
+      'GROUP_BASED' => Icons.folder_outlined,
+      'TIER_BASED' => Icons.workspace_premium_outlined,
+      'ALL' => Icons.groups_outlined,
+      'RULE_BASED' => Icons.filter_alt_outlined,
+      'MANUAL' => Icons.touch_app_outlined,
+      _ => Icons.people_outline,
+    };
 
 class _CampaignEditor extends ConsumerStatefulWidget {
   const _CampaignEditor();
@@ -310,10 +515,57 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
     }
   }
 
+  /// Opens a picker of saved templates and inserts the chosen one's content
+  /// into the message field (replacing the current text).
+  Future<void> _pickTemplate() async {
+    final async = ref.read(smsTemplatesProvider);
+    final templates = async.valueOrNull;
+    if (templates == null || templates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No saved templates yet.')),
+      );
+      return;
+    }
+    final chosen = await showModalBottomSheet<SmsTemplate>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+              child: Text('Use a template',
+                  style: AppTypography.display(size: 18)),
+            ),
+            for (final t in templates)
+              ListTile(
+                title: Text(t.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(t.content,
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                onTap: () => Navigator.pop(ctx, t),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null) return;
+    setState(() {
+      _message.text = chosen.content;
+      _message.selection = TextSelection.collapsed(
+          offset: _message.text.length);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final segments = ref.watch(smsSegmentsProvider);
-    final chars = _message.text.length;
+    final parts = calculateSmsParts(_message.text);
     return Padding(
       padding: EdgeInsets.only(
           left: 20,
@@ -336,14 +588,28 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                 decoration:
                     const InputDecoration(labelText: 'Campaign name')),
             const SizedBox(height: 14),
+            Row(
+              children: [
+                Text('Message', style: AppTypography.display(size: 15)),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: _pickTemplate,
+                  icon: const Icon(Icons.sticky_note_2_outlined, size: 18),
+                  label: const Text('Use template'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
             TextField(
               controller: _message,
               maxLines: 4,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                labelText: 'Message',
-                helperText:
-                    '$chars chars · ~${(chars / 160).ceil().clamp(1, 99)} SMS part(s)',
+                hintText: 'Type your message…',
+                helperText: parts.parts == 0
+                    ? '0 chars'
+                    : '${parts.charCount} chars · ${parts.parts} SMS '
+                        'part(s) · ${parts.encoding}',
               ),
             ),
             const SizedBox(height: 14),
@@ -357,7 +623,10 @@ class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
                 children: [
                   for (final seg in list)
                     FilterChip(
-                      label: Text('${seg.name} (${seg.customerCount})'),
+                      avatar: Icon(_segmentTypeIcon(seg.type), size: 16),
+                      tooltip: seg.typeLabel,
+                      label: Text(
+                          '${seg.name} · ${seg.typeLabel} (${seg.customerCount})'),
                       selected: _segmentIds.contains(seg.id),
                       onSelected: (sel) => setState(() {
                         if (sel) {

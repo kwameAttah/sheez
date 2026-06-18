@@ -39,6 +39,39 @@ class CustomerTier {
   }
 }
 
+/// A tenant-defined customer label (e.g. "VIP", "Wholesale") used to segment
+/// customers. The server auto-mirrors each group to an SMS audience segment.
+/// Mirrors [CustomerTier]'s shape.
+class CustomerGroup {
+  const CustomerGroup({
+    required this.id,
+    required this.name,
+    required this.color,
+    this.description,
+    this.isActive = true,
+    this.customerCount,
+  });
+
+  final String id;
+  final String name;
+  final String color;
+  final String? description;
+  final bool isActive;
+  final int? customerCount;
+
+  factory CustomerGroup.fromJson(Map<String, dynamic> json) {
+    final count = json['_count'] as Map<String, dynamic>?;
+    return CustomerGroup(
+      id: json['id'].toString(),
+      name: (json['name'] ?? '').toString(),
+      color: (json['color'] ?? '#677a54').toString(),
+      description: asStringOrNull(json['description']),
+      isActive: asBool(json['isActive'], true),
+      customerCount: count == null ? null : asInt(count['customers']),
+    );
+  }
+}
+
 class Customer {
   const Customer({
     required this.id,
@@ -53,6 +86,10 @@ class Customer {
     this.tierName,
     this.tierColor,
     this.lastOrderAt,
+    this.groupIds = const [],
+    this.smsOptIn = true,
+    this.smsOptInAt,
+    this.smsOptOutAt,
   });
 
   final String id;
@@ -69,6 +106,15 @@ class Customer {
   final String? tierName;
   final String? tierColor;
   final DateTime? lastOrderAt;
+
+  /// Ids of the customer groups this customer belongs to.
+  final List<String> groupIds;
+
+  /// Whether the customer has opted in to SMS marketing. Defaults to true when
+  /// absent (existing customers are opted in unless they explicitly opt out).
+  final bool smsOptIn;
+  final DateTime? smsOptInAt;
+  final DateTime? smsOptOutAt;
 
   String get genderLabel =>
       gender == 'MALE' ? 'Male' : gender == 'FEMALE' ? 'Female' : 'Unspecified';
@@ -88,6 +134,12 @@ class Customer {
       tierName: tier?['name']?.toString(),
       tierColor: tier?['color']?.toString(),
       lastOrderAt: asDateOrNull(json['lastOrderAt']),
+      groupIds:
+          (json['groupIds'] as List?)?.map((e) => e.toString()).toList() ??
+              const [],
+      smsOptIn: asBool(json['smsOptIn'], true),
+      smsOptInAt: asDateOrNull(json['smsOptInAt']),
+      smsOptOutAt: asDateOrNull(json['smsOptOutAt']),
     );
   }
 }

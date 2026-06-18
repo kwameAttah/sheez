@@ -82,14 +82,17 @@ class CustomerImportRepository {
     );
   }
 
-  /// Create customers from the confirmed rows.
-  Future<ImportResult> commit(List<ImportRow> rows) => _api.post<ImportResult>(
+  /// Create customers from the confirmed rows. When [groupId] is set, every
+  /// imported customer is assigned to that customer group.
+  Future<ImportResult> commit(List<ImportRow> rows, {String? groupId}) =>
+      _api.post<ImportResult>(
         '/customers/import/commit',
         body: {
           'rows': [
             for (final r in rows)
               {'name': r.name.trim(), 'phone': r.phone.trim()},
           ],
+          if (groupId != null && groupId.isNotEmpty) 'groupId': groupId,
         },
         parse: (d) => ImportResult.fromJson(d as Map<String, dynamic>),
       );

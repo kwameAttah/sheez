@@ -60,6 +60,7 @@ class CustomersRepository {
     String? defaultAddress,
     String? notes,
     String? gender,
+    List<String>? groupIds,
   }) =>
       _api.post<Customer>('/customers',
           body: {
@@ -70,6 +71,7 @@ class CustomersRepository {
               'defaultAddress': defaultAddress,
             if (notes != null && notes.isNotEmpty) 'notes': notes,
             if (gender != null) 'gender': gender,
+            if (groupIds != null && groupIds.isNotEmpty) 'groupIds': groupIds,
           },
           parse: (d) => Customer.fromJson(d as Map<String, dynamic>));
 
@@ -85,6 +87,12 @@ class CustomersRepository {
         parse: (d) => Customer.fromJson(d as Map<String, dynamic>),
       );
 
+  /// Opt a customer in/out of SMS marketing. Returns the updated customer.
+  Future<Customer> setSmsConsent(String id, bool optIn) => _api.post<Customer>(
+        '/customers/$id/${optIn ? 'sms-opt-in' : 'sms-opt-out'}',
+        parse: (d) => Customer.fromJson(d as Map<String, dynamic>),
+      );
+
   // ---- tiers ----
   Future<List<CustomerTier>> listTiers() => _api.get<List<CustomerTier>>(
         '/customer-tiers',
@@ -93,6 +101,47 @@ class CustomersRepository {
             .map(CustomerTier.fromJson)
             .toList(),
       );
+
+  // ---- groups ----
+  Future<List<CustomerGroup>> listGroups() => _api.get<List<CustomerGroup>>(
+        '/customer-groups',
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(CustomerGroup.fromJson)
+            .toList(),
+      );
+
+  Future<CustomerGroup> createGroup({
+    required String name,
+    String? color,
+    String? description,
+  }) =>
+      _api.post<CustomerGroup>('/customer-groups',
+          body: {
+            'name': name,
+            if (color != null && color.isNotEmpty) 'color': color,
+            if (description != null && description.isNotEmpty)
+              'description': description,
+          },
+          parse: (d) => CustomerGroup.fromJson(d as Map<String, dynamic>));
+
+  Future<CustomerGroup> updateGroup(
+    String id, {
+    String? name,
+    String? color,
+    String? description,
+    bool? isActive,
+  }) =>
+      _api.put<CustomerGroup>('/customer-groups/$id',
+          body: {
+            if (name != null) 'name': name,
+            if (color != null) 'color': color,
+            if (description != null) 'description': description,
+            if (isActive != null) 'isActive': isActive,
+          },
+          parse: (d) => CustomerGroup.fromJson(d as Map<String, dynamic>));
+
+  Future<void> deleteGroup(String id) => _api.delete('/customer-groups/$id');
 }
 
 final customersRepositoryProvider = Provider<CustomersRepository>(
@@ -126,4 +175,8 @@ final customerStatsProvider = FutureProvider.autoDispose<CustomerStats>(
 
 final customerTiersProvider = FutureProvider.autoDispose<List<CustomerTier>>(
   (ref) => ref.watch(customersRepositoryProvider).listTiers(),
+);
+
+final customerGroupsProvider = FutureProvider.autoDispose<List<CustomerGroup>>(
+  (ref) => ref.watch(customersRepositoryProvider).listGroups(),
 );

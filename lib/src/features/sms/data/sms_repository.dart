@@ -90,8 +90,23 @@ class SmsRepository {
           },
           parse: (d) => SmsCampaign.fromJson(d as Map<String, dynamic>));
 
+  /// Authoritative pre-send recipient/parts/cost preview + wallet balance.
+  /// Used by the Send confirmation to show the bill and block on insufficient
+  /// balance.
+  Future<SmsCostPreview> costPreview(String id) => _api.post<SmsCostPreview>(
+        '/sms/campaigns/$id/cost-preview',
+        parse: (d) => SmsCostPreview.fromJson(d as Map<String, dynamic>),
+      );
+
   Future<void> sendCampaign(String id) =>
       _api.post<void>('/sms/campaigns/$id/send', parse: (_) {});
+
+  /// Schedules a draft (or already-scheduled) campaign to send at [when].
+  /// The server rejects times in the past.
+  Future<void> scheduleCampaign(String id, DateTime when) =>
+      _api.post<void>('/sms/campaigns/$id/schedule',
+          body: {'scheduledAt': when.toUtc().toIso8601String()},
+          parse: (_) {});
 
   Future<void> cancelCampaign(String id) =>
       _api.post<void>('/sms/campaigns/$id/cancel', parse: (_) {});

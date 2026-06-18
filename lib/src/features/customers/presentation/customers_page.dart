@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../core/network/api_exception.dart';
@@ -69,6 +70,11 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                           Expanded(
                             child: Text('Customers',
                                 style: AppTypography.display(size: 26)),
+                          ),
+                          IconButton(
+                            tooltip: 'Customer groups',
+                            icon: const Icon(Icons.sell_outlined),
+                            onPressed: () => context.push('/customers/groups'),
                           ),
                           IconButton(
                             tooltip: 'Bulk import',
@@ -517,6 +523,8 @@ class _CustomerSheet extends ConsumerWidget {
                 _stat('Last order', Formatters.date(customer.lastOrderAt!)),
             ],
           ),
+          const SizedBox(height: 4),
+          _SmsConsentTile(customer: customer),
           const SizedBox(height: 12),
           _TierSelector(customer: customer),
         ],
@@ -535,6 +543,61 @@ class _CustomerSheet extends ConsumerWidget {
           ],
         ),
       );
+}
+
+/// SMS marketing opt-in/opt-out switch on the customer detail sheet. Optimistic:
+/// flips immediately, reverting and surfacing a snackbar if the call fails.
+class _SmsConsentTile extends ConsumerStatefulWidget {
+  const _SmsConsentTile({required this.customer});
+  final Customer customer;
+
+  @override
+  ConsumerState<_SmsConsentTile> createState() => _SmsConsentTileState();
+}
+
+class _SmsConsentTileState extends ConsumerState<_SmsConsentTile> {
+  late bool _optIn = widget.customer.smsOptIn;
+  bool _saving = false;
+
+  Future<void> _toggle(bool value) async {
+    setState(() {
+      _optIn = value;
+      _saving = true;
+    });
+    try {
+      await ref
+          .read(customersRepositoryProvider)
+          .setSmsConsent(widget.customer.id, value);
+      ref.invalidate(customersListProvider);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _optIn = !value); // revert
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final optOutAt = widget.customer.smsOptOutAt;
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: _optIn,
+      onChanged: _saving ? null : _toggle,
+      title: const Text('SMS marketing'),
+      subtitle: Text(
+        !_optIn && optOutAt != null
+            ? 'Opted out on ${Formatters.date(optOutAt)}'
+            : _optIn
+                ? 'Receives marketing SMS'
+                : 'Opted out of marketing SMS',
+        style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
+      ),
+    );
+  }
 }
 
 class _TierSelector extends ConsumerWidget {
@@ -574,6 +637,49 @@ class _TierSelector extends ConsumerWidget {
   }
 }
 
+/// Multi-select group chips for the customer editor, fed by
+/// [customerGroupsProvider]. Renders nothing when the tenant has no groups.
+class _GroupPicker extends ConsumerWidget {
+  const _GroupPicker({required this.selected, required this.onToggle});
+  final Set<String> selected;
+  final void Function(String id, bool selected) onToggle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final groups = ref.watch(customerGroupsProvider);
+    return groups.maybeWhen(
+      data: (list) {
+        if (list.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 14),
+            const Text('Groups',
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.charcoal500)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final g in list)
+                  FilterChip(
+                    label: Text(g.name),
+                    selected: selected.contains(g.id),
+                    onSelected: (sel) => onToggle(g.id, sel),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+      orElse: () => const SizedBox.shrink(),
+    );
+  }
+}
+
 class _CustomerEditor extends ConsumerStatefulWidget {
   const _CustomerEditor({this.existing});
   final Customer? existing;
@@ -589,6 +695,7 @@ class _CustomerEditorState extends ConsumerState<_CustomerEditor> {
   late final _address =
       TextEditingController(text: widget.existing?.defaultAddress ?? '');
   late String? _gender = widget.existing?.gender;
+  late final Set<String> _groupIds = {...?widget.existing?.groupIds};
   bool _saving = false;
   String? _error;
 
@@ -622,6 +729,7 @@ class _CustomerEditorState extends ConsumerState<_CustomerEditor> {
           email: _email.text.trim(),
           defaultAddress: _address.text.trim(),
           gender: _gender,
+          groupIds: _groupIds.toList(),
         );
       } else {
         await repo.update(widget.existing!.id, {
@@ -630,6 +738,7 @@ class _CustomerEditorState extends ConsumerState<_CustomerEditor> {
           'email': _email.text.trim(),
           'defaultAddress': _address.text.trim(),
           'gender': _gender,
+          'groupIds': _groupIds.toList(),
         });
       }
       ref.invalidate(customersListProvider);
@@ -712,6 +821,16 @@ class _CustomerEditorState extends ConsumerState<_CustomerEditor> {
                 controller: _address,
                 decoration: const InputDecoration(
                     labelText: 'Default address (optional)')),
+            _GroupPicker(
+              selected: _groupIds,
+              onToggle: (id, sel) => setState(() {
+                if (sel) {
+                  _groupIds.add(id);
+                } else {
+                  _groupIds.remove(id);
+                }
+              }),
+            ),
             const SizedBox(height: 22),
             SizedBox(
               height: 50,

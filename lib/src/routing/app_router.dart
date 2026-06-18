@@ -13,6 +13,7 @@ import '../features/categories/presentation/categories_page.dart';
 import '../features/coupons/presentation/coupons_page.dart';
 import '../features/credits/presentation/credits_page.dart';
 import '../features/customers/presentation/customers_page.dart';
+import '../features/customers/presentation/customer_groups_page.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/data_management/presentation/data_management_page.dart';
 import '../features/delivery/presentation/delivery_page.dart';
@@ -205,6 +206,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/customers',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: CustomersPage())),
+          GoRoute(
+              path: '/customers/groups',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: CustomerGroupsPage())),
           GoRoute(
               path: '/finance',
               pageBuilder: (_, __) =>
