@@ -1,0 +1,340 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../application/storefront_providers.dart';
+import '../data/storefront_models.dart';
+import '../data/storefront_repository.dart';
+import 'checkout_view.dart';
+import 'confirmation_view.dart';
+import 'feedback_view.dart';
+import 'gift/gift_flow.dart';
+import 'menu_view.dart';
+import 'storefront_theme.dart';
+import 'tracking_view.dart';
+
+/// Entry point for the public customer storefront at `/order/:slug`.
+///
+/// Owns the top-level view machine (welcome → menu → checkout → confirmation →
+/// tracking, plus the gift and feedback sub-flows). No auth: the tenant is the
+/// `:slug` in the URL. A `?track=` query deep-links straight to tracking.
+class StorefrontPage extends ConsumerStatefulWidget {
+  const StorefrontPage({super.key, required this.slug, this.trackOrderNumber});
+
+  final String slug;
+  final String? trackOrderNumber;
+
+  @override
+  ConsumerState<StorefrontPage> createState() => _StorefrontPageState();
+}
+
+enum _View { welcome, menu, checkout, confirmation, tracking, gift, feedback }
+
+class _StorefrontPageState extends ConsumerState<StorefrontPage> {
+  late _View _view;
+  PublicOrderResponse? _confirmedOrder;
+  String? _pendingPaymentRef;
+  String? _trackingNumber;
+
+  @override
+  void initState() {
+    super.initState();
+    _trackingNumber = widget.trackOrderNumber;
+    _view = _trackingNumber != null ? _View.tracking : _View.welcome;
+    // Fire-and-forget page-view analytics.
+    ref
+        .read(storefrontRepositoryProvider)
+        .trackEvent(widget.slug, 'PAGE_VIEW', ref.read(storeSessionIdProvider));
+  }
+
+  void _go(_View v) {
+    if (v == _View.menu) {
+      ref
+          .read(storefrontRepositoryProvider)
+          .trackEvent(widget.slug, 'MENU_VIEW', ref.read(storeSessionIdProvider));
+    }
+    setState(() => _view = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Sf.cream50,
+      body: SafeArea(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 240),
+          switchInCurve: Curves.easeOut,
+          child: KeyedSubtree(key: ValueKey(_view), child: _current()),
+        ),
+      ),
+    );
+  }
+
+  Widget _current() {
+    switch (_view) {
+      case _View.welcome:
+        return _WelcomeView(
+          slug: widget.slug,
+          onPlaceOrder: () => _go(_View.menu),
+          onGift: () => _go(_View.gift),
+          onFeedback: () => _go(_View.feedback),
+        );
+      case _View.menu:
+        return MenuView(slug: widget.slug, onViewCart: () => _go(_View.checkout));
+      case _View.checkout:
+        return CheckoutView(
+          slug: widget.slug,
+          onBack: () => _go(_View.menu),
+          onConfirmed: (order, {String? pendingPaymentReference}) {
+            setState(() {
+              _confirmedOrder = order;
+              _pendingPaymentRef = pendingPaymentReference;
+              _view = _View.confirmation;
+            });
+          },
+        );
+      case _View.confirmation:
+        return ConfirmationView(
+          slug: widget.slug,
+          order: _confirmedOrder!,
+          pendingPaymentReference: _pendingPaymentRef,
+          onTrack: (orderNumber) {
+            setState(() {
+              _trackingNumber = orderNumber;
+              _view = _View.tracking;
+            });
+          },
+          onOrderAgain: () => _go(_View.menu),
+        );
+      case _View.tracking:
+        return TrackingView(
+          slug: widget.slug,
+          orderNumber: _trackingNumber ?? '',
+          onBack: () => setState(
+              () => _view = _confirmedOrder != null ? _View.confirmation : _View.welcome),
+        );
+      case _View.gift:
+        return GiftFlow(slug: widget.slug, onExit: () => _go(_View.welcome));
+      case _View.feedback:
+        return FeedbackView(slug: widget.slug, onDone: () => _go(_View.welcome));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Welcome (kept, feature-gated)
+// ---------------------------------------------------------------------------
+
+class _WelcomeView extends ConsumerWidget {
+  const _WelcomeView({
+    required this.slug,
+    required this.onPlaceOrder,
+    required this.onGift,
+    required this.onFeedback,
+  });
+
+  final String slug;
+  final VoidCallback onPlaceOrder;
+  final VoidCallback onGift;
+  final VoidCallback onFeedback;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final branding = ref.watch(storeBrandingProvider(slug)).valueOrNull;
+    final features = ref.watch(storeFeaturesProvider(slug)).valueOrNull;
+
+    // While features load, default to showing ordering (avoids a blank flash).
+    final showOrder = features?.ordering ?? true;
+    final showGift = features?.giftPackages ?? false;
+    final showFeedback = features?.feedback ?? false;
+    final noneAvailable = !showOrder && !showGift && !showFeedback;
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _logo(branding),
+            const SizedBox(height: 18),
+            Text(branding?.name ?? 'Welcome',
+                textAlign: TextAlign.center, style: Sf.display(30)),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(
+                color: Sf.sage50,
+                borderRadius: BorderRadius.circular(Sf.radiusPill),
+                border: Border.all(color: const Color(0xFFD8E6DA)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                        color: Sf.sage500, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 8),
+                  Text('Open for orders',
+                      style: Sf.body(13, weight: FontWeight.w600, color: Sf.sage700)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 34),
+            if (noneAvailable)
+              Text(
+                "This store isn't taking online orders right now. Please check back later.",
+                textAlign: TextAlign.center,
+                style: Sf.body(14.5, color: Sf.ink600, height: 1.5),
+              )
+            else ...[
+              if (showOrder) _hero(onPlaceOrder),
+              if (showOrder && (showGift || showFeedback)) const SizedBox(height: 14),
+              if (showGift || showFeedback)
+                Row(
+                  children: [
+                    if (showGift)
+                      Expanded(
+                        child: _mini(
+                          icon: Icons.card_giftcard_rounded,
+                          tint: Sf.plum50,
+                          iconColor: Sf.plum600,
+                          title: 'Gifts',
+                          subtitle: 'Send a treat',
+                          onTap: onGift,
+                        ),
+                      ),
+                    if (showGift && showFeedback) const SizedBox(width: 12),
+                    if (showFeedback)
+                      Expanded(
+                        child: _mini(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          tint: Sf.sage50,
+                          iconColor: Sf.sage700,
+                          title: 'Feedback',
+                          subtitle: 'Tell us more',
+                          onTap: onFeedback,
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _logo(StoreBranding? branding) {
+    if (branding?.logo != null && branding!.logo!.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: Image.network(branding.logo!, width: 92, height: 92, fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => _monogram(branding)),
+      );
+    }
+    return _monogram(branding);
+  }
+
+  Widget _monogram(StoreBranding? branding) {
+    final name = branding?.name ?? 'Store';
+    final parts = name.trim().split(RegExp(r'\s+'));
+    final initials = (parts.length >= 2
+            ? '${parts[0][0]}${parts[1][0]}'
+            : (name.length >= 2 ? name.substring(0, 2) : name))
+        .toUpperCase();
+    return Container(
+      width: 92,
+      height: 92,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: Sf.brandGradient,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: Sf.ctaShadow,
+      ),
+      child: Text(initials,
+          style: Sf.display(30, color: Colors.white, letterSpacing: 0)),
+    );
+  }
+
+  Widget _hero(VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(Sf.radiusCard),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          gradient: Sf.brandGradient,
+          borderRadius: BorderRadius.circular(Sf.radiusCard),
+          boxShadow: Sf.ctaShadow,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .22),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Icon(Icons.shopping_bag_outlined,
+                  color: Colors.white, size: 26),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Place an order',
+                      style: Sf.display(20, color: Colors.white)),
+                  Text('Browse the menu',
+                      style: Sf.body(13.5, color: Colors.white.withValues(alpha: .9))),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_rounded, color: Colors.white),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _mini({
+    required IconData icon,
+    required Color tint,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Sf.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Sf.cream200),
+          boxShadow: Sf.warmShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                  color: tint, borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: iconColor, size: 20),
+            ),
+            const SizedBox(height: 10),
+            Text(title, style: Sf.display(16)),
+            Text(subtitle, style: Sf.body(12, color: Sf.ink400)),
+          ],
+        ),
+      ),
+    );
+  }
+}

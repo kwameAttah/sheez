@@ -39,6 +39,7 @@ import '../features/settings/presentation/online_ordering_settings_page.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/subscription/presentation/subscription_page.dart';
 import '../features/splash/presentation/splash_page.dart';
+import '../features/storefront/presentation/storefront_page.dart';
 import '../features/tables/presentation/tables_page.dart';
 import '../features/shell/presentation/app_shell.dart';
 import '../features/offline/presentation/connection_required_screen.dart';
@@ -63,6 +64,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       if (state.matchedLocation == '/splash') return null;
 
       final loc = state.matchedLocation;
+      // Public storefront (/order/:slug) is unauthenticated and must render
+      // immediately — never gate it behind the splash or login.
+      if (loc.startsWith('/order')) return null;
       final onRoot = loc == '/';
 
       final auth = ref.read(authControllerProvider);
@@ -98,6 +102,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           builder: (_, state) =>
               SplashPage(from: state.uri.queryParameters['from'])),
       GoRoute(path: '/', builder: (_, __) => const LandingPage()),
+      // Public customer storefront (QR / shared link); no auth, deep-linkable.
+      GoRoute(
+        path: '/order/:slug',
+        builder: (_, state) => StorefrontPage(
+          slug: state.pathParameters['slug']!,
+          trackOrderNumber: state.uri.queryParameters['track'],
+        ),
+      ),
       GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
       GoRoute(
           path: '/change-password',

@@ -1,0 +1,600 @@
+import '../../../core/utils/json_utils.dart';
+import '../../../models/modifier.dart';
+
+/// DTOs for the public storefront, ported 1:1 from `client/src/api/public.ts`.
+///
+/// IMPORTANT — units: prices here (`sellingPrice`, `total`, `unitPrice`,
+/// `priceAdjustment`, …) are **major-currency doubles** (e.g. `45.0` = ₵45.00),
+/// NOT integer cents. Format them with `Formatters.money(value, symbol: …)`
+/// (which uses `NumberFormat.currency` and expects major units) — never treat
+/// them as cents.
+
+export '../../../models/modifier.dart' show ModifierGroup, ModifierOption, SelectedModifier;
+
+/// Fulfilment type. Wire values match the server enum exactly
+/// (`'DELIVERY' | 'PICKUP' | 'DINE_IN'`). Note this is the PUBLIC wire form —
+/// the internal POS `OrderType` uses `TAKE_AWAY` for pickup, so the storefront
+/// keeps its own type to avoid mismatches.
+enum StoreOrderType {
+  delivery('DELIVERY', 'Delivery'),
+  pickup('PICKUP', 'Pickup'),
+  dineIn('DINE_IN', 'Dine-in');
+
+  const StoreOrderType(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  /// Only delivery requires a customer address (server enforces this too).
+  bool get needsAddress => this == StoreOrderType.delivery;
+
+  static StoreOrderType fromWire(String? v) => StoreOrderType.values
+      .firstWhere((t) => t.wire == v, orElse: () => StoreOrderType.pickup);
+}
+
+/// Payment intent at order-creation time. `CASH` (default) sends the order
+/// straight to the kitchen; `PAYSTACK` defers dispatch until payment verifies.
+class PayMethod {
+  static const cash = 'CASH';
+  static const paystack = 'PAYSTACK';
+}
+
+// ---------------------------------------------------------------------------
+// Menu
+// ---------------------------------------------------------------------------
+
+class MenuProduct {
+  const MenuProduct({
+    required this.id,
+    required this.name,
+    required this.sellingPrice,
+    this.description,
+    this.image,
+    this.modifierGroups = const [],
+  });
+
+  final String id;
+  final String name;
+  final double sellingPrice;
+  final String? description;
+  final String? image;
+  final List<ModifierGroup> modifierGroups;
+
+  bool get hasModifiers => modifierGroups.isNotEmpty;
+
+  factory MenuProduct.fromJson(Map<String, dynamic> json) {
+    // Public shape: modifierGroups: [{ modifierGroup: {...}, sortOrder }].
+    // Spread into a fresh growable list before sorting — asMapList returns a
+    // `const []` when the field is absent/null (most products have no
+    // modifiers), and sorting that unmodifiable list throws.
+    final wrappers = [...asMapList(json['modifierGroups'])]
+      ..sort((a, b) => asInt(a['sortOrder']).compareTo(asInt(b['sortOrder'])));
+    return MenuProduct(
+      id: json['id'].toString(),
+      name: (json['name'] ?? '').toString(),
+      sellingPrice: asDouble(json['sellingPrice'] ?? json['price']),
+      description: asStringOrNull(json['description']),
+      image: asStringOrNull(json['image']),
+      modifierGroups: wrappers
+          .map((w) => w['modifierGroup'])
+          .whereType<Map<String, dynamic>>()
+          .map(ModifierGroup.fromJson)
+          .where((g) => g.isActive)
+          .toList(),
+    );
+  }
+}
+
+class MenuCategory {
+  const MenuCategory({
+    required this.id,
+    required this.name,
+    required this.sortOrder,
+    this.color,
+    this.products = const [],
+  });
+
+  final String id;
+  final String name;
+  final int sortOrder;
+  final String? color;
+  final List<MenuProduct> products;
+
+  factory MenuCategory.fromJson(Map<String, dynamic> json) => MenuCategory(
+        id: json['id'].toString(),
+        name: (json['name'] ?? '').toString(),
+        sortOrder: asInt(json['sortOrder']),
+        color: asStringOrNull(json['color']),
+        products: asMapList(json['products']).map(MenuProduct.fromJson).toList(),
+      );
+}
+
+class MenuResponse {
+  const MenuResponse({required this.categories, required this.uncategorized});
+
+  final List<MenuCategory> categories;
+  final List<MenuProduct> uncategorized;
+
+  /// Flat list of every product (used for search across all categories).
+  List<MenuProduct> get allProducts =>
+      [...categories.expand((c) => c.products), ...uncategorized];
+
+  factory MenuResponse.fromJson(Map<String, dynamic> json) => MenuResponse(
+        categories: (asMapList(json['categories']).map(MenuCategory.fromJson).toList()
+          ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder))),
+        uncategorized:
+            asMapList(json['uncategorized']).map(MenuProduct.fromJson).toList(),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Branding & features
+// ---------------------------------------------------------------------------
+
+class StoreBranding {
+  const StoreBranding({
+    required this.name,
+    required this.currencySymbol,
+    this.phone,
+    this.logo,
+    this.onlinePayEnabled = false,
+    this.paystackGatewayEnabled = false,
+    this.paystackPublicKey,
+  });
+
+  final String name;
+  final String currencySymbol;
+  final String? phone;
+  final String? logo;
+  final bool onlinePayEnabled;
+  final bool paystackGatewayEnabled;
+  final String? paystackPublicKey;
+
+  /// Online payment is offered only when enabled AND a public key exists —
+  /// mirrors the web storefront's `onlinePayEnabled && paystackPublicKey`.
+  bool get canPayOnline =>
+      onlinePayEnabled &&
+      (paystackPublicKey != null && paystackPublicKey!.isNotEmpty);
+
+  factory StoreBranding.fromJson(Map<String, dynamic> json) => StoreBranding(
+        name: (json['name'] ?? 'Store').toString(),
+        currencySymbol: (json['currencySymbol'] ?? '₵').toString(),
+        phone: asStringOrNull(json['phone']),
+        logo: asStringOrNull(json['logo']),
+        onlinePayEnabled: asBool(json['onlinePayEnabled']),
+        paystackGatewayEnabled: asBool(json['paystackGatewayEnabled']),
+        paystackPublicKey: asStringOrNull(json['paystackPublicKey']),
+      );
+}
+
+class PublicFeatures {
+  const PublicFeatures({
+    required this.ordering,
+    required this.giftPackages,
+    required this.feedback,
+  });
+
+  final bool ordering;
+  final bool giftPackages;
+  final bool feedback;
+
+  factory PublicFeatures.fromJson(Map<String, dynamic> json) => PublicFeatures(
+        // ordering defaults to true (store can take orders unless told otherwise)
+        ordering: asBool(json['ordering'], true),
+        giftPackages: asBool(json['giftPackages']),
+        feedback: asBool(json['feedback']),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Coupons
+// ---------------------------------------------------------------------------
+
+class CouponValidationResult {
+  const CouponValidationResult({
+    required this.valid,
+    this.reason,
+    this.code,
+    this.name,
+    this.appliesTo,
+    this.discountAmount,
+    this.itemDiscount,
+    this.deliveryDiscount,
+  });
+
+  final bool valid;
+  final String? reason;
+  final String? code;
+  final String? name;
+  final String? appliesTo; // ORDER_ITEMS | DELIVERY_FEE | ENTIRE_ORDER
+  final double? discountAmount;
+  final double? itemDiscount;
+  final double? deliveryDiscount;
+
+  factory CouponValidationResult.fromJson(Map<String, dynamic> json) =>
+      CouponValidationResult(
+        valid: asBool(json['valid']),
+        reason: asStringOrNull(json['reason']),
+        code: asStringOrNull(json['code']),
+        name: asStringOrNull(json['name']),
+        appliesTo: asStringOrNull(json['appliesTo']),
+        discountAmount: asDoubleOrNull(json['discountAmount']),
+        itemDiscount: asDoubleOrNull(json['itemDiscount']),
+        deliveryDiscount: asDoubleOrNull(json['deliveryDiscount']),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Order create / response / tracking
+// ---------------------------------------------------------------------------
+
+/// One line of a create-order request.
+class PublicOrderLine {
+  const PublicOrderLine({
+    required this.productId,
+    required this.quantity,
+    this.notes,
+    this.modifiers = const [],
+  });
+
+  final String productId;
+  final int quantity;
+  final String? notes;
+
+  /// Selected modifiers reduced to the wire shape `{ modifierId, groupId }`.
+  final List<SelectedModifier> modifiers;
+
+  Map<String, dynamic> toJson() => {
+        'productId': productId,
+        'quantity': quantity,
+        if (notes != null && notes!.isNotEmpty) 'notes': notes,
+        if (modifiers.isNotEmpty)
+          'modifiers': modifiers
+              .map((m) => {'modifierId': m.modifierId, 'groupId': m.groupId})
+              .toList(),
+      };
+}
+
+class OrderLineSummary {
+  const OrderLineSummary({
+    required this.name,
+    required this.quantity,
+    required this.unitPrice,
+    required this.total,
+  });
+
+  final String name;
+  final int quantity;
+  final double unitPrice;
+  final double total;
+
+  factory OrderLineSummary.fromJson(Map<String, dynamic> json) =>
+      OrderLineSummary(
+        name: (json['name'] ?? '').toString(),
+        quantity: asInt(json['quantity']),
+        unitPrice: asDouble(json['unitPrice']),
+        total: asDouble(json['total']),
+      );
+}
+
+class PublicOrderResponse {
+  const PublicOrderResponse({
+    required this.orderId,
+    required this.orderNumber,
+    required this.status,
+    required this.orderType,
+    required this.total,
+    required this.items,
+  });
+
+  final String orderId;
+  final String orderNumber;
+  final String status;
+  final StoreOrderType orderType;
+  final double total;
+  final List<OrderLineSummary> items;
+
+  int get itemCount => items.fold(0, (s, i) => s + i.quantity);
+
+  factory PublicOrderResponse.fromJson(Map<String, dynamic> json) =>
+      PublicOrderResponse(
+        orderId: (json['orderId'] ?? '').toString(),
+        orderNumber: (json['orderNumber'] ?? '').toString(),
+        status: (json['status'] ?? 'PENDING').toString(),
+        orderType: StoreOrderType.fromWire(asStringOrNull(json['orderType'])),
+        total: asDouble(json['total']),
+        items: asMapList(json['items']).map(OrderLineSummary.fromJson).toList(),
+      );
+}
+
+class OrderTrackingResponse {
+  const OrderTrackingResponse({
+    required this.orderNumber,
+    required this.status,
+    required this.orderType,
+    required this.customerName,
+    required this.items,
+    required this.subtotal,
+    required this.deliveryFee,
+    required this.tax,
+    required this.total,
+    this.createdAt,
+    this.confirmedAt,
+    this.preparingAt,
+    this.readyAt,
+    this.deliveredAt,
+    this.paymentStatus,
+  });
+
+  final String orderNumber;
+  final String status;
+  final StoreOrderType orderType;
+  final String customerName;
+  final List<OrderLineSummary> items;
+  final double subtotal;
+  final double deliveryFee;
+  final double tax;
+  final double total;
+  final DateTime? createdAt;
+  final DateTime? confirmedAt;
+  final DateTime? preparingAt;
+  final DateTime? readyAt;
+  final DateTime? deliveredAt;
+  final String? paymentStatus;
+
+  factory OrderTrackingResponse.fromJson(Map<String, dynamic> json) {
+    final customer = json['customer'];
+    return OrderTrackingResponse(
+      orderNumber: (json['orderNumber'] ?? '').toString(),
+      status: (json['status'] ?? 'PENDING').toString(),
+      orderType: StoreOrderType.fromWire(asStringOrNull(json['orderType'])),
+      customerName: customer is Map ? (customer['name'] ?? '').toString() : '',
+      items: asMapList(json['items']).map(OrderLineSummary.fromJson).toList(),
+      subtotal: asDouble(json['subtotal']),
+      deliveryFee: asDouble(json['deliveryFee']),
+      tax: asDouble(json['tax']),
+      total: asDouble(json['total']),
+      createdAt: asDateOrNull(json['createdAt']),
+      confirmedAt: asDateOrNull(json['confirmedAt']),
+      preparingAt: asDateOrNull(json['preparingAt']),
+      readyAt: asDateOrNull(json['readyAt']),
+      deliveredAt: asDateOrNull(json['deliveredAt']),
+      paymentStatus: asStringOrNull(json['paymentStatus']),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Payments (Paystack)
+// ---------------------------------------------------------------------------
+
+class PaymentInitResult {
+  const PaymentInitResult({
+    required this.accessCode,
+    required this.reference,
+    required this.authorizationUrl,
+  });
+
+  final String accessCode;
+  final String reference;
+  final String authorizationUrl;
+
+  factory PaymentInitResult.fromJson(Map<String, dynamic> json) =>
+      PaymentInitResult(
+        accessCode: (json['accessCode'] ?? '').toString(),
+        reference: (json['reference'] ?? '').toString(),
+        authorizationUrl: (json['authorizationUrl'] ?? '').toString(),
+      );
+}
+
+class PaymentVerifyResult {
+  const PaymentVerifyResult({
+    required this.verified,
+    required this.status,
+    required this.amount,
+    required this.reference,
+  });
+
+  final bool verified;
+  final String status;
+  final double amount;
+  final String reference;
+
+  factory PaymentVerifyResult.fromJson(Map<String, dynamic> json) =>
+      PaymentVerifyResult(
+        verified: asBool(json['verified']),
+        status: (json['status'] ?? '').toString(),
+        amount: asDouble(json['amount']),
+        reference: (json['reference'] ?? '').toString(),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Gift packages
+// ---------------------------------------------------------------------------
+
+class GiftPackageItem {
+  const GiftPackageItem({
+    required this.id,
+    required this.productId,
+    required this.quantity,
+    required this.isOptional,
+    required this.isDefault,
+    required this.productName,
+    this.productImage,
+    this.productPrice = 0,
+  });
+
+  final String id;
+  final String productId;
+  final int quantity;
+  final bool isOptional;
+  final bool isDefault;
+  final String productName;
+  final String? productImage;
+  final double productPrice;
+
+  factory GiftPackageItem.fromJson(Map<String, dynamic> json) {
+    final p = json['product'];
+    final product = p is Map<String, dynamic> ? p : const <String, dynamic>{};
+    return GiftPackageItem(
+      id: (json['id'] ?? '').toString(),
+      productId: (json['productId'] ?? product['id'] ?? '').toString(),
+      quantity: asInt(json['quantity'], 1),
+      isOptional: asBool(json['isOptional']),
+      isDefault: asBool(json['isDefault']),
+      productName: (product['name'] ?? '').toString(),
+      productImage: asStringOrNull(product['image']),
+      productPrice: asDouble(product['sellingPrice']),
+    );
+  }
+}
+
+class PublicGiftPackage {
+  const PublicGiftPackage({
+    required this.id,
+    required this.name,
+    required this.price,
+    required this.allowCustomization,
+    this.description,
+    this.compareAtPrice,
+    this.image,
+    this.occasions = const [],
+    this.items = const [],
+  });
+
+  final String id;
+  final String name;
+  final double price;
+  final bool allowCustomization;
+  final String? description;
+  final double? compareAtPrice;
+  final String? image;
+  final List<String> occasions;
+  final List<GiftPackageItem> items;
+
+  factory PublicGiftPackage.fromJson(Map<String, dynamic> json) =>
+      PublicGiftPackage(
+        id: (json['id'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        price: asDouble(json['price']),
+        allowCustomization: asBool(json['allowCustomization']),
+        description: asStringOrNull(json['description']),
+        compareAtPrice: asDoubleOrNull(json['compareAtPrice']),
+        image: asStringOrNull(json['image']),
+        occasions: (json['occasions'] is List)
+            ? (json['occasions'] as List).map((e) => e.toString()).toList()
+            : const [],
+        items: asMapList(json['items']).map(GiftPackageItem.fromJson).toList(),
+      );
+}
+
+class GiftOrderResponse {
+  const GiftOrderResponse({
+    required this.orderId,
+    required this.orderNumber,
+    required this.status,
+    required this.total,
+    required this.items,
+  });
+
+  final String orderId;
+  final String orderNumber;
+  final String status;
+  final double total;
+  final List<OrderLineSummary> items;
+
+  factory GiftOrderResponse.fromJson(Map<String, dynamic> json) =>
+      GiftOrderResponse(
+        orderId: (json['orderId'] ?? '').toString(),
+        orderNumber: (json['orderNumber'] ?? '').toString(),
+        status: (json['status'] ?? 'PENDING').toString(),
+        total: asDouble(json['total']),
+        items: asMapList(json['items']).map(OrderLineSummary.fromJson).toList(),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Feedback
+// ---------------------------------------------------------------------------
+
+class FeedbackOption {
+  const FeedbackOption({
+    required this.id,
+    required this.label,
+    required this.sentiment,
+    required this.action,
+    this.iconName,
+    this.nextQuestionId,
+    this.followUpPrompt,
+  });
+
+  final String id;
+  final String label;
+  final String sentiment; // POSITIVE | NEUTRAL | NEGATIVE
+  final String action; // NEXT_QUESTION | THANK_YOU | FOLLOW_UP_TEXT
+  final String? iconName;
+  final String? nextQuestionId;
+  final String? followUpPrompt;
+
+  factory FeedbackOption.fromJson(Map<String, dynamic> json) => FeedbackOption(
+        id: (json['id'] ?? '').toString(),
+        label: (json['label'] ?? '').toString(),
+        sentiment: (json['sentiment'] ?? 'NEUTRAL').toString(),
+        action: (json['action'] ?? 'NEXT_QUESTION').toString(),
+        iconName: asStringOrNull(json['iconName']),
+        nextQuestionId: asStringOrNull(json['nextQuestionId']),
+        followUpPrompt: asStringOrNull(json['followUpPrompt']),
+      );
+}
+
+class FeedbackQuestion {
+  const FeedbackQuestion({
+    required this.id,
+    required this.text,
+    required this.type,
+    required this.isRequired,
+    this.placeholder,
+    this.options = const [],
+  });
+
+  final String id;
+  final String text;
+  final String type; // ICON_CARDS | TEXT_INPUT | RATING
+  final bool isRequired;
+  final String? placeholder;
+  final List<FeedbackOption> options;
+
+  factory FeedbackQuestion.fromJson(Map<String, dynamic> json) =>
+      FeedbackQuestion(
+        id: (json['id'] ?? '').toString(),
+        text: (json['text'] ?? '').toString(),
+        type: (json['type'] ?? 'ICON_CARDS').toString(),
+        isRequired: asBool(json['isRequired']),
+        placeholder: asStringOrNull(json['placeholder']),
+        options: asMapList(json['options']).map(FeedbackOption.fromJson).toList(),
+      );
+}
+
+class FeedbackFormData {
+  const FeedbackFormData({
+    required this.id,
+    required this.title,
+    required this.questions,
+    this.description,
+  });
+
+  final String id;
+  final String title;
+  final List<FeedbackQuestion> questions;
+  final String? description;
+
+  factory FeedbackFormData.fromJson(Map<String, dynamic> json) =>
+      FeedbackFormData(
+        id: (json['id'] ?? '').toString(),
+        title: (json['title'] ?? 'Feedback').toString(),
+        description: asStringOrNull(json['description']),
+        // Server returns questions already ordered by sortOrder.
+        questions:
+            asMapList(json['questions']).map(FeedbackQuestion.fromJson).toList(),
+      );
+}
