@@ -6,6 +6,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../offline/application/sync_controller.dart';
 import '../application/app_update_provider.dart';
 import '../system_update.dart';
+import '../system_update_actions.dart';
 
 /// Wraps a routed page: when a MANDATORY update is offered for this tenant, the
 /// page content is replaced by [MandatoryUpdateScreen] on EVERY route (unlike
@@ -40,20 +41,10 @@ class _MandatoryUpdateScreenState extends ConsumerState<MandatoryUpdateScreen> {
 
   Future<void> _update() async {
     setState(() => _busy = true);
-    final outcome = await performUpdate();
-    if (!mounted) return;
+    final outcome = await runAppUpdate(context,
+        notReadyMessage: 'No update found yet. Please try again.');
     if (outcome == UpdateOutcome.reloading) return; // page reloads
-    final msg = switch (outcome) {
-      UpdateOutcome.offline => "Couldn't update — you appear to be offline.",
-      UpdateOutcome.notReady => 'No update found yet. Please try again.',
-      UpdateOutcome.unsupported =>
-        'Updates are not supported on this device.',
-      UpdateOutcome.reloading => '',
-    };
-    if (msg.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-    }
-    setState(() => _busy = false);
+    if (mounted) setState(() => _busy = false);
   }
 
   @override

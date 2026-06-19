@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +11,9 @@ import '../../offline/presentation/sync_status_bar.dart';
 import '../../pos/presentation/online_order_alarm_bar.dart';
 import '../../subscription/presentation/subscription_banner.dart';
 import '../../system_update/presentation/update_banner.dart';
+import '../../system_update/application/app_update_provider.dart';
+import '../../system_update/system_update_actions.dart';
+import '../../offline/application/sync_controller.dart';
 import '../../roles/data/roles_repository.dart';
 import '../../branches/data/branches_repository.dart';
 import '../../branches/presentation/branch_switcher.dart';
@@ -552,12 +556,26 @@ class _AccountButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final name = auth?.user?.name ?? 'Account';
     final initials = name.isNotEmpty ? name.trim()[0].toUpperCase() : '?';
+    // Web-only "Check for updates" — reachable by every role (cashiers can't
+    // open admin Settings). The dot/label light up when a release is offered.
+    final updateAvailable = kIsWeb && ref.watch(updateAvailableProvider);
+    final latest =
+        ref.watch(appUpdateStatusProvider).valueOrNull?.latestVersion ?? '';
 
     return PopupMenuButton<String>(
       tooltip: name,
       onSelected: (v) async {
         if (v == 'logout') {
           await ref.read(authControllerProvider.notifier).logout();
+        } else if (v == 'check_update') {
+          // Don't yank a cashier off unsynced work — the update reloads.
+          final sync = ref.read(syncControllerProvider);
+          if (sync.syncing || sync.hasPending) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('Finishing sync — try again in a moment.')));
+            return;
+          }
+          await runAppUpdate(context);
         }
       },
       itemBuilder: (_) => [
@@ -575,6 +593,22 @@ class _AccountButton extends ConsumerWidget {
           ),
         ),
         const PopupMenuDivider(),
+        if (kIsWeb)
+          PopupMenuItem(
+            value: 'check_update',
+            child: Row(children: [
+              Icon(
+                  updateAvailable
+                      ? Icons.system_update_rounded
+                      : Icons.refresh_rounded,
+                  size: 18),
+              const SizedBox(width: 10),
+              Text(updateAvailable && latest.isNotEmpty
+                  ? 'Update now (v$latest)'
+                  : 'Check for updates'),
+            ]),
+          ),
+        if (kIsWeb) const PopupMenuDivider(),
         const PopupMenuItem(
           value: 'logout',
           child: Row(children: [
@@ -587,12 +621,16 @@ class _AccountButton extends ConsumerWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: AppColors.brand100,
-            child: Text(initials,
-                style: const TextStyle(
-                    color: AppColors.brand700, fontWeight: FontWeight.w700)),
+          Badge(
+            isLabelVisible: updateAvailable,
+            backgroundColor: AppColors.brand600,
+            child: CircleAvatar(
+              radius: 16,
+              backgroundColor: AppColors.brand100,
+              child: Text(initials,
+                  style: const TextStyle(
+                      color: AppColors.brand700, fontWeight: FontWeight.w700)),
+            ),
           ),
           if (extended) ...[
             const SizedBox(width: 10),

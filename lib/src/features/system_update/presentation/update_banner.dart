@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../offline/application/sync_controller.dart';
 import '../application/app_update_provider.dart';
 import '../system_update.dart';
+import '../system_update_actions.dart';
 
 /// Slim, app-wide bar offering an OPTIONAL update. Mounted next to
 /// [OfflineBanner] so it spans every route. Mandatory updates are NOT shown
@@ -24,28 +25,36 @@ class _UpdateBannerState extends ConsumerState<UpdateBanner> {
 
   Future<void> _update() async {
     setState(() => _busy = true);
-    final outcome = await performUpdate();
-    if (!mounted) return;
-    switch (outcome) {
-      case UpdateOutcome.reloading:
-        // The page is about to reload — keep the spinner until it does.
-        return;
-      case UpdateOutcome.offline:
-        _toast("Couldn't update — you appear to be offline.");
-        break;
-      case UpdateOutcome.notReady:
-        _toast('No update found yet. Please try again in a moment.');
-        break;
-      case UpdateOutcome.unsupported:
-        _toast('Updates are not supported on this device.');
-        break;
-    }
+    final outcome = await runAppUpdate(context,
+        notReadyMessage: 'No update found yet. Please try again in a moment.');
+    // On `reloading` the page is about to reload — keep the spinner until it
+    // does; every other outcome was already surfaced as a SnackBar.
+    if (outcome == UpdateOutcome.reloading) return;
     if (mounted) setState(() => _busy = false);
   }
 
-  void _toast(String msg) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg)),
-      );
+  /// Full release notes in a dialog — the bar itself truncates to two lines.
+  void _showWhatsNew(String latest, String notes) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(latest.isEmpty ? "What's new" : "What's new in v$latest"),
+        content: SingleChildScrollView(
+          child: Text(
+            notes.trim().isEmpty
+                ? 'A new version is available. Tap "Update now" to get it.'
+                : notes.trim(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,14 +90,19 @@ class _UpdateBannerState extends ConsumerState<UpdateBanner> {
                           size: 18, color: Colors.white),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(
-                          _message(latest, notes),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
+                        child: GestureDetector(
+                          onTap: () => _showWhatsNew(latest, notes),
+                          child: Text(
+                            _message(latest, notes),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                              decoration: TextDecoration.underline,
+                              decorationColor: Colors.white54,
+                            ),
                           ),
                         ),
                       ),

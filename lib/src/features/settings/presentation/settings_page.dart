@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +14,10 @@ import '../../../models/store_settings.dart';
 import '../../../core/audio/sound_player.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../pos/application/online_order_sounds.dart';
+import '../../offline/application/sync_controller.dart';
+import '../../system_update/application/app_update_provider.dart';
+import '../../system_update/system_update.dart';
+import '../../system_update/system_update_actions.dart';
 import '../data/settings_repository.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -420,12 +425,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 ),
               if (_toggles['posOnlineOrderSound'] == true) _soundPicker(),
             ]),
-            const SizedBox(height: 20),
-            Center(
-              child: Text('App version v${AppConfig.appVersion}',
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.charcoal400)),
-            ),
+            const SizedBox(height: 16),
+            _section('App updates', const [_AppUpdatesTile()]),
           ],
         ),
         Positioned(
@@ -528,6 +529,98 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// "App updates" section content (lives inside a `_section` card). Shows the
+/// running version, an always-available "Check for updates" button (web), and —
+/// when a release is offered for this tenant — the "What's new" notes. The
+/// button uses the same SW handoff as the banner, so it works even when no
+/// release has been published yet (it just reports "you're on the latest").
+class _AppUpdatesTile extends ConsumerStatefulWidget {
+  const _AppUpdatesTile();
+
+  @override
+  ConsumerState<_AppUpdatesTile> createState() => _AppUpdatesTileState();
+}
+
+class _AppUpdatesTileState extends ConsumerState<_AppUpdatesTile> {
+  bool _busy = false;
+
+  Future<void> _check() async {
+    final sync = ref.read(syncControllerProvider);
+    if (sync.syncing || sync.hasPending) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Finishing sync — try again in a moment.')));
+      return;
+    }
+    setState(() => _busy = true);
+    final outcome = await runAppUpdate(context);
+    if (outcome == UpdateOutcome.reloading) return; // page reloads
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final available = kIsWeb && ref.watch(updateAvailableProvider);
+    final status = ref.watch(appUpdateStatusProvider).valueOrNull;
+    final latest = status?.latestVersion ?? '';
+    final notes = (status?.releaseNotes ?? '').trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    available && latest.isNotEmpty
+                        ? 'Update available — v$latest'
+                        : "You're using v${AppConfig.appVersion}",
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    kIsWeb
+                        ? (available
+                            ? 'Tap Update now to install it.'
+                            : 'Check for the latest version anytime.')
+                        : 'Updates install from the app store.',
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.charcoal500),
+                  ),
+                ],
+              ),
+            ),
+            if (kIsWeb) ...[
+              const SizedBox(width: 12),
+              FilledButton(
+                onPressed: _busy ? null : _check,
+                child: _busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white))
+                    : Text(available ? 'Update now' : 'Check for updates'),
+              ),
+            ],
+          ],
+        ),
+        if (available && notes.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const Text("What's new",
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
+          const SizedBox(height: 4),
+          Text(notes,
+              style: const TextStyle(
+                  fontSize: 12.5, color: AppColors.charcoal600, height: 1.4)),
+        ],
+      ],
     );
   }
 }
