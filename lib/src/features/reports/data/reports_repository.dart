@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/providers.dart';
 import '../../../core/utils/json_utils.dart';
+import '../../../models/session.dart';
 
 /// Port of the read-only `../client/src/api/reports.ts` endpoints. Report rows
 /// are returned as decoded maps and rendered by the reports screen — the web
@@ -80,6 +81,29 @@ class ReportsRepository {
         query: {'year': year, 'metric': metric},
         parse: (d) => asMapList((d as Map<String, dynamic>?)?['days']),
       );
+
+  /// Full shift / Z-report for one POS session — sales scoped by `sessionId`,
+  /// so a shift that crosses midnight is reported as one unit.
+  Future<SessionReport> sessionReport(String id) => _api.get<SessionReport>(
+        '/reports/session/$id',
+        parse: (d) => SessionReport.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Recent sessions for the session picker. Reuses the session-reconciliation
+  /// endpoint (branch-scoped, `reports.view`-gated) over a wide default window
+  /// so a shift that opened days ago still appears.
+  Future<List<SessionListItem>> recentSessions() {
+    final now = DateTime.now();
+    final start = now.subtract(const Duration(days: 60));
+    return _api.get<List<SessionListItem>>(
+      '/reports/staff/session-reconciliation',
+      query: {
+        'startDate': start.toIso8601String(),
+        'endDate': now.toIso8601String(),
+      },
+      parse: (d) => asMapList(d).map(SessionListItem.fromJson).toList(),
+    );
+  }
 }
 
 /// `{ summary, trend }` payload from `/reports/sales/payment-methods`.
@@ -106,6 +130,86 @@ class SalesSummary {
   final double avgOrder;
 }
 
+/// One row in the session picker, from `/reports/staff/session-reconciliation`.
+/// `openedBy`/`closedBy` are resolved display names (strings), not refs.
+class SessionListItem {
+  const SessionListItem({
+    required this.id,
+    required this.sessionNumber,
+    required this.status,
+    required this.openedAt,
+    required this.openedBy,
+    required this.totalSales,
+    required this.totalTransactions,
+    this.closedAt,
+    this.closedBy,
+  });
+
+  final String id;
+  final String sessionNumber;
+  final String status; // 'OPEN' | 'CLOSED'
+  final DateTime openedAt;
+  final String openedBy;
+  final double totalSales;
+  final int totalTransactions;
+  final DateTime? closedAt;
+  final String? closedBy;
+
+  bool get isOpen => status == 'OPEN';
+
+  factory SessionListItem.fromJson(Map<String, dynamic> j) => SessionListItem(
+        id: (j['id'] ?? '').toString(),
+        sessionNumber: (j['sessionNumber'] ?? '').toString(),
+        status: (j['status'] ?? '').toString(),
+        openedAt: asDate(j['openedAt']),
+        openedBy: (j['openedBy'] ?? '').toString(),
+        totalSales: asDouble(j['totalSales']),
+        totalTransactions: asInt(j['totalTransactions']),
+        closedAt: asDateOrNull(j['closedAt']),
+        closedBy: j['closedBy']?.toString(),
+      );
+}
+
+/// Full shift / Z-report for one session, from `/reports/session/:id`.
+/// Headline figures use the recomputed `summary` (voids excluded); the
+/// [session]'s own `totalSales`/`totalTransactions` counters are secondary
+/// (never decremented on void) and used only for cash reconciliation context.
+class SessionReport {
+  const SessionReport({
+    required this.session,
+    required this.revenue,
+    required this.orders,
+    required this.avgOrder,
+    required this.voidedCount,
+    required this.topProducts,
+    required this.byCategory,
+    required this.paymentMethods,
+  });
+
+  final POSSession session;
+  final double revenue;
+  final int orders;
+  final double avgOrder;
+  final int voidedCount;
+  final List<Map<String, dynamic>> topProducts;
+  final List<Map<String, dynamic>> byCategory;
+  final List<Map<String, dynamic>> paymentMethods;
+
+  factory SessionReport.fromJson(Map<String, dynamic> j) {
+    final summary = (j['summary'] as Map<String, dynamic>?) ?? const {};
+    return SessionReport(
+      session: POSSession.fromJson(j['session'] as Map<String, dynamic>),
+      revenue: asDouble(summary['revenue']),
+      orders: asInt(summary['orders']),
+      avgOrder: asDouble(summary['avgOrder']),
+      voidedCount: asInt(summary['voidedCount']),
+      topProducts: asMapList(j['topProducts']),
+      byCategory: asMapList(j['byCategory']),
+      paymentMethods: asMapList(j['paymentMethods']),
+    );
+  }
+}
+
 /// Sales bucketed by day of week (index 0 = Monday … 6 = Sunday).
 class WeekdayHeatmap {
   const WeekdayHeatmap({required this.totals, required this.max});
@@ -119,8 +223,10 @@ final reportsRepositoryProvider = Provider<ReportsRepository>(
   (ref) => ReportsRepository(ref.watch(apiClientProvider)),
 );
 
-/// Calendar period the reports screen is scoped to.
-enum ReportPeriod { day, month, year, allTime, custom }
+/// Period the reports screen is scoped to. `session` is not a calendar window —
+/// it scopes the report to one POS shift (which may cross midnight); the data
+/// comes from [sessionReportProvider], not the date-range providers.
+enum ReportPeriod { day, month, year, allTime, custom, session }
 
 /// The currently selected report period (drives every date-based provider).
 /// Defaults to `month` — the closest calendar equivalent to the old
@@ -134,6 +240,12 @@ final reportPeriodProvider =
 /// picked `DateTimeRange`.
 final reportCustomRangeProvider =
     StateProvider<({DateTime start, DateTime end})?>((ref) => null);
+
+/// Session selected when [reportPeriodProvider] is [ReportPeriod.session].
+/// Holds the session id (drives the report fetch) and a display label. Null
+/// until the user picks one from the session picker.
+final reportSelectedSessionProvider =
+    StateProvider<({String id, String label})?>((ref) => null);
 
 /// Calendar-period date range. `day` = since midnight today, `month` = since
 /// the 1st, `year` = since Jan 1, `allTime` = everything, `custom` = the
@@ -155,6 +267,9 @@ final reportCustomRangeProvider =
     ReportPeriod.year => DateTime(now.year, 1, 1),
     ReportPeriod.allTime => DateTime(2000),
     ReportPeriod.custom => DateTime(now.year, now.month, now.day),
+    // session never uses the calendar range (the session view reads
+    // sessionReportProvider); this case only keeps the switch exhaustive.
+    ReportPeriod.session => DateTime(now.year, now.month, now.day),
   };
   return (start: start, end: now);
 }
@@ -234,4 +349,22 @@ final weekdayHeatmapProvider =
   }
   final max = totals.fold<double>(0, (m, v) => v > m ? v : m);
   return WeekdayHeatmap(totals: totals, max: max);
+});
+
+/// Recent sessions for the session picker (bottom sheet).
+final recentSessionsProvider =
+    FutureProvider.autoDispose<List<SessionListItem>>(
+  (ref) => ref.watch(reportsRepositoryProvider).recentSessions(),
+);
+
+/// Full shift / Z-report for the session in [reportSelectedSessionProvider].
+/// The session view guards on a null selection before watching this, so the
+/// thrown state is never surfaced in practice.
+final sessionReportProvider =
+    FutureProvider.autoDispose<SessionReport>((ref) {
+  final sel = ref.watch(reportSelectedSessionProvider);
+  if (sel == null) {
+    throw StateError('No session selected');
+  }
+  return ref.watch(reportsRepositoryProvider).sessionReport(sel.id);
 });

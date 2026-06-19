@@ -10,6 +10,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/skeletons.dart';
+import '../../../models/session.dart';
 import '../../branches/data/branches_repository.dart';
 import '../data/reports_repository.dart';
 import 'report_range_selector.dart';
@@ -23,13 +24,27 @@ class ReportsPage extends ConsumerWidget {
     ReportPeriod.year: 'This year',
     ReportPeriod.allTime: 'All time',
     ReportPeriod.custom: 'Custom range',
+    ReportPeriod.session: 'Session report',
   };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final period = ref.watch(reportPeriodProvider);
+    final selectedSession = ref.watch(reportSelectedSessionProvider);
+    final isSession = period == ReportPeriod.session;
+    final subtitle = isSession && selectedSession != null
+        ? selectedSession.label
+        : _periodLabels[period]!;
     return RefreshIndicator(
       onRefresh: () async {
+        if (isSession) {
+          ref.invalidate(recentSessionsProvider);
+          ref.invalidate(sessionReportProvider);
+          if (ref.read(reportSelectedSessionProvider) != null) {
+            await ref.read(sessionReportProvider.future);
+          }
+          return;
+        }
         ref.invalidate(salesSummaryProvider);
         ref.invalidate(salesByProductReportProvider);
         ref.invalidate(salesByCategoryReportProvider);
@@ -43,14 +58,17 @@ class ReportsPage extends ConsumerWidget {
         padding: const EdgeInsets.all(20),
         children: [
           Text('Reports', style: AppTypography.display(size: 26)),
-          Text(_periodLabels[period]!,
+          Text(subtitle,
               style: const TextStyle(color: AppColors.charcoal500)),
           const SizedBox(height: 16),
           const ReportRangeSelector(),
           const SizedBox(height: 20),
-          const _SummaryHeader(),
-          const SizedBox(height: 20),
-          if (ref.watch(isMultiBranchActiveProvider)) ...[
+          if (isSession)
+            const _SessionReportView()
+          else ...[
+            const _SummaryHeader(),
+            const SizedBox(height: 20),
+            if (ref.watch(isMultiBranchActiveProvider)) ...[
             InkWell(
               borderRadius: BorderRadius.circular(20),
               onTap: () => context.go('/reports/branch-comparison'),
@@ -120,6 +138,7 @@ class ReportsPage extends ConsumerWidget {
               valueIsMoney: false,
             ),
           ),
+          ],
         ],
       ),
     );
@@ -492,3 +511,341 @@ class _EmptyRow extends StatelessWidget {
     );
   }
 }
+
+// ==================== SESSION (shift) REPORT ====================
+
+/// Body shown when the report period is [ReportPeriod.session]: a full shift /
+/// Z-report for one POS session. Sales are scoped by sessionId on the server,
+/// so a shift that runs past midnight stays a single report.
+class _SessionReportView extends ConsumerWidget {
+  const _SessionReportView();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(reportSelectedSessionProvider);
+    if (selected == null) {
+      return AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Sales by session', style: AppTypography.display(size: 18)),
+            const SizedBox(height: 6),
+            const Text(
+              'View one register shift as a single report — even when it runs '
+              'past midnight into the next day.',
+              style: TextStyle(fontSize: 13, color: AppColors.charcoal500),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: () => ReportRangeSelector.pickSession(context, ref),
+              icon: const Icon(Icons.point_of_sale_rounded, size: 18),
+              label: const Text('Choose a session'),
+            ),
+          ],
+        ),
+      );
+    }
+    final report = ref.watch(sessionReportProvider);
+    return AsyncValueView<SessionReport>(
+      value: report,
+      onRetry: () => ref.invalidate(sessionReportProvider),
+      loading: const SizedBox(height: 240, child: SkeletonLines(lines: 6)),
+      data: (r) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SessionHeaderCard(session: r.session),
+          const SizedBox(height: 20),
+          _SessionSummaryCard(report: r),
+          const SizedBox(height: 20),
+          _SessionCashCard(session: r.session),
+          const SizedBox(height: 20),
+          _SessionRowsSection(
+            title: 'Top products',
+            rows: r.topProducts,
+            rowBuilder: (m) => _Row(
+              label: (m['productName'] ?? '').toString(),
+              sub: '${asInt(m['quantity'])} sold',
+              value: asDouble(m['revenue']),
+            ),
+          ),
+          _SessionRowsSection(
+            title: 'Sales by category',
+            rows: r.byCategory,
+            rowBuilder: (m) => _Row(
+              label: (m['categoryName'] ?? 'Uncategorized').toString(),
+              sub: '${asDouble(m['percentage']).toStringAsFixed(0)}%',
+              value: asDouble(m['revenue']),
+            ),
+          ),
+          _SessionRowsSection(
+            title: 'Payment methods',
+            rows: r.paymentMethods,
+            rowBuilder: (m) => _Row(
+              label: (m['method'] ?? '').toString(),
+              sub: '${asInt(m['count'])} txns',
+              value: asDouble(m['total']),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SessionHeaderCard extends StatelessWidget {
+  const _SessionHeaderCard({required this.session});
+  final POSSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final end = session.closedAt ?? DateTime.now();
+    final dur = end.difference(session.openedAt);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Session ${session.sessionNumber}',
+                    style: AppTypography.display(size: 18)),
+              ),
+              _SessionStatusPill(isOpen: session.isOpen),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _MetaLine(
+            icon: Icons.login_rounded,
+            label: 'Opened',
+            value: _stamp(session.openedAt, session.openedBy?.name),
+          ),
+          const SizedBox(height: 6),
+          _MetaLine(
+            icon: Icons.logout_rounded,
+            label: session.isOpen ? 'Status' : 'Closed',
+            value: session.isOpen
+                ? 'Still open'
+                : _stamp(session.closedAt, session.closedBy?.name),
+          ),
+          const SizedBox(height: 6),
+          _MetaLine(
+            icon: Icons.schedule_rounded,
+            label: 'Duration',
+            value: _formatDuration(dur),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _stamp(DateTime? when, String? who) {
+    if (when == null) return '—';
+    final w = Formatters.dateTime(when);
+    return (who != null && who.isNotEmpty) ? '$w · $who' : w;
+  }
+
+  /// Whole duration, days included — the point is that a shift may span days.
+  static String _formatDuration(Duration d) {
+    if (d.isNegative) return '—';
+    final days = d.inDays;
+    final hours = d.inHours % 24;
+    final mins = d.inMinutes % 60;
+    if (days > 0) return '${days}d ${hours}h ${mins}m';
+    if (hours > 0) return '${hours}h ${mins}m';
+    return '${mins}m';
+  }
+}
+
+class _SessionStatusPill extends StatelessWidget {
+  const _SessionStatusPill({required this.isOpen});
+  final bool isOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isOpen ? AppColors.brand600 : AppColors.charcoal500;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(isOpen ? 'OPEN' : 'CLOSED',
+          style: TextStyle(
+              fontSize: 11, fontWeight: FontWeight.w700, color: color)),
+    );
+  }
+}
+
+class _MetaLine extends StatelessWidget {
+  const _MetaLine(
+      {required this.icon, required this.label, required this.value});
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: AppColors.charcoal400),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 64,
+          child: Text(label,
+              style: const TextStyle(
+                  fontSize: 12, color: AppColors.charcoal500)),
+        ),
+        Expanded(
+          child: Text(value,
+              style:
+                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+        ),
+      ],
+    );
+  }
+}
+
+class _SessionSummaryCard extends StatelessWidget {
+  const _SessionSummaryCard({required this.report});
+  final SessionReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Section(
+      title: 'Sales',
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _Stat(
+                    label: 'Revenue',
+                    child: MoneyText(report.revenue, size: 18)),
+                _statDivider(),
+                _Stat(
+                  label: 'Orders',
+                  child: Text(Formatters.number(report.orders),
+                      style: AppTypography.mono(
+                          size: 18, weight: FontWeight.w700)),
+                ),
+                _statDivider(),
+                _Stat(
+                    label: 'Avg order',
+                    child: MoneyText(report.avgOrder, size: 18)),
+              ],
+            ),
+            if (report.voidedCount > 0) ...[
+              const SizedBox(height: 10),
+              Text(
+                  '${report.voidedCount} voided sale${report.voidedCount == 1 ? '' : 's'} excluded',
+                  style: const TextStyle(
+                      fontSize: 12, color: AppColors.charcoal500)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SessionCashCard extends StatelessWidget {
+  const _SessionCashCard({required this.session});
+  final POSSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final variance = session.cashDifference;
+    return _Section(
+      title: 'Cash reconciliation',
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _Stat(
+                    label: 'Opening',
+                    child: MoneyText(session.openingCash, size: 16)),
+                _statDivider(),
+                _Stat(
+                  label: 'Expected',
+                  child: session.expectedCash != null
+                      ? MoneyText(session.expectedCash!, size: 16)
+                      : const _Dash(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                _Stat(
+                  label: 'Closing',
+                  child: session.closingCash != null
+                      ? MoneyText(session.closingCash!, size: 16)
+                      : const _Dash(),
+                ),
+                _statDivider(),
+                _Stat(
+                  label: 'Over / short',
+                  child: variance != null
+                      ? MoneyText(variance, size: 16, color: _varColor(variance))
+                      : const _Dash(),
+                ),
+              ],
+            ),
+            if (session.isOpen) ...[
+              const SizedBox(height: 12),
+              const Text(
+                  'Session still open — closing & variance appear after it is '
+                  'closed.',
+                  style:
+                      TextStyle(fontSize: 11, color: AppColors.charcoal500)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Color _varColor(double v) {
+    if (v < -0.005) return AppColors.danger;
+    if (v > 0.005) return AppColors.warning;
+    return AppColors.success;
+  }
+}
+
+/// Like [_ReportSection] but renders an already-loaded list (the session report
+/// returns all sections in one payload, so there's no per-section provider).
+class _SessionRowsSection extends StatelessWidget {
+  const _SessionRowsSection(
+      {required this.title, required this.rows, required this.rowBuilder});
+  final String title;
+  final List<Map<String, dynamic>> rows;
+  final Widget Function(Map<String, dynamic>) rowBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Section(
+      title: title,
+      child: rows.isEmpty
+          ? const _EmptyRow()
+          : _RowsCard(rows: rows, rowBuilder: rowBuilder),
+    );
+  }
+}
+
+class _Dash extends StatelessWidget {
+  const _Dash();
+  @override
+  Widget build(BuildContext context) =>
+      Text('—', style: AppTypography.mono(size: 16, weight: FontWeight.w700));
+}
+
+Widget _statDivider() => Container(
+      width: 1,
+      height: 34,
+      color: AppColors.cream200,
+      margin: const EdgeInsets.symmetric(horizontal: 8),
+    );
