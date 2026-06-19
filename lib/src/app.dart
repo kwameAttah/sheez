@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/config/app_config.dart';
 import 'core/theme/app_theme.dart';
 import 'core/web/orientation_lock.dart';
+import 'features/system_update/system_update.dart';
 import 'routing/app_router.dart';
+
+/// Global messenger so the post-reload "update landed" confirmation can be shown
+/// from outside any Scaffold (an app update applies via a full page reload).
+final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class FoodbaseApp extends ConsumerWidget {
   const FoodbaseApp({super.key});
@@ -14,6 +20,7 @@ class FoodbaseApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'goFoodBase',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: scaffoldMessengerKey,
       theme: AppTheme.light,
       routerConfig: router,
       builder: (context, child) =>
@@ -36,6 +43,25 @@ class _OrientationGuard extends StatefulWidget {
 
 class _OrientationGuardState extends State<_OrientationGuard> {
   bool? _lastIsTablet;
+
+  @override
+  void initState() {
+    super.initState();
+    // One-shot: if we just reloaded to apply an app update, confirm the result
+    // so it isn't silent. takeUpdatePending() returns the version we left FROM
+    // (null on a normal launch); same version ⇒ we were already current.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final from = takeUpdatePending();
+      if (from == null) return;
+      final now = AppConfig.appVersion;
+      scaffoldMessengerKey.currentState?.showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(from == now
+            ? "You're on the latest version (v$now)."
+            : 'Updated to v$now ✓'),
+      ));
+    });
+  }
 
   @override
   void didChangeDependencies() {

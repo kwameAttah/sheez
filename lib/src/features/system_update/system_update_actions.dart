@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/config/app_config.dart';
 import 'system_update.dart';
 
 /// Runs the in-app "Update now" action and surfaces the result to the user.
@@ -20,7 +21,11 @@ Future<UpdateOutcome> runAppUpdate(
   String notReadyMessage = "You're on the latest version.",
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  // Mark the from-version so the next launch can confirm the update landed (the
+  // reload tears down any in-app UI). Cleared if we don't actually reload.
+  setUpdatePending(AppConfig.appVersion);
   final outcome = await performUpdate();
+  if (outcome != UpdateOutcome.reloading) clearUpdatePending();
   if (!context.mounted) return outcome;
   final msg = switch (outcome) {
     UpdateOutcome.reloading => '', // page is reloading — keep the spinner

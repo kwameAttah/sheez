@@ -11,9 +11,8 @@ import '../../offline/presentation/sync_status_bar.dart';
 import '../../pos/presentation/online_order_alarm_bar.dart';
 import '../../subscription/presentation/subscription_banner.dart';
 import '../../system_update/presentation/update_banner.dart';
+import '../../system_update/presentation/update_flow.dart';
 import '../../system_update/application/app_update_provider.dart';
-import '../../system_update/system_update_actions.dart';
-import '../../offline/application/sync_controller.dart';
 import '../../roles/data/roles_repository.dart';
 import '../../branches/data/branches_repository.dart';
 import '../../branches/presentation/branch_switcher.dart';
@@ -568,14 +567,7 @@ class _AccountButton extends ConsumerWidget {
         if (v == 'logout') {
           await ref.read(authControllerProvider.notifier).logout();
         } else if (v == 'check_update') {
-          // Don't yank a cashier off unsynced work — the update reloads.
-          final sync = ref.read(syncControllerProvider);
-          if (sync.syncing || sync.hasPending) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('Finishing sync — try again in a moment.')));
-            return;
-          }
-          await runAppUpdate(context);
+          await showUpdateFlow(context);
         }
       },
       itemBuilder: (_) => [

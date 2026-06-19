@@ -100,6 +100,40 @@ Future<UpdateOutcome> performUpdate() async {
   }
 }
 
+// ---- Cross-reload "you just updated" marker --------------------------------
+// The update applies via a full page reload, which tears down any in-app
+// "Updating…" UI. We stash the version we're leaving FROM just before the
+// reload so the next launch can confirm the result (updated vs. already latest)
+// instead of going silent.
+
+const _pendingKey = 'fb_update_from';
+
+void setUpdatePending(String fromVersion) {
+  try {
+    web.window.localStorage.setItem(_pendingKey, fromVersion);
+  } catch (_) {
+    // localStorage can throw in private mode / blocked storage — non-fatal.
+  }
+}
+
+void clearUpdatePending() {
+  try {
+    web.window.localStorage.removeItem(_pendingKey);
+  } catch (_) {}
+}
+
+/// Reads AND clears the marker. Returns the version we updated *from* (so the
+/// caller can tell "updated to vX" from "already on the latest"), or null.
+String? takeUpdatePending() {
+  try {
+    final v = web.window.localStorage.getItem(_pendingKey);
+    if (v != null) web.window.localStorage.removeItem(_pendingKey);
+    return v;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Resolves true once [worker] reaches `installed`/`activated`, false if it goes
 /// `redundant` or a 10s safety timeout elapses.
 Future<bool> _whenInstalled(web.ServiceWorker worker) {

@@ -14,10 +14,8 @@ import '../../../models/store_settings.dart';
 import '../../../core/audio/sound_player.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../pos/application/online_order_sounds.dart';
-import '../../offline/application/sync_controller.dart';
 import '../../system_update/application/app_update_provider.dart';
-import '../../system_update/system_update.dart';
-import '../../system_update/system_update_actions.dart';
+import '../../system_update/presentation/update_flow.dart';
 import '../data/settings_repository.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -549,15 +547,8 @@ class _AppUpdatesTileState extends ConsumerState<_AppUpdatesTile> {
   bool _busy = false;
 
   Future<void> _check() async {
-    final sync = ref.read(syncControllerProvider);
-    if (sync.syncing || sync.hasPending) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Finishing sync — try again in a moment.')));
-      return;
-    }
     setState(() => _busy = true);
-    final outcome = await runAppUpdate(context);
-    if (outcome == UpdateOutcome.reloading) return; // page reloads
+    await showUpdateFlow(context);
     if (mounted) setState(() => _busy = false);
   }
 
