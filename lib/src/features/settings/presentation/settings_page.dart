@@ -18,6 +18,7 @@ import '../../system_update/application/app_update_provider.dart';
 import '../../system_update/presentation/update_flow.dart';
 import '../data/settings_repository.dart';
 import 'customer_display_preview.dart';
+import 'customer_display_setup.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -456,6 +457,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                       ? widget.settings.currencySymbol
                       : _symbol.text.trim(),
                 ),
+                const SizedBox(height: 14),
+                const CustomerDisplaySetup(),
               ],
             ]),
             const SizedBox(height: 16),
