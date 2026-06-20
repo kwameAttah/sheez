@@ -12,6 +12,8 @@ import '../../../models/session.dart';
 import '../../roles/data/roles_repository.dart';
 import '../../settings/data/settings_repository.dart';
 import '../application/cart_controller.dart';
+import '../application/customer_display_snapshot.dart';
+import '../application/secondary_display_provider.dart';
 import '../data/pos_repository.dart';
 import 'checkout_sheet.dart';
 import 'main_menu_landing.dart';
@@ -82,6 +84,27 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
   Widget build(BuildContext context) {
     final products = ref.watch(posProductsProvider);
     final cart = ref.watch(cartControllerProvider);
+
+    // Mirror the live cart onto a customer-facing secondary display when the
+    // tenant enabled it and the platform supports it (native dual-screen POS).
+    // The whole block is skipped on web/desktop (isSupported == false), so it
+    // adds zero overhead there.
+    final secondaryDisplay = ref.watch(secondaryDisplayControllerProvider);
+    if (secondaryDisplay.isSupported) {
+      final dispSettings = ref.watch(storeSettingsProvider).valueOrNull;
+      if ((dispSettings?.customerDisplayEnabled ?? false) &&
+          dispSettings != null) {
+        secondaryDisplay.ensureRunning(
+            CustomerDisplaySnapshot.fromCart(cart, dispSettings));
+      } else {
+        secondaryDisplay.stop();
+      }
+      ref.listen<CartState>(cartControllerProvider, (_, next) {
+        final s = ref.read(storeSettingsProvider).valueOrNull;
+        if (s == null || !s.customerDisplayEnabled) return;
+        secondaryDisplay.push(CustomerDisplaySnapshot.fromCart(next, s));
+      });
+    }
 
     // Drill-down menu is opt-in per tenant (store setting) and only meaningful
     // when the tenant splits its categories across ≥2 main groups.

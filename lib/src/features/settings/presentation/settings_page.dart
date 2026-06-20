@@ -17,6 +17,7 @@ import '../../pos/application/online_order_sounds.dart';
 import '../../system_update/application/app_update_provider.dart';
 import '../../system_update/presentation/update_flow.dart';
 import '../data/settings_repository.dart';
+import 'customer_display_preview.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -79,6 +80,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posGroupedMenu': widget.settings.posGroupedMenu,
     'modifiersEnabled': widget.settings.modifiersEnabled,
     'kitchenRecipesEnabled': widget.settings.kitchenRecipesEnabled,
+    // Persisted with the rest, but rendered in its own "Customer display"
+    // section (with a live preview) rather than the generic toggle list.
+    'customerDisplayEnabled': widget.settings.customerDisplayEnabled,
   };
 
   static const _toggleLabels = {
@@ -414,14 +418,45 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             const SizedBox(height: 16),
             _section('POS & feature toggles', [
               for (final entry in _toggles.entries)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(_toggleLabels[entry.key] ?? entry.key),
-                  value: entry.value,
-                  activeThumbColor: AppColors.brand500,
-                  onChanged: (v) => setState(() => _toggles[entry.key] = v),
-                ),
+                if (entry.key != 'customerDisplayEnabled')
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(_toggleLabels[entry.key] ?? entry.key),
+                    value: entry.value,
+                    activeThumbColor: AppColors.brand500,
+                    onChanged: (v) => setState(() => _toggles[entry.key] = v),
+                  ),
               if (_toggles['posOnlineOrderSound'] == true) _soundPicker(),
+            ]),
+            const SizedBox(height: 16),
+            _section('Customer display', [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 4),
+                child: Text(
+                  'Show a customer-facing screen on a dual-screen POS terminal — '
+                  'the order and total mirror live on the second display as you '
+                  'ring up items. Available on the Android terminal build.',
+                  style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Enable customer display screen'),
+                value: _toggles['customerDisplayEnabled'] ?? false,
+                activeThumbColor: AppColors.brand500,
+                onChanged: (v) =>
+                    setState(() => _toggles['customerDisplayEnabled'] = v),
+              ),
+              if (_toggles['customerDisplayEnabled'] == true) ...[
+                const SizedBox(height: 8),
+                CustomerDisplayPreview(
+                  storeName: widget.settings.name,
+                  logo: widget.settings.logo,
+                  currencySymbol: _symbol.text.trim().isEmpty
+                      ? widget.settings.currencySymbol
+                      : _symbol.text.trim(),
+                ),
+              ],
             ]),
             const SizedBox(height: 16),
             _section('App updates', const [_AppUpdatesTile()]),

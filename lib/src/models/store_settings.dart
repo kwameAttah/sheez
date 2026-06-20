@@ -78,6 +78,7 @@ class StoreSettings {
     this.posGroupedMenu = false,
     this.kitchenRecipesEnabled = false,
     this.modifiersEnabled = false,
+    this.customerDisplayEnabled = false,
     this.deliveryStatusSmsEnabled = false,
     this.publicShowOrdering = true,
     this.publicShowFeedback = true,
@@ -138,6 +139,11 @@ class StoreSettings {
   final bool kitchenRecipesEnabled;
   final bool modifiersEnabled;
 
+  /// When true (and running on the native Android terminal build), the POS
+  /// mirrors the live cart onto a connected customer-facing secondary display.
+  /// Per-tenant opt-in; no-ops on web and on hardware without a second screen.
+  final bool customerDisplayEnabled;
+
   /// When true, the customer receives an SMS when their delivery order is
   /// dispatched or delivered (gated server-side by the same flag). Default off.
   final bool deliveryStatusSmsEnabled;
@@ -193,6 +199,7 @@ class StoreSettings {
         posGroupedMenu: asBool(json['posGroupedMenu']),
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
         modifiersEnabled: asBool(json['modifiersEnabled']),
+        customerDisplayEnabled: asBool(json['customerDisplayEnabled']),
         deliveryStatusSmsEnabled: asBool(json['deliveryStatusSmsEnabled']),
         publicShowOrdering: asBool(json['publicShowOrdering'], true),
         publicShowFeedback: asBool(json['publicShowFeedback'], true),
@@ -247,6 +254,7 @@ class StoreSettings {
         posGroupedMenu: posGroupedMenu,
         kitchenRecipesEnabled: kitchenRecipesEnabled,
         modifiersEnabled: modifiersEnabled,
+        customerDisplayEnabled: customerDisplayEnabled,
         deliveryStatusSmsEnabled: deliveryStatusSmsEnabled,
         publicShowOrdering: publicShowOrdering ?? this.publicShowOrdering,
         publicShowFeedback: publicShowFeedback ?? this.publicShowFeedback,
