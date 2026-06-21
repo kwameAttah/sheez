@@ -129,6 +129,7 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
     final showLanding = drilldown && !searching && group == null;
     final showGroupChips = drilldown && !searching && group != null;
     final showFlatChips = !drilldown;
+    final stockTrackingEnabled = ref.watch(stockTrackingEnabledProvider);
 
     final grid = AsyncValueView<List<Product>>(
       value: products,
@@ -142,6 +143,7 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
       data: (items) => ProductGrid(
         products: items,
         onTap: (p) => ref.read(cartControllerProvider.notifier).add(p),
+        stockTrackingEnabled: stockTrackingEnabled,
       ),
     );
 

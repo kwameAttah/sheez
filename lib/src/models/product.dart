@@ -31,6 +31,7 @@ class Product {
     this.categoryId,
     this.category,
     this.giftOnly = false,
+    this.trackStock = true,
     this.image,
     this.modifierGroups = const [],
   });
@@ -48,11 +49,20 @@ class Product {
   final String? categoryId;
   final ProductCategoryRef? category;
   final bool giftOnly;
+  // Per-product stock-tracking flag. Combined with the tenant-wide master switch
+  // (stockTrackingEnabledProvider) via tracksStock(). Absent ⇒ true.
+  final bool trackStock;
   final String? image;
   final List<ModifierGroup> modifierGroups;
 
   bool get isLowStock => quantity <= minStock;
   bool get isOutOfStock => quantity <= 0;
+
+  /// Whether this product's stock is tracked right now: the tenant-wide master
+  /// switch AND this product's own [trackStock]. Mirrors the server's
+  /// productTracksStock(). When false the POS must not block selling it and it
+  /// must be hidden from low-stock alerts.
+  bool tracksStock(bool globalEnabled) => globalEnabled && trackStock;
 
   factory Product.fromJson(Map<String, dynamic> json) {
     final cat = json['category'];
@@ -72,6 +82,7 @@ class Product {
           ? ProductCategoryRef.fromJson(cat)
           : null,
       giftOnly: asBool(json['giftOnly']),
+      trackStock: asBool(json['trackStock'], true),
       image: asStringOrNull(json['image']),
       modifierGroups: asMapList(json['modifierGroups'])
           .map((m) => m['modifierGroup'] as Map<String, dynamic>?)

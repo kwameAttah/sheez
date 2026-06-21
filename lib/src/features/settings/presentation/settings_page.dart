@@ -81,9 +81,10 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posGroupedMenu': widget.settings.posGroupedMenu,
     'modifiersEnabled': widget.settings.modifiersEnabled,
     'kitchenRecipesEnabled': widget.settings.kitchenRecipesEnabled,
-    // Persisted with the rest, but rendered in its own "Customer display"
-    // section (with a live preview) rather than the generic toggle list.
+    // Persisted with the rest, but rendered in their own dedicated sections
+    // (with subtitles / preview) rather than the generic toggle list.
     'customerDisplayEnabled': widget.settings.customerDisplayEnabled,
+    'stockTrackingEnabled': widget.settings.stockTrackingEnabled,
   };
 
   static const _toggleLabels = {
@@ -419,7 +420,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             const SizedBox(height: 16),
             _section('POS & feature toggles', [
               for (final entry in _toggles.entries)
-                if (entry.key != 'customerDisplayEnabled')
+                if (entry.key != 'customerDisplayEnabled' &&
+                    entry.key != 'stockTrackingEnabled')
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(_toggleLabels[entry.key] ?? entry.key),
@@ -428,6 +430,28 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                     onChanged: (v) => setState(() => _toggles[entry.key] = v),
                   ),
               if (_toggles['posOnlineOrderSound'] == true) _soundPicker(),
+            ]),
+            const SizedBox(height: 16),
+            _section('Inventory', [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 4),
+                child: Text(
+                  'Track stock levels: reduce stock automatically on sales and '
+                  'show low-stock alerts. Turn this off if you don\'t monitor '
+                  'inventory — the POS will never block a sale for being out of '
+                  'stock. You can also turn tracking off for individual products '
+                  'on the product form.',
+                  style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Track stock'),
+                value: _toggles['stockTrackingEnabled'] ?? true,
+                activeThumbColor: AppColors.brand500,
+                onChanged: (v) =>
+                    setState(() => _toggles['stockTrackingEnabled'] = v),
+              ),
             ]),
             const SizedBox(height: 16),
             _section('Customer display', [

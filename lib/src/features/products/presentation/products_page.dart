@@ -17,6 +17,7 @@ import '../../../models/product.dart';
 import '../../categories/data/categories_repository.dart';
 import '../../media/presentation/media_picker.dart';
 import '../../roles/data/roles_repository.dart';
+import '../../settings/data/settings_repository.dart';
 import '../data/products_repository.dart';
 
 class ProductsPage extends ConsumerStatefulWidget {
@@ -198,12 +199,13 @@ class _ProductsPager extends ConsumerWidget {
   }
 }
 
-class _ProductTile extends StatelessWidget {
+class _ProductTile extends ConsumerWidget {
   const _ProductTile({required this.product});
   final Product product;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tracked = product.tracksStock(ref.watch(stockTrackingEnabledProvider));
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -246,7 +248,9 @@ class _ProductTile extends StatelessWidget {
             children: [
               MoneyText(product.sellingPrice),
               const SizedBox(height: 6),
-              if (product.isOutOfStock)
+              if (!tracked)
+                const StatusChip('Not tracked', tone: StatusTone.neutral)
+              else if (product.isOutOfStock)
                 const StatusChip('Out of stock', tone: StatusTone.danger)
               else if (product.isLowStock)
                 StatusChip('${product.quantity.toStringAsFixed(0)} left',
@@ -318,6 +322,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
   String? _categoryId;
   String? _imageUrl;
   late bool _giftOnly;
+  late bool _trackStock;
   bool _submitting = false;
   String? _error;
 
@@ -337,6 +342,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
     _categoryId = p?.categoryId;
     _imageUrl = p?.image;
     _giftOnly = p?.giftOnly ?? false;
+    _trackStock = p?.trackStock ?? true;
   }
 
   String _fmt(double v) =>
@@ -373,6 +379,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
       'name': name,
       'sellingPrice': price,
       'giftOnly': _giftOnly,
+      'trackStock': _trackStock,
       if (_sku.text.trim().isNotEmpty) 'sku': _sku.text.trim(),
       if (_barcode.text.trim().isNotEmpty) 'barcode': _barcode.text.trim(),
       if (_cost.text.trim().isNotEmpty)
@@ -564,6 +571,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
               Expanded(
                   child: TextField(
                       controller: _qty,
+                      enabled: _trackStock,
                       keyboardType: const TextInputType.numberWithOptions(
                           decimal: true),
                       decoration:
@@ -572,11 +580,21 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
               Expanded(
                   child: TextField(
                       controller: _minStock,
+                      enabled: _trackStock,
                       keyboardType: const TextInputType.numberWithOptions(
                           decimal: true),
                       decoration:
                           const InputDecoration(labelText: 'Min stock'))),
             ]),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Track stock'),
+              subtitle: const Text(
+                  'Reduce stock on sales and show low-stock alerts. Off = always '
+                  'sellable, hidden from low-stock.'),
+              value: _trackStock,
+              onChanged: (v) => setState(() => _trackStock = v),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Gift only'),

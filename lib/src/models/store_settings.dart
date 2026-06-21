@@ -78,6 +78,7 @@ class StoreSettings {
     this.posGroupedMenu = false,
     this.kitchenRecipesEnabled = false,
     this.modifiersEnabled = false,
+    this.stockTrackingEnabled = true,
     this.customerDisplayEnabled = false,
     this.deliveryStatusSmsEnabled = false,
     this.publicShowOrdering = true,
@@ -139,6 +140,12 @@ class StoreSettings {
   final bool kitchenRecipesEnabled;
   final bool modifiersEnabled;
 
+  /// Tenant-wide master switch for inventory tracking. When false, the POS never
+  /// reduces stock or blocks selling at 0 and low-stock alerts are suppressed.
+  /// Combined with each product's `trackStock` via [Product.tracksStock]. Default
+  /// true (existing behaviour). See [stockTrackingEnabledProvider].
+  final bool stockTrackingEnabled;
+
   /// When true (and running on the native Android terminal build), the POS
   /// mirrors the live cart onto a connected customer-facing secondary display.
   /// Per-tenant opt-in; no-ops on web and on hardware without a second screen.
@@ -199,6 +206,7 @@ class StoreSettings {
         posGroupedMenu: asBool(json['posGroupedMenu']),
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
         modifiersEnabled: asBool(json['modifiersEnabled']),
+        stockTrackingEnabled: asBool(json['stockTrackingEnabled'], true),
         customerDisplayEnabled: asBool(json['customerDisplayEnabled']),
         deliveryStatusSmsEnabled: asBool(json['deliveryStatusSmsEnabled']),
         publicShowOrdering: asBool(json['publicShowOrdering'], true),
@@ -254,6 +262,7 @@ class StoreSettings {
         posGroupedMenu: posGroupedMenu,
         kitchenRecipesEnabled: kitchenRecipesEnabled,
         modifiersEnabled: modifiersEnabled,
+        stockTrackingEnabled: stockTrackingEnabled,
         customerDisplayEnabled: customerDisplayEnabled,
         deliveryStatusSmsEnabled: deliveryStatusSmsEnabled,
         publicShowOrdering: publicShowOrdering ?? this.publicShowOrdering,

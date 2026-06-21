@@ -46,3 +46,15 @@ final storeSettingsProvider = FutureProvider<StoreSettings>((ref) {
   ref.watch(currentTenantIdProvider); // rebuild on tenant switch (logout → login)
   return ref.watch(settingsRepositoryProvider).get();
 });
+
+/// Tenant-wide stock-tracking master switch (the `stockTrackingEnabled` store
+/// setting). Reads live settings, falling back to the cached copy so POS/inventory
+/// behaviour stays correct offline. Defaults to `true` (tracking on unless a shop
+/// turns it off). Combine with each product's flag via [Product.tracksStock].
+final stockTrackingEnabledProvider = Provider<bool>((ref) {
+  final live = ref.watch(storeSettingsProvider).valueOrNull;
+  if (live != null) return live.stockTrackingEnabled;
+  final cached = readCache(ref)?.settings();
+  if (cached != null) return StoreSettings.fromJson(cached).stockTrackingEnabled;
+  return true;
+});

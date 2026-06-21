@@ -7,10 +7,19 @@ import '../../../models/product.dart';
 
 /// Responsive tappable product grid used on the POS register.
 class ProductGrid extends StatelessWidget {
-  const ProductGrid({super.key, required this.products, required this.onTap});
+  const ProductGrid({
+    super.key,
+    required this.products,
+    required this.onTap,
+    this.stockTrackingEnabled = true,
+  });
 
   final List<Product> products;
   final void Function(Product) onTap;
+
+  /// Tenant-wide stock-tracking master switch. Combined per-product so untracked
+  /// items are never greyed out / blocked for being "out of stock".
+  final bool stockTrackingEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +35,11 @@ class ProductGrid extends StatelessWidget {
             childAspectRatio: 0.82,
           ),
           itemCount: products.length,
-          itemBuilder: (_, i) => _ProductCard(product: products[i], onTap: onTap),
+          itemBuilder: (_, i) => _ProductCard(
+            product: products[i],
+            onTap: onTap,
+            stockTrackingEnabled: stockTrackingEnabled,
+          ),
         );
       },
     );
@@ -34,13 +47,21 @@ class ProductGrid extends StatelessWidget {
 }
 
 class _ProductCard extends StatelessWidget {
-  const _ProductCard({required this.product, required this.onTap});
+  const _ProductCard({
+    required this.product,
+    required this.onTap,
+    required this.stockTrackingEnabled,
+  });
   final Product product;
   final void Function(Product) onTap;
+  final bool stockTrackingEnabled;
 
   @override
   Widget build(BuildContext context) {
-    final disabled = product.isOutOfStock;
+    // Untracked products (master switch off or per-product off) stay sellable
+    // even at zero stock.
+    final disabled =
+        product.tracksStock(stockTrackingEnabled) && product.isOutOfStock;
     final cat = _categoryColor();
     return Opacity(
       opacity: disabled ? 0.5 : 1,

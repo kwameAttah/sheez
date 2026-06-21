@@ -17,6 +17,7 @@ import '../../branches/data/branches_repository.dart';
 import '../../branches/presentation/stock_transfer_sheet.dart';
 import '../../products/data/products_repository.dart';
 import '../../roles/data/roles_repository.dart';
+import '../../settings/data/settings_repository.dart';
 import '../data/inventory_repository.dart';
 
 class InventoryPage extends ConsumerWidget {
@@ -158,6 +159,7 @@ class _StockRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tracked = product.tracksStock(ref.watch(stockTrackingEnabledProvider));
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -175,20 +177,24 @@ class _StockRow extends ConsumerWidget {
                     style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 Row(children: [
-                  Text('${product.quantity.toStringAsFixed(0)} in stock',
-                      style: const TextStyle(
-                          fontSize: 13, color: AppColors.charcoal500)),
-                  const SizedBox(width: 8),
-                  if (product.isOutOfStock)
-                    const StatusChip('Out', tone: StatusTone.danger)
-                  else if (product.isLowStock)
-                    const StatusChip('Low', tone: StatusTone.warning),
+                  if (!tracked)
+                    const StatusChip('Not tracked', tone: StatusTone.neutral)
+                  else ...[
+                    Text('${product.quantity.toStringAsFixed(0)} in stock',
+                        style: const TextStyle(
+                            fontSize: 13, color: AppColors.charcoal500)),
+                    const SizedBox(width: 8),
+                    if (product.isOutOfStock)
+                      const StatusChip('Out', tone: StatusTone.danger)
+                    else if (product.isLowStock)
+                      const StatusChip('Low', tone: StatusTone.warning),
+                  ],
                 ]),
               ],
             ),
           ),
-          MoneyText(product.sellingPrice * product.quantity, size: 14),
-          if (ref.watch(permissionsProvider).can('inventory.adjust')) ...[
+          if (tracked) MoneyText(product.sellingPrice * product.quantity, size: 14),
+          if (tracked && ref.watch(permissionsProvider).can('inventory.adjust')) ...[
             const SizedBox(width: 8),
             OutlinedButton(
               onPressed: () => _openAdjust(context, ref, product),

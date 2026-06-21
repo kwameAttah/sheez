@@ -16,6 +16,7 @@ import '../../../models/product.dart';
 import '../../customers/data/customers_repository.dart';
 import '../../pos/data/pos_repository.dart';
 import '../../pos/presentation/product_grid.dart';
+import '../../settings/data/settings_repository.dart';
 import '../data/delivery_repository.dart';
 
 /// In-store "New delivery order" flow (phone / walk-in). Mirrors the backend
@@ -741,6 +742,7 @@ class _ProductPickerSheetState extends ConsumerState<_ProductPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(posCatalogProvider);
+    final stockTrackingEnabled = ref.watch(stockTrackingEnabledProvider);
     return SizedBox(
       height: MediaQuery.of(context).size.height * 0.85,
       child: Padding(
@@ -796,6 +798,7 @@ class _ProductPickerSheetState extends ConsumerState<_ProductPickerSheet> {
                   // parent bounds its height so it scrolls internally.
                   return ProductGrid(
                     products: products,
+                    stockTrackingEnabled: stockTrackingEnabled,
                     onTap: (p) {
                       widget.onAdd(p);
                       ScaffoldMessenger.of(context)
