@@ -99,3 +99,116 @@ class Sf {
         letterSpacing: 0.5,
       );
 }
+
+/// Per-tenant **brand/primary** colour family for the storefront.
+///
+/// The storefront's neutrals (cream/ink) and secondary accents (sage/plum) stay
+/// fixed in [Sf]; only the terracotta *brand* ramp is swapped per tenant. A
+/// palette is derived from a single seed colour so the store owner picks one
+/// colour and the whole storefront (splash, menu, checkout, CTAs) re-tints
+/// coherently. When a tenant has set no colour, [terracotta] reproduces the
+/// original [Sf] constants byte-for-byte, so untouched stores look unchanged.
+@immutable
+class BrandPalette {
+  const BrandPalette({
+    required this.brand50,
+    required this.brand400,
+    required this.brand500,
+    required this.brand600,
+    required this.brand700,
+    required this.gradient,
+    required this.ctaShadow,
+  });
+
+  final Color brand50;
+  final Color brand400;
+  final Color brand500;
+  final Color brand600;
+  final Color brand700;
+  final LinearGradient gradient;
+  final List<BoxShadow> ctaShadow;
+
+  /// The storefront's original terracotta identity — the exact [Sf] constants.
+  /// Used whenever a tenant hasn't chosen a brand colour.
+  static const terracotta = BrandPalette(
+    brand50: Sf.brand50,
+    brand400: Sf.brand400,
+    brand500: Sf.brand500,
+    brand600: Sf.brand600,
+    brand700: Sf.brand700,
+    gradient: Sf.brandGradient,
+    ctaShadow: Sf.ctaShadow,
+  );
+
+  /// Derive a full brand family from a single seed by stepping lightness in HSL,
+  /// mirroring the tonal spacing of the default terracotta ramp. `500` is the
+  /// seed itself; `400` is one step lighter, `600`/`700` progressively darker.
+  factory BrandPalette.fromSeed(Color seed) {
+    final hsl = HSLColor.fromColor(seed);
+    Color lightness(double l) => hsl.withLightness(l.clamp(0.0, 1.0)).toColor();
+    final b500 = seed;
+    final b400 = lightness(hsl.lightness + 0.10);
+    final b600 = lightness(hsl.lightness - 0.10);
+    final b700 = lightness(hsl.lightness - 0.20);
+    // A soft near-white tint of the hue for pill/chip backgrounds.
+    final b50 = hsl
+        .withLightness(0.93)
+        .withSaturation((hsl.saturation * 0.6).clamp(0.0, 1.0))
+        .toColor();
+    return BrandPalette(
+      brand50: b50,
+      brand400: b400,
+      brand500: b500,
+      brand600: b600,
+      brand700: b700,
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [b500, b600],
+      ),
+      ctaShadow: [
+        BoxShadow(
+          color: b600.withValues(alpha: .32),
+          blurRadius: 22,
+          offset: const Offset(0, 10),
+        ),
+      ],
+    );
+  }
+
+  /// Build from an optional `#RRGGBB` hex string (as carried by `StoreBranding`).
+  /// Falls back to [terracotta] for null or malformed input so the storefront
+  /// never breaks on bad data.
+  static BrandPalette fromHex(String? hex) {
+    final c = _parseHex(hex);
+    return c == null ? terracotta : BrandPalette.fromSeed(c);
+  }
+
+  static Color? _parseHex(String? hex) {
+    if (hex == null) return null;
+    var h = hex.trim();
+    if (h.startsWith('#')) h = h.substring(1);
+    if (h.length == 6) h = 'FF$h';
+    if (h.length != 8) return null;
+    final v = int.tryParse(h, radix: 16);
+    return v == null ? null : Color(v);
+  }
+}
+
+/// Provides the resolved [BrandPalette] to the storefront subtree so any
+/// descendant widget can read it from its [BuildContext] — via
+/// `BrandScope.of(context)` — without threading the slug/ref down. Wrapped once
+/// at the storefront root; falls back to [BrandPalette.terracotta] if absent.
+class BrandScope extends InheritedWidget {
+  const BrandScope({super.key, required this.palette, required super.child});
+
+  final BrandPalette palette;
+
+  static BrandPalette of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<BrandScope>();
+    return scope?.palette ?? BrandPalette.terracotta;
+  }
+
+  @override
+  bool updateShouldNotify(BrandScope oldWidget) => palette != oldWidget.palette;
+}

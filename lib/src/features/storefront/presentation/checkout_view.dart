@@ -390,7 +390,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     );
   }
 
-  InputDecoration _input(String? hint, {bool hasError = false}) => InputDecoration(
+  InputDecoration _input(String? hint, {bool hasError = false}) {
+    final brand = BrandScope.of(context);
+    return InputDecoration(
         hintText: hint,
         hintStyle: Sf.body(14.5, color: Sf.ink400),
         isDense: true,
@@ -403,9 +405,10 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(Sf.radiusInput),
-          borderSide: BorderSide(color: hasError ? Sf.danger : Sf.brand400, width: 1.5),
+          borderSide: BorderSide(color: hasError ? Sf.danger : brand.brand400, width: 1.5),
         ),
       );
+  }
 
   Widget _disclosure({
     required IconData icon,
@@ -449,6 +452,7 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
   }
 
   Widget _couponField(StoreCartState cart, String symbol) {
+    final brand = BrandScope.of(context);
     if (_appliedCoupon?.valid == true) {
       final c = _appliedCoupon!;
       return Container(
@@ -495,15 +499,15 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               child: OutlinedButton(
                 onPressed: _validatingCoupon ? null : () => _applyCoupon(cart),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: Sf.brand600,
-                  side: const BorderSide(color: Sf.brand400),
+                  foregroundColor: brand.brand600,
+                  side: BorderSide(color: brand.brand400),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(Sf.radiusInput)),
                 ),
                 child: _validatingCoupon
                     ? const SizedBox(
                         width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text('Apply', style: Sf.body(14, weight: FontWeight.w700, color: Sf.brand600)),
+                    : Text('Apply', style: Sf.body(14, weight: FontWeight.w700, color: brand.brand600)),
               ),
             ),
           ],
@@ -546,16 +550,17 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     required String subtitle,
     required VoidCallback onTap,
   }) {
+    final brand = BrandScope.of(context);
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: selected ? Sf.brand50 : Sf.surface,
+          color: selected ? brand.brand50 : Sf.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-              color: selected ? Sf.brand500 : Sf.cream200, width: selected ? 1.5 : 1),
+              color: selected ? brand.brand500 : Sf.cream200, width: selected ? 1.5 : 1),
         ),
         child: Row(
           children: [
@@ -566,7 +571,7 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
                 color: selected ? Sf.surface : Sf.cream100,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, color: Sf.brand600, size: 20),
+              child: Icon(icon, color: brand.brand600, size: 20),
             ),
             const SizedBox(width: 13),
             Expanded(
@@ -584,8 +589,8 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                    color: selected ? Sf.brand500 : Sf.cream300, width: 2),
-                color: selected ? Sf.brand500 : Colors.transparent,
+                    color: selected ? brand.brand500 : Sf.cream300, width: 2),
+                color: selected ? brand.brand500 : Colors.transparent,
               ),
               child: selected
                   ? const Icon(Icons.circle, size: 8, color: Colors.white)
@@ -742,32 +747,33 @@ class _Stepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: Sf.brand50,
+        color: brand.brand50,
         borderRadius: BorderRadius.circular(11),
         border: Border.all(color: const Color(0xFFF1D6B3)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _btn(Icons.remove_rounded, onMinus),
+          _btn(Icons.remove_rounded, onMinus, brand),
           SizedBox(
             width: 24,
             child: Text('$quantity',
                 textAlign: TextAlign.center,
-                style: Sf.body(14, weight: FontWeight.w700, color: Sf.brand700)),
+                style: Sf.body(14, weight: FontWeight.w700, color: brand.brand700)),
           ),
-          _btn(Icons.add_rounded, onPlus),
+          _btn(Icons.add_rounded, onPlus, brand),
         ],
       ),
     );
   }
 
-  Widget _btn(IconData icon, VoidCallback onTap) => InkWell(
+  Widget _btn(IconData icon, VoidCallback onTap, BrandPalette brand) => InkWell(
         onTap: onTap,
         child: SizedBox(
-            width: 30, height: 32, child: Icon(icon, size: 18, color: Sf.brand700)),
+            width: 30, height: 32, child: Icon(icon, size: 18, color: brand.brand700)),
       );
 }
 

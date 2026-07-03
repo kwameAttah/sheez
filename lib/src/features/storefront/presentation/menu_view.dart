@@ -36,6 +36,7 @@ class _MenuViewState extends ConsumerState<MenuView> {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final menuAsync = ref.watch(storeMenuProvider(widget.slug));
     final brandingAsync = ref.watch(storeBrandingProvider(widget.slug));
     final cart = ref.watch(storeCartProvider);
@@ -56,8 +57,8 @@ class _MenuViewState extends ConsumerState<MenuView> {
             onCart: widget.onViewCart,
             onSearch: _onSearch,
             searchController: _searchController,
-            body: const Center(
-              child: CircularProgressIndicator(color: Sf.brand500),
+            body: Center(
+              child: CircularProgressIndicator(color: brand.brand500),
             ),
           ),
           error: (_, __) => _Frame(
@@ -254,6 +255,7 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
       child: Row(
@@ -263,7 +265,7 @@ class _Header extends StatelessWidget {
             height: 40,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              gradient: Sf.brandGradient,
+              gradient: brand.gradient,
               borderRadius: BorderRadius.circular(13),
             ),
             child: Text(
@@ -303,6 +305,7 @@ class _CartButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return SizedBox(
       width: 48,
       height: 48,
@@ -342,7 +345,7 @@ class _CartButton extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Sf.brand600,
+                  color: brand.brand600,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
@@ -365,6 +368,7 @@ class _SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
       child: Container(
@@ -383,7 +387,7 @@ class _SearchField extends StatelessWidget {
               child: TextField(
                 controller: controller,
                 onChanged: onChanged,
-                cursorColor: Sf.brand500,
+                cursorColor: brand.brand500,
                 style: Sf.body(14.5, color: Sf.ink900),
                 decoration: InputDecoration(
                   isDense: true,
@@ -448,17 +452,18 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return Material(
-      color: active ? Sf.brand500 : Sf.surface,
+      color: active ? brand.brand500 : Sf.surface,
       borderRadius: BorderRadius.circular(Sf.radiusPill),
       child: InkWell(
         borderRadius: BorderRadius.circular(Sf.radiusPill),
         onTap: onTap,
         child: Ink(
           decoration: BoxDecoration(
-            color: active ? Sf.brand500 : Sf.surface,
+            color: active ? brand.brand500 : Sf.surface,
             borderRadius: BorderRadius.circular(Sf.radiusPill),
-            border: Border.all(color: active ? Sf.brand500 : Sf.cream200),
+            border: Border.all(color: active ? brand.brand500 : Sf.cream200),
             boxShadow: active
                 ? const [
                     BoxShadow(
@@ -608,8 +613,9 @@ class _AddButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return Material(
-      color: Sf.brand500,
+      color: brand.brand500,
       borderRadius: BorderRadius.circular(11),
       child: InkWell(
         borderRadius: BorderRadius.circular(11),
@@ -618,7 +624,7 @@ class _AddButton extends StatelessWidget {
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            color: Sf.brand500,
+            color: brand.brand500,
             borderRadius: BorderRadius.circular(11),
             boxShadow: const [
               BoxShadow(
@@ -648,9 +654,10 @@ class _Stepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: Sf.brand50,
+        color: brand.brand50,
         borderRadius: BorderRadius.circular(11),
         border: Border.all(color: const Color(0xFFF1D6B3)),
       ),
@@ -663,7 +670,7 @@ class _Stepper extends StatelessWidget {
             child: Text(
               '$quantity',
               textAlign: TextAlign.center,
-              style: Sf.body(14, weight: FontWeight.w700, color: Sf.brand700),
+              style: Sf.body(14, weight: FontWeight.w700, color: brand.brand700),
             ),
           ),
           _StepButton(icon: Icons.add_rounded, onTap: onIncrement),
@@ -681,13 +688,14 @@ class _StepButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(11),
       child: SizedBox(
         width: 30,
         height: 32,
-        child: Icon(icon, size: 18, color: Sf.brand700),
+        child: Icon(icon, size: 18, color: brand.brand700),
       ),
     );
   }
@@ -712,11 +720,12 @@ class _CartBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: Sf.brandGradient,
+        gradient: brand.gradient,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: Sf.ctaShadow,
+        boxShadow: brand.ctaShadow,
       ),
       child: Material(
         color: Colors.transparent,
@@ -802,6 +811,7 @@ class _ErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -824,10 +834,10 @@ class _ErrorState extends StatelessWidget {
             const SizedBox(height: 18),
             OutlinedButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded, size: 18, color: Sf.brand600),
+              icon: Icon(Icons.refresh_rounded, size: 18, color: brand.brand600),
               label: Text(
                 'Try again',
-                style: Sf.body(14.5, weight: FontWeight.w600, color: Sf.brand600),
+                style: Sf.body(14.5, weight: FontWeight.w600, color: brand.brand600),
               ),
               style: OutlinedButton.styleFrom(
                 side: const BorderSide(color: Sf.cream300),

@@ -5,6 +5,7 @@ import 'package:web/web.dart' as web;
 
 import '../data/storefront_models.dart';
 import '../data/storefront_repository.dart';
+import '../presentation/storefront_theme.dart';
 
 /// Stable per-browsing-session id for analytics (mirrors the web storefront's
 /// sessionStorage `fb_session_id`).
@@ -36,6 +37,16 @@ final storeBrandingProvider =
     FutureProvider.autoDispose.family<StoreBranding, String>(
   (ref, slug) => ref.watch(storefrontRepositoryProvider).branding(slug),
 );
+
+/// The resolved brand palette for the storefront, derived from the tenant's
+/// `primaryColor`. Synchronous and always non-null: it falls back to the default
+/// terracotta while branding is still loading or when the tenant set no colour,
+/// so every storefront widget can `ref.watch` a palette without a loading state.
+final brandPaletteProvider =
+    Provider.autoDispose.family<BrandPalette, String>((ref, slug) {
+  final branding = ref.watch(storeBrandingProvider(slug)).valueOrNull;
+  return BrandPalette.fromHex(branding?.primaryColor);
+});
 
 /// Full menu (categories + uncategorized).
 final storeMenuProvider =

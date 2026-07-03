@@ -58,6 +58,7 @@ class _GiftBrowseState extends ConsumerState<GiftBrowse> {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final packagesAsync = ref.watch(storeGiftPackagesProvider(widget.slug));
     final symbol = ref.watch(storeBrandingProvider(widget.slug)).maybeWhen(
           data: (b) => b.currencySymbol,
@@ -69,21 +70,25 @@ class _GiftBrowseState extends ConsumerState<GiftBrowse> {
         _Header(onExit: widget.onExit),
         Expanded(
           child: packagesAsync.when(
-            loading: () => const Center(
-              child: CircularProgressIndicator(color: Sf.brand500),
+            loading: () => Center(
+              child: CircularProgressIndicator(color: brand.brand500),
             ),
             error: (err, _) => _ErrorState(
               onRetry: () =>
                   ref.invalidate(storeGiftPackagesProvider(widget.slug)),
             ),
-            data: (packages) => _content(packages, symbol),
+            data: (packages) => _content(packages, symbol, brand),
           ),
         ),
       ],
     );
   }
 
-  Widget _content(List<PublicGiftPackage> packages, String symbol) {
+  Widget _content(
+    List<PublicGiftPackage> packages,
+    String symbol,
+    BrandPalette brand,
+  ) {
     if (packages.isEmpty) {
       return const _EmptyState(
         title: 'No gift packages yet',
@@ -119,7 +124,7 @@ class _GiftBrowseState extends ConsumerState<GiftBrowse> {
                       itemCount: filtered.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 14),
                       itemBuilder: (_, i) =>
-                          _packageCard(filtered[i], symbol),
+                          _packageCard(filtered[i], symbol, brand),
                     ),
             ),
           ],
@@ -165,7 +170,11 @@ class _GiftBrowseState extends ConsumerState<GiftBrowse> {
     );
   }
 
-  Widget _packageCard(PublicGiftPackage pkg, String symbol) {
+  Widget _packageCard(
+    PublicGiftPackage pkg,
+    String symbol,
+    BrandPalette brand,
+  ) {
     final qty = widget.quantityOf(pkg.id);
     final discounted =
         pkg.compareAtPrice != null && pkg.compareAtPrice! > pkg.price;
@@ -231,7 +240,7 @@ class _GiftBrowseState extends ConsumerState<GiftBrowse> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      SfPriceText(pkg.price, symbol: symbol, size: 20, color: Sf.brand600),
+                      SfPriceText(pkg.price, symbol: symbol, size: 20, color: brand.brand600),
                       if (discounted) ...[
                         const SizedBox(width: 8),
                         Padding(
@@ -250,7 +259,7 @@ class _GiftBrowseState extends ConsumerState<GiftBrowse> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  _addControl(pkg, qty),
+                  _addControl(pkg, qty, brand),
                 ],
               ),
             ),
@@ -260,7 +269,7 @@ class _GiftBrowseState extends ConsumerState<GiftBrowse> {
     );
   }
 
-  Widget _addControl(PublicGiftPackage pkg, int qty) {
+  Widget _addControl(PublicGiftPackage pkg, int qty, BrandPalette brand) {
     if (qty == 0) {
       return SfPrimaryButton(
         label: 'Add to cart',
@@ -285,7 +294,7 @@ class _GiftBrowseState extends ConsumerState<GiftBrowse> {
             child: Text(
               '$qty in cart',
               textAlign: TextAlign.center,
-              style: Sf.body(14.5, weight: FontWeight.w700, color: Sf.brand600),
+              style: Sf.body(14.5, weight: FontWeight.w700, color: brand.brand600),
             ),
           ),
           GiftStepperButton(
@@ -377,11 +386,12 @@ class _CartBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: Sf.brandGradient,
+        gradient: brand.gradient,
         borderRadius: BorderRadius.circular(Sf.radiusInput),
-        boxShadow: Sf.ctaShadow,
+        boxShadow: brand.ctaShadow,
       ),
       child: Material(
         color: Colors.transparent,
@@ -453,6 +463,7 @@ class GiftCart extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final brand = BrandScope.of(context);
     final symbol = ref.watch(storeBrandingProvider(slug)).maybeWhen(
           data: (b) => b.currencySymbol,
           orElse: () => '₵',
@@ -488,7 +499,7 @@ class GiftCart extends ConsumerWidget {
               Text('Your gift order', style: Sf.display(24)),
               const SizedBox(height: 16),
               for (final line in lines) ...[
-                _cartLine(line, symbol),
+                _cartLine(line, symbol, brand),
                 const SizedBox(height: 12),
               ],
               const SizedBox(height: 4),
@@ -500,7 +511,7 @@ class GiftCart extends ConsumerWidget {
     );
   }
 
-  Widget _cartLine(GiftCartLine line, String symbol) {
+  Widget _cartLine(GiftCartLine line, String symbol, BrandPalette brand) {
     final pkg = line.package;
     return SfCard(
       padding: const EdgeInsets.all(12),
@@ -572,7 +583,7 @@ class GiftCart extends ConsumerWidget {
                       onTap: () => onBump(pkg.id, 1),
                     ),
                     const Spacer(),
-                    SfPriceText(line.lineTotal, symbol: symbol, size: 16, color: Sf.brand600),
+                    SfPriceText(line.lineTotal, symbol: symbol, size: 16, color: brand.brand600),
                   ],
                 ),
               ],
@@ -663,6 +674,7 @@ class _ErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 36),
@@ -686,14 +698,14 @@ class _ErrorState extends StatelessWidget {
             OutlinedButton(
               onPressed: onRetry,
               style: OutlinedButton.styleFrom(
-                foregroundColor: Sf.brand600,
+                foregroundColor: brand.brand600,
                 side: const BorderSide(color: Sf.cream300),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(Sf.radiusInput),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
               ),
-              child: Text('Retry', style: Sf.body(14.5, weight: FontWeight.w600, color: Sf.brand600)),
+              child: Text('Retry', style: Sf.body(14.5, weight: FontWeight.w600, color: brand.brand600)),
             ),
           ],
         ),

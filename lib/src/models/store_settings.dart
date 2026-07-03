@@ -54,6 +54,7 @@ class StoreSettings {
     this.phone,
     this.email,
     this.logo,
+    this.primaryColor,
     this.receiptHeader,
     this.receiptFooter,
     this.wifiName,
@@ -99,6 +100,10 @@ class StoreSettings {
   final String? phone;
   final String? email;
   final String? logo;
+
+  /// Tenant brand colour for the public storefront, stored as a `#RRGGBB` hex
+  /// string. Null means the storefront uses its default terracotta palette.
+  final String? primaryColor;
   final String? receiptHeader;
   final String? receiptFooter;
 
@@ -186,6 +191,7 @@ class StoreSettings {
         phone: asStringOrNull(json['phone']),
         email: asStringOrNull(json['email']),
         logo: asStringOrNull(json['logo']),
+        primaryColor: asStringOrNull(json['primaryColor']),
         receiptHeader: asStringOrNull(json['receiptHeader']),
         receiptFooter: asStringOrNull(json['receiptFooter']),
         wifiName: asStringOrNull(json['wifiName']),
@@ -247,6 +253,7 @@ class StoreSettings {
         phone: phone,
         email: email,
         logo: logo,
+        primaryColor: primaryColor,
         receiptHeader: receiptHeader,
         receiptFooter: receiptFooter,
         wifiName: wifiName,

@@ -167,6 +167,7 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
   // ---- delivery date --------------------------------------------------------
 
   Future<void> _pickDeliveryDate() async {
+    final brand = BrandScope.of(context);
     final now = DateTime.now();
     final initial = _deliveryDate != null
         ? (DateTime.tryParse(_deliveryDate!) ?? now)
@@ -178,8 +179,8 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
       lastDate: now.add(const Duration(days: 365)),
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.light(
-            primary: Sf.brand500,
+          colorScheme: ColorScheme.light(
+            primary: brand.brand500,
             onPrimary: Colors.white,
             onSurface: Sf.ink900,
           ),
@@ -312,6 +313,7 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final branding = ref.watch(storeBrandingProvider(widget.slug)).maybeWhen(
           data: (b) => b,
           orElse: () => null,
@@ -468,11 +470,11 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
               const SizedBox(height: 14),
 
               // 4. Coupon
-              _couponCard(symbol),
+              _couponCard(symbol, brand),
               const SizedBox(height: 14),
 
               // 5. Summary
-              _summaryCard(symbol),
+              _summaryCard(symbol, brand),
               const SizedBox(height: 14),
 
               // 6. Payment method
@@ -547,7 +549,7 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
     );
   }
 
-  Widget _couponCard(String symbol) {
+  Widget _couponCard(String symbol, BrandPalette brand) {
     final applied = _coupon?.valid ?? false;
     return SfCard(
       padding: const EdgeInsets.all(16),
@@ -560,11 +562,11 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.local_offer_outlined, size: 17, color: Sf.brand600),
+                    Icon(Icons.local_offer_outlined, size: 17, color: brand.brand600),
                     const SizedBox(width: 8),
                     Text(
                       'Have a coupon code?',
-                      style: Sf.body(14, weight: FontWeight.w600, color: Sf.brand600),
+                      style: Sf.body(14, weight: FontWeight.w600, color: brand.brand600),
                     ),
                   ],
                 ),
@@ -586,7 +588,7 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
                         enabled: !applied,
                         onChanged: (_) => setState(() {}),
                         style: Sf.body(14.5, weight: FontWeight.w600, color: Sf.ink900),
-                        cursorColor: Sf.brand500,
+                        cursorColor: brand.brand500,
                         decoration: InputDecoration(
                           isDense: true,
                           hintText: 'Enter code',
@@ -601,7 +603,7 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(Sf.radiusInput),
-                            borderSide: const BorderSide(color: Sf.brand500, width: 2),
+                            borderSide: BorderSide(color: brand.brand500, width: 2),
                           ),
                           disabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(Sf.radiusInput),
@@ -675,7 +677,7 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
     );
   }
 
-  Widget _summaryCard(String symbol) {
+  Widget _summaryCard(String symbol, BrandPalette brand) {
     return SfCard(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -747,7 +749,7 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
             children: [
               Text('Total', style: Sf.display(17)),
               const Spacer(),
-              SfPriceText(_total, symbol: symbol, size: 24, color: Sf.brand600),
+              SfPriceText(_total, symbol: symbol, size: 24, color: brand.brand600),
             ],
           ),
         ],
@@ -911,6 +913,7 @@ class _SecondaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final enabled = onTap != null && !loading;
     return Opacity(
       opacity: enabled ? 1 : 0.5,
@@ -927,16 +930,16 @@ class _SecondaryButton extends StatelessWidget {
               border: Border.all(color: Sf.cream300, width: 1.5),
             ),
             child: loading
-                ? const SizedBox(
+                ? SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation(Sf.brand500),
+                      valueColor: AlwaysStoppedAnimation(brand.brand500),
                     ),
                   )
                 : Text(label,
-                    style: Sf.body(14, weight: FontWeight.w700, color: Sf.brand600)),
+                    style: Sf.body(14, weight: FontWeight.w700, color: brand.brand600)),
           ),
         ),
       ),

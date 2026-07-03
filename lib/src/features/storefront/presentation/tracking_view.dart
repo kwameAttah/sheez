@@ -46,6 +46,7 @@ class TrackingView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final brand = BrandScope.of(context);
     final args = (slug: slug, orderNumber: orderNumber);
     final tracking = ref.watch(_orderTrackingProvider(args));
     final symbol = ref.watch(storeBrandingProvider(slug)).maybeWhen(
@@ -62,9 +63,9 @@ class TrackingView extends ConsumerWidget {
             _Header(orderNumber: orderNumber, onBack: onBack),
             Expanded(
               child: tracking.when(
-                loading: () => const Center(
+                loading: () => Center(
                   child: CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation(Sf.brand500),
+                    valueColor: AlwaysStoppedAnimation(brand.brand500),
                   ),
                 ),
                 error: (_, __) => _ErrorState(
@@ -293,6 +294,7 @@ class _TimelineNode extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final isFuture = state == _NodeState.future;
     final subtitle = switch (state) {
       _NodeState.now when time == null => 'In progress…',
@@ -312,7 +314,7 @@ class _TimelineNode extends StatelessWidget {
                   child: Container(
                     width: 2,
                     margin: const EdgeInsets.symmetric(vertical: 2),
-                    color: connectorDone ? Sf.brand400 : Sf.cream200,
+                    color: connectorDone ? brand.brand400 : Sf.cream200,
                   ),
                 ),
             ],
@@ -353,14 +355,15 @@ class _Node extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     switch (state) {
       case _NodeState.done:
         return Container(
           width: 28,
           height: 28,
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Sf.brand500,
+            color: brand.brand500,
           ),
           child: const Icon(Icons.check_rounded, color: Colors.white, size: 16),
         );
@@ -403,7 +406,9 @@ class _PulsingNodeState extends State<_PulsingNode>
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
+  Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
+    return SizedBox(
         width: 28,
         height: 28,
         child: Stack(
@@ -420,7 +425,7 @@ class _PulsingNodeState extends State<_PulsingNode>
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: Sf.brand500.withValues(alpha: (0.5 * (1 - t)).clamp(0.0, 1.0)),
+                        color: brand.brand500.withValues(alpha: (0.5 * (1 - t)).clamp(0.0, 1.0)),
                         blurRadius: 0,
                         spreadRadius: 9 * t,
                       ),
@@ -434,22 +439,23 @@ class _PulsingNodeState extends State<_PulsingNode>
               height: 28,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Sf.brand50,
-                border: Border.all(color: Sf.brand500, width: 2),
+                color: brand.brand50,
+                border: Border.all(color: brand.brand500, width: 2),
               ),
               alignment: Alignment.center,
               child: Container(
                 width: 11,
                 height: 11,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Sf.brand500,
+                  color: brand.brand500,
                 ),
               ),
             ),
           ],
         ),
       );
+  }
 }
 
 class _CancelledCard extends StatelessWidget {

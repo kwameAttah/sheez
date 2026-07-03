@@ -57,13 +57,20 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Sf.cream50,
-      body: SafeArea(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 240),
-          switchInCurve: Curves.easeOut,
-          child: KeyedSubtree(key: ValueKey(_view), child: _current()),
+    // Resolve the tenant brand palette once and expose it to every storefront
+    // view/widget via BrandScope. Falls back to the default terracotta while
+    // branding loads or when the tenant set no colour.
+    final palette = ref.watch(brandPaletteProvider(widget.slug));
+    return BrandScope(
+      palette: palette,
+      child: Scaffold(
+        backgroundColor: Sf.cream50,
+        body: SafeArea(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 240),
+            switchInCurve: Curves.easeOut,
+            child: KeyedSubtree(key: ValueKey(_view), child: _current()),
+          ),
         ),
       ),
     );
@@ -141,6 +148,7 @@ class _WelcomeView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final branding = ref.watch(storeBrandingProvider(slug)).valueOrNull;
     final features = ref.watch(storeFeaturesProvider(slug)).valueOrNull;
+    final brand = BrandScope.of(context);
 
     // While features load, default to showing ordering (avoids a blank flash).
     final showOrder = features?.ordering ?? true;
@@ -154,7 +162,7 @@ class _WelcomeView extends ConsumerWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _logo(branding),
+            _logo(branding, brand),
             const SizedBox(height: 18),
             Text(branding?.name ?? 'Welcome',
                 textAlign: TextAlign.center, style: Sf.display(30)),
@@ -189,7 +197,7 @@ class _WelcomeView extends ConsumerWidget {
                 style: Sf.body(14.5, color: Sf.ink600, height: 1.5),
               )
             else ...[
-              if (showOrder) _hero(onPlaceOrder),
+              if (showOrder) _hero(onPlaceOrder, brand),
               if (showOrder && (showGift || showFeedback)) const SizedBox(height: 14),
               if (showGift || showFeedback)
                 Row(
@@ -220,24 +228,45 @@ class _WelcomeView extends ConsumerWidget {
                   ],
                 ),
             ],
+            const SizedBox(height: 30),
+            _poweredBy(brand),
           ],
         ),
       ),
     );
   }
 
-  Widget _logo(StoreBranding? branding) {
+  /// Storefront footer — platform attribution. Mirrors the legacy web
+  /// storefront's "Powered by gofoodbase" line, with the wordmark in the
+  /// tenant's brand colour.
+  Widget _poweredBy(BrandPalette brand) {
+    return Text.rich(
+      TextSpan(
+        text: 'Powered by ',
+        style: Sf.body(12, color: Sf.ink400),
+        children: [
+          TextSpan(
+            text: 'gofoodbase',
+            style: Sf.body(12, weight: FontWeight.w700, color: brand.brand500),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.center,
+    );
+  }
+
+  Widget _logo(StoreBranding? branding, BrandPalette brand) {
     if (branding?.logo != null && branding!.logo!.isNotEmpty) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(26),
         child: Image.network(branding.logo!, width: 92, height: 92, fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => _monogram(branding)),
+            errorBuilder: (_, __, ___) => _monogram(branding, brand)),
       );
     }
-    return _monogram(branding);
+    return _monogram(branding, brand);
   }
 
-  Widget _monogram(StoreBranding? branding) {
+  Widget _monogram(StoreBranding? branding, BrandPalette brand) {
     final name = branding?.name ?? 'Store';
     final parts = name.trim().split(RegExp(r'\s+'));
     final initials = (parts.length >= 2
@@ -249,25 +278,25 @@ class _WelcomeView extends ConsumerWidget {
       height: 92,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        gradient: Sf.brandGradient,
+        gradient: brand.gradient,
         borderRadius: BorderRadius.circular(26),
-        boxShadow: Sf.ctaShadow,
+        boxShadow: brand.ctaShadow,
       ),
       child: Text(initials,
           style: Sf.display(30, color: Colors.white, letterSpacing: 0)),
     );
   }
 
-  Widget _hero(VoidCallback onTap) {
+  Widget _hero(VoidCallback onTap, BrandPalette brand) {
     return InkWell(
       borderRadius: BorderRadius.circular(Sf.radiusCard),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          gradient: Sf.brandGradient,
+          gradient: brand.gradient,
           borderRadius: BorderRadius.circular(Sf.radiusCard),
-          boxShadow: Sf.ctaShadow,
+          boxShadow: brand.ctaShadow,
         ),
         child: Row(
           children: [

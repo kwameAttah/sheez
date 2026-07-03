@@ -136,6 +136,7 @@ class StoreBranding {
     required this.currencySymbol,
     this.phone,
     this.logo,
+    this.primaryColor,
     this.onlinePayEnabled = false,
     this.paystackGatewayEnabled = false,
     this.paystackPublicKey,
@@ -145,6 +146,11 @@ class StoreBranding {
   final String currencySymbol;
   final String? phone;
   final String? logo;
+
+  /// Tenant brand colour as a `#RRGGBB` hex string (or null → storefront uses
+  /// its default terracotta). Kept as a String here to keep this data layer
+  /// free of a Flutter import; parsed to a `Color` in `storefront_theme.dart`.
+  final String? primaryColor;
   final bool onlinePayEnabled;
   final bool paystackGatewayEnabled;
   final String? paystackPublicKey;
@@ -160,6 +166,7 @@ class StoreBranding {
         currencySymbol: (json['currencySymbol'] ?? '₵').toString(),
         phone: asStringOrNull(json['phone']),
         logo: asStringOrNull(json['logo']),
+        primaryColor: asStringOrNull(json['primaryColor']),
         onlinePayEnabled: asBool(json['onlinePayEnabled']),
         paystackGatewayEnabled: asBool(json['paystackGatewayEnabled']),
         paystackPublicKey: asStringOrNull(json['paystackPublicKey']),

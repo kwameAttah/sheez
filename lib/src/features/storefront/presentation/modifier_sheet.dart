@@ -16,6 +16,11 @@ Future<List<SelectedModifier>?> showModifierSheet(
   MenuProduct product, {
   required String symbol,
 }) {
+  // Capture the tenant palette from the storefront-tree context *before*
+  // opening the sheet — the sheet content mounts under the root Navigator,
+  // outside BrandScope, so resolving it inside the builder would fall back to
+  // the default palette.
+  final brand = BrandScope.of(context);
   return showModalBottomSheet<List<SelectedModifier>>(
     context: context,
     isScrollControlled: true,
@@ -24,15 +29,21 @@ Future<List<SelectedModifier>?> showModifierSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (_) => _ModifierSheet(product: product, symbol: symbol),
+    builder: (_) =>
+        _ModifierSheet(product: product, symbol: symbol, brand: brand),
   );
 }
 
 class _ModifierSheet extends StatefulWidget {
-  const _ModifierSheet({required this.product, required this.symbol});
+  const _ModifierSheet({
+    required this.product,
+    required this.symbol,
+    required this.brand,
+  });
 
   final MenuProduct product;
   final String symbol;
+  final BrandPalette brand;
 
   @override
   State<_ModifierSheet> createState() => _ModifierSheetState();
@@ -235,12 +246,12 @@ class _ModifierSheetState extends State<_ModifierSheet> {
   Widget _requiredPill() => Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
         decoration: BoxDecoration(
-          color: Sf.brand50,
+          color: widget.brand.brand50,
           borderRadius: BorderRadius.circular(Sf.radiusPill),
         ),
         child: Text(
           'Required',
-          style: Sf.body(11, weight: FontWeight.w700, color: Sf.brand700),
+          style: Sf.body(11, weight: FontWeight.w700, color: widget.brand.brand700),
         ),
       );
 
@@ -300,16 +311,16 @@ class _ModifierSheetState extends State<_ModifierSheet> {
         height: 21,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: on ? Sf.brand500 : Sf.cream300, width: 2),
+          border: Border.all(color: on ? widget.brand.brand500 : Sf.cream300, width: 2),
         ),
         child: on
             ? Center(
                 child: Container(
                   width: 9,
                   height: 9,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Sf.brand500,
+                    color: widget.brand.brand500,
                   ),
                 ),
               )
@@ -320,9 +331,9 @@ class _ModifierSheetState extends State<_ModifierSheet> {
         width: 21,
         height: 21,
         decoration: BoxDecoration(
-          color: on ? Sf.brand500 : Sf.surface,
+          color: on ? widget.brand.brand500 : Sf.surface,
           borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: on ? Sf.brand500 : Sf.cream300, width: 2),
+          border: Border.all(color: on ? widget.brand.brand500 : Sf.cream300, width: 2),
         ),
         child: on
             ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)

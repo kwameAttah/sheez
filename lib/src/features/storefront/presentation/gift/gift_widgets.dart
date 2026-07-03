@@ -112,6 +112,7 @@ class GiftField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final hasError = error != null && error!.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -134,7 +135,7 @@ class GiftField extends StatelessWidget {
           onChanged: onChanged,
           textCapitalization: textCapitalization,
           style: Sf.body(15, color: Sf.ink900),
-          cursorColor: Sf.brand500,
+          cursorColor: brand.brand500,
           decoration: InputDecoration(
             isDense: true,
             hintText: hint,
@@ -145,7 +146,7 @@ class GiftField extends StatelessWidget {
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             enabledBorder: _border(hasError ? Sf.danger : Sf.cream200),
-            focusedBorder: _border(hasError ? Sf.danger : Sf.brand500, width: 2),
+            focusedBorder: _border(hasError ? Sf.danger : brand.brand500, width: 2),
           ),
         ),
         if (hasError) ...[
@@ -222,6 +223,7 @@ class GiftFilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -230,7 +232,7 @@ class GiftFilterPill extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
           decoration: BoxDecoration(
-            gradient: selected ? Sf.brandGradient : null,
+            gradient: selected ? brand.gradient : null,
             color: selected ? null : Sf.surface,
             borderRadius: BorderRadius.circular(Sf.radiusPill),
             border: Border.all(
@@ -270,13 +272,14 @@ class GiftStepperButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final enabled = onTap != null;
     return Opacity(
       opacity: enabled ? 1 : 0.5,
       child: DecoratedBox(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: filled ? Sf.brandGradient : null,
+          gradient: filled ? brand.gradient : null,
           color: filled ? null : Sf.surface,
           border: filled ? null : Border.all(color: Sf.cream300, width: 1.5),
         ),
@@ -309,15 +312,18 @@ class GiftSaveBadge extends StatelessWidget {
   final int percent;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: Sf.brand500,
-          borderRadius: BorderRadius.circular(Sf.radiusPill),
-        ),
-        child: Text(
-          'Save $percent%',
-          style: Sf.body(11, weight: FontWeight.w700, color: Colors.white),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: brand.brand500,
+        borderRadius: BorderRadius.circular(Sf.radiusPill),
+      ),
+      child: Text(
+        'Save $percent%',
+        style: Sf.body(11, weight: FontWeight.w700, color: Colors.white),
+      ),
+    );
+  }
 }

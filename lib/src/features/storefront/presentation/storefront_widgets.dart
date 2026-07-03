@@ -46,14 +46,15 @@ class SfPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final enabled = onPressed != null && !loading;
     return Opacity(
       opacity: enabled ? 1 : .55,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: Sf.brandGradient,
+          gradient: brand.gradient,
           borderRadius: BorderRadius.circular(Sf.radiusInput),
-          boxShadow: enabled ? Sf.ctaShadow : null,
+          boxShadow: enabled ? brand.ctaShadow : null,
         ),
         child: Material(
           color: Colors.transparent,

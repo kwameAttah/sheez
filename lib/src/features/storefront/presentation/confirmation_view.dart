@@ -76,6 +76,7 @@ class _ConfirmationViewState extends ConsumerState<ConfirmationView> {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final order = widget.order;
     final symbol = ref.watch(storeBrandingProvider(widget.slug)).maybeWhen(
           data: (b) => b.currencySymbol,
@@ -132,7 +133,7 @@ class _ConfirmationViewState extends ConsumerState<ConfirmationView> {
                         order.total,
                         symbol: symbol,
                         size: 30,
-                        color: Sf.brand600,
+                        color: brand.brand600,
                       ),
                     ],
                   ),
@@ -206,18 +207,19 @@ class _StatusBadgeState extends State<_StatusBadge>
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final gradient = widget.pending
-        ? const LinearGradient(
+        ? LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Sf.brand400, Sf.brand600],
+            colors: [brand.brand400, brand.brand600],
           )
         : const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [Sf.sage500, Sf.sage700],
           );
-    final ringColor = widget.pending ? Sf.brand400 : Sf.sage600;
+    final ringColor = widget.pending ? brand.brand400 : Sf.sage600;
     final glow = widget.pending
         ? const Color(0x52D8650F)
         : const Color(0x66456B50);

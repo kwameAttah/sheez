@@ -76,6 +76,7 @@ class _GiftConfirmationState extends ConsumerState<GiftConfirmation> {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final order = widget.order;
     final detail = widget.detail;
     final symbol = ref.watch(storeBrandingProvider(widget.slug)).maybeWhen(
@@ -104,7 +105,7 @@ class _GiftConfirmationState extends ConsumerState<GiftConfirmation> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (!pending) ...[
-                  const Icon(Icons.favorite_rounded, size: 15, color: Sf.brand500),
+                  Icon(Icons.favorite_rounded, size: 15, color: brand.brand500),
                   const SizedBox(width: 6),
                 ],
                 Flexible(
@@ -117,7 +118,7 @@ class _GiftConfirmationState extends ConsumerState<GiftConfirmation> {
               ],
             ),
             const SizedBox(height: 22),
-            _summaryCard(order, detail, symbol),
+            _summaryCard(order, detail, symbol, brand),
             const SizedBox(height: 20),
             if (pending) ...[
               SfPrimaryButton(
@@ -154,6 +155,7 @@ class _GiftConfirmationState extends ConsumerState<GiftConfirmation> {
     GiftOrderResponse order,
     PlacedGiftDetail detail,
     String symbol,
+    BrandPalette brand,
   ) {
     return SfCard(
       padding: const EdgeInsets.all(20),
@@ -168,7 +170,7 @@ class _GiftConfirmationState extends ConsumerState<GiftConfirmation> {
                 const SizedBox(height: 4),
                 Text(
                   order.orderNumber,
-                  style: Sf.display(22, color: Sf.brand600, letterSpacing: 0.2),
+                  style: Sf.display(22, color: brand.brand600, letterSpacing: 0.2),
                 ),
               ],
             ),
@@ -295,7 +297,7 @@ class _GiftConfirmationState extends ConsumerState<GiftConfirmation> {
             children: [
               Text('Total', style: Sf.display(17)),
               const Spacer(),
-              SfPriceText(order.total, symbol: symbol, size: 22, color: Sf.brand600),
+              SfPriceText(order.total, symbol: symbol, size: 22, color: brand.brand600),
             ],
           ),
         ],
@@ -331,18 +333,19 @@ class _StatusBadgeState extends State<_StatusBadge>
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final gradient = widget.pending
-        ? const LinearGradient(
+        ? LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Sf.brand400, Sf.brand600],
+            colors: [brand.brand400, brand.brand600],
           )
         : const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [Sf.sage500, Sf.sage700],
           );
-    final ringColor = widget.pending ? Sf.brand400 : Sf.sage600;
+    final ringColor = widget.pending ? brand.brand400 : Sf.sage600;
     final glow =
         widget.pending ? const Color(0x52D8650F) : const Color(0x66456B50);
 

@@ -33,15 +33,16 @@ class FeedbackView extends ConsumerStatefulWidget {
 class _FeedbackViewState extends ConsumerState<FeedbackView> {
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final form = ref.watch(storeFeedbackFormProvider(widget.slug));
 
     return ColoredBox(
       color: Sf.cream50,
       child: SafeArea(
         child: form.when(
-          loading: () => const Center(
+          loading: () => Center(
             child: CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation(Sf.brand500),
+              valueColor: AlwaysStoppedAnimation(brand.brand500),
             ),
           ),
           error: (_, __) => _MessageState(
@@ -359,6 +360,7 @@ class _QuestionView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final progress = (index + 1) / total;
 
     return Column(
@@ -374,7 +376,7 @@ class _QuestionView extends StatelessWidget {
               value: progress,
               minHeight: 6,
               backgroundColor: Sf.cream200,
-              valueColor: const AlwaysStoppedAnimation(Sf.brand500),
+              valueColor: AlwaysStoppedAnimation(brand.brand500),
             ),
           ),
         ),
@@ -494,7 +496,8 @@ class _IconCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tint = _sentimentColor(option.sentiment);
+    final brand = BrandScope.of(context);
+    final tint = _sentimentColor(option.sentiment, brand);
     final emoji = _emojiFor(option.iconName);
 
     return AnimatedScale(
@@ -505,7 +508,7 @@ class _IconCard extends StatelessWidget {
         opacity: dimmed ? 0.5 : 1,
         duration: const Duration(milliseconds: 180),
         child: Material(
-          color: isSelected ? _tintBg(tint) : Sf.surface,
+          color: isSelected ? _tintBg(tint, brand) : Sf.surface,
           borderRadius: BorderRadius.circular(Sf.radiusCard),
           child: InkWell(
             borderRadius: BorderRadius.circular(Sf.radiusCard),
@@ -545,14 +548,14 @@ class _IconCard extends StatelessWidget {
   }
 
   /// A faint sentiment-tinted background for the selected card.
-  Color _tintBg(Color tint) {
+  Color _tintBg(Color tint, BrandPalette brand) {
     switch (option.sentiment) {
       case 'POSITIVE':
         return Sf.sage50;
       case 'NEGATIVE':
         return Sf.danger.withValues(alpha: 0.08);
       default:
-        return Sf.brand50;
+        return brand.brand50;
     }
   }
 }
@@ -569,6 +572,7 @@ class _RatingSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
     final locked = selected != null;
     return Column(
       children: [
@@ -591,7 +595,7 @@ class _RatingSelector extends StatelessWidget {
                       locked && n <= selected!
                           ? Icons.star_rounded
                           : Icons.star_outline_rounded,
-                      color: locked && n <= selected! ? Sf.brand500 : Sf.cream300,
+                      color: locked && n <= selected! ? brand.brand500 : Sf.cream300,
                     ),
                   ),
                 ),
@@ -766,12 +770,14 @@ class _SubmittingState extends StatelessWidget {
   const _SubmittingState();
 
   @override
-  Widget build(BuildContext context) => Center(
+  Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
+    return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation(Sf.brand500),
+            CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation(brand.brand500),
             ),
             const SizedBox(height: 18),
             Text('Submitting your feedback…',
@@ -779,6 +785,7 @@ class _SubmittingState extends StatelessWidget {
           ],
         ),
       );
+  }
 }
 
 /// The sage-check thank-you screen (mirrors the confirmation view's success
@@ -1040,7 +1047,9 @@ class _SfTextField extends StatelessWidget {
   final bool autofocus;
 
   @override
-  Widget build(BuildContext context) => TextField(
+  Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
+    return TextField(
         controller: controller,
         autofocus: autofocus,
         maxLines: 4,
@@ -1063,10 +1072,11 @@ class _SfTextField extends StatelessWidget {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(Sf.radiusInput),
-            borderSide: const BorderSide(color: Sf.brand400, width: 1.5),
+            borderSide: BorderSide(color: brand.brand400, width: 1.5),
           ),
         ),
       );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1074,14 +1084,14 @@ class _SfTextField extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// Sentiment → tint: POSITIVE→sage, NEUTRAL→brand, NEGATIVE→danger.
-Color _sentimentColor(String sentiment) {
+Color _sentimentColor(String sentiment, BrandPalette brand) {
   switch (sentiment) {
     case 'POSITIVE':
       return Sf.sage600;
     case 'NEGATIVE':
       return Sf.danger;
     default:
-      return Sf.brand500;
+      return brand.brand500;
   }
 }
 

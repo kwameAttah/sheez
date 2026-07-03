@@ -58,6 +58,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       TextEditingController(text: widget.settings.taxRate.toString());
 
   late bool _taxEnabled = widget.settings.taxEnabled;
+  // Brand colour for the public storefront ('#RRGGBB', or null = default look).
+  late String? _primaryColor = widget.settings.primaryColor;
   late OrderType _defaultOrderType = widget.settings.posDefaultOrderType;
   late PaymentMethod _defaultPayment = widget.settings.posDefaultPayment;
   late String _soundName = widget.settings.posOnlineOrderSoundName;
@@ -151,6 +153,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       'wifiName': _wifiName.text.trim(),
       'wifiPassword': _wifiPassword.text.trim(),
       'currencySymbol': _symbol.text.trim(),
+      'primaryColor': _primaryColor,
       'taxRate': double.tryParse(_taxRate.text.trim()) ?? 0,
       'taxEnabled': _taxEnabled,
       'posDefaultOrderType': _defaultOrderType.wire,
@@ -191,6 +194,13 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               _field('Address', _address),
               _field('Phone', _phone, keyboard: TextInputType.phone),
               _field('Email', _email, keyboard: TextInputType.emailAddress),
+            ]),
+            const SizedBox(height: 16),
+            _section('Storefront branding', [
+              _BrandColorField(
+                initial: _primaryColor,
+                onChanged: (v) => _primaryColor = v,
+              ),
             ]),
             const SizedBox(height: 16),
             _section('Customer Wi-Fi', [
@@ -591,6 +601,161 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Brand-colour picker for the public storefront. A row of preset swatches plus
+/// a "Default" chip (clears back to the standard terracotta) and an optional
+/// hex field for a custom colour. Reports the chosen `#RRGGBB` (or null) via
+/// [onChanged]; the parent form persists it as `primaryColor`. Self-contained
+/// so it holds its own selection state without rebuilding the whole form.
+class _BrandColorField extends StatefulWidget {
+  const _BrandColorField({required this.initial, required this.onChanged});
+
+  final String? initial;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  State<_BrandColorField> createState() => _BrandColorFieldState();
+}
+
+class _BrandColorFieldState extends State<_BrandColorField> {
+  // Curated storefront-friendly presets; the first is the storefront default.
+  static const _presets = <String>[
+    '#EE8420', // terracotta (default)
+    '#E4572E',
+    '#C0492F',
+    '#D81E5B',
+    '#7A4FB5',
+    '#3E7CB1',
+    '#2A9D8F',
+    '#43936C',
+    '#6E9A77',
+    '#D68910',
+    '#1F2933',
+  ];
+
+  late String? _value = _normalize(widget.initial);
+  late final _hex = TextEditingController(text: _value ?? '');
+
+  static String? _normalize(String? hex) {
+    if (hex == null) return null;
+    var h = hex.trim().toUpperCase();
+    if (!h.startsWith('#')) h = '#$h';
+    return RegExp(r'^#[0-9A-F]{6}$').hasMatch(h) ? h : null;
+  }
+
+  static Color _colorOf(String hex) =>
+      Color(int.parse('FF${hex.substring(1)}', radix: 16));
+
+  void _select(String? hex) {
+    setState(() {
+      _value = hex;
+      _hex.text = hex ?? '';
+    });
+    widget.onChanged(hex);
+  }
+
+  void _onHexChanged(String raw) {
+    final normalized = _normalize(raw);
+    if (normalized != null && normalized != _value) {
+      setState(() => _value = normalized);
+      widget.onChanged(normalized);
+    }
+  }
+
+  @override
+  void dispose() {
+    _hex.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Sets the accent colour of your public storefront — the splash, '
+          'buttons and menu. Leave on Default to use the standard look.',
+          style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _defaultChip(),
+            for (final hex in _presets) _swatch(hex),
+          ],
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: 180,
+          child: TextField(
+            controller: _hex,
+            onChanged: _onHexChanged,
+            maxLength: 7,
+            decoration: const InputDecoration(
+              labelText: 'Custom hex',
+              hintText: '#EE8420',
+              counterText: '',
+              isDense: true,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _defaultChip() {
+    final selected = _value == null;
+    return GestureDetector(
+      onTap: () => _select(null),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.brand500 : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? AppColors.brand500 : Colors.black26,
+          ),
+        ),
+        child: Text(
+          'Default',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppColors.charcoal700,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _swatch(String hex) {
+    final selected = _value == hex;
+    return GestureDetector(
+      onTap: () => _select(hex),
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: _colorOf(hex),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: selected ? AppColors.charcoal900 : Colors.black12,
+            width: selected ? 3 : 1,
+          ),
+        ),
+        child: selected
+            ? const Icon(Icons.check, color: Colors.white, size: 20)
+            : null,
       ),
     );
   }
