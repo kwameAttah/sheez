@@ -81,6 +81,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posGroupedMenu': widget.settings.posGroupedMenu,
     'modifiersEnabled': widget.settings.modifiersEnabled,
     'kitchenRecipesEnabled': widget.settings.kitchenRecipesEnabled,
+    'financeModuleEnabled': widget.settings.financeModuleEnabled,
     // Persisted with the rest, but rendered in their own dedicated sections
     // (with subtitles / preview) rather than the generic toggle list.
     'customerDisplayEnabled': widget.settings.customerDisplayEnabled,
@@ -103,6 +104,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posGroupedMenu': 'Grouped menu (main-category drill-down)',
     'modifiersEnabled': 'Enable product modifiers',
     'kitchenRecipesEnabled': 'Enable kitchen recipes',
+    'financeModuleEnabled':
+        'Expenses module — track expenses, daily cash, budgets & vendors',
   };
 
   bool _saving = false;

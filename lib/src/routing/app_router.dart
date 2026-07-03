@@ -20,7 +20,11 @@ import '../features/delivery/presentation/delivery_page.dart';
 import '../features/delivery/presentation/delivery_order_create_page.dart';
 import '../features/feedback/presentation/feedback_page.dart';
 import '../features/feedback/presentation/feedback_form_editor_page.dart';
-import '../features/finance/presentation/finance_page.dart';
+import '../features/finance/presentation/budgets_page.dart';
+import '../features/finance/presentation/daily_cash_page.dart';
+import '../features/finance/presentation/expenses_page.dart';
+import '../features/finance/presentation/finance_module_gate.dart';
+import '../features/finance/presentation/vendors_page.dart';
 import '../features/gifts/presentation/gifts_page.dart';
 import '../features/publiclinks/presentation/publiclinks_page.dart';
 import '../features/reports/presentation/reports_page.dart';
@@ -215,10 +219,25 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/customers/groups',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: CustomerGroupsPage())),
+          // Old bookmark path for the former Finance tab — the module is now
+          // split into the four Expenses routes below.
+          GoRoute(path: '/finance', redirect: (_, __) => '/expenses'),
           GoRoute(
-              path: '/finance',
-              pageBuilder: (_, __) =>
-                  const NoTransitionPage(child: FinancePage())),
+              path: '/expenses',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: FinanceModuleGate(child: ExpensesPage()))),
+          GoRoute(
+              path: '/daily-cash',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: FinanceModuleGate(child: DailyCashPage()))),
+          GoRoute(
+              path: '/budgets',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: FinanceModuleGate(child: BudgetsPage()))),
+          GoRoute(
+              path: '/vendors',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: FinanceModuleGate(child: VendorsPage()))),
           GoRoute(
               path: '/reports',
               pageBuilder: (_, __) =>

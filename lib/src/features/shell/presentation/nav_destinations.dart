@@ -174,11 +174,32 @@ const _publicLinks = NavDestination(
   selectedIcon: Icons.public_rounded,
   permission: 'public_links.view',
 );
-const _finance = NavDestination(
-  label: 'Finance',
-  path: '/finance',
-  icon: Icons.account_balance_outlined,
-  selectedIcon: Icons.account_balance_rounded,
+const _expenses = NavDestination(
+  label: 'Expenses',
+  path: '/expenses',
+  icon: Icons.account_balance_wallet_outlined,
+  selectedIcon: Icons.account_balance_wallet_rounded,
+  permission: 'reports.view',
+);
+const _dailyCash = NavDestination(
+  label: 'Daily Cash',
+  path: '/daily-cash',
+  icon: Icons.payments_outlined,
+  selectedIcon: Icons.payments_rounded,
+  permission: 'reports.view',
+);
+const _budgets = NavDestination(
+  label: 'Budgets',
+  path: '/budgets',
+  icon: Icons.savings_outlined,
+  selectedIcon: Icons.savings_rounded,
+  permission: 'reports.view',
+);
+const _vendors = NavDestination(
+  label: 'Vendors & Invoices',
+  path: '/vendors',
+  icon: Icons.storefront_outlined,
+  selectedIcon: Icons.storefront_rounded,
   permission: 'reports.view',
 );
 const _reports = NavDestination(
@@ -240,16 +261,39 @@ const navGroups = <NavGroup>[
     label: 'Marketing',
     destinations: [_customers, _coupons, _sms, _gifts, _feedback, _publicLinks],
   ),
-  NavGroup(label: 'Finance', destinations: [_finance, _reports, _credits]),
+  NavGroup(
+    label: 'Finance',
+    destinations: [_expenses, _dailyCash, _budgets, _vendors, _reports, _credits],
+  ),
   NavGroup(label: 'Admin', destinations: [_users, _roles, _settings]),
 ];
 
+/// Paths belonging to the tenant-toggleable Expenses module. Passed as
+/// `hiddenPaths` by the shell when `financeModuleEnabled` is off so the menu
+/// items disappear (the routes stay reachable; `FinanceModuleGate` handles
+/// deep links).
+const kFinanceModulePaths = <String>{
+  '/expenses',
+  '/daily-cash',
+  '/budgets',
+  '/vendors',
+};
+
 /// Groups with at least one destination visible to the given user, each already
 /// filtered to its visible destinations. Empty groups are dropped.
-List<NavGroup> visibleGroupsFor(UserRole role, Set<String> permissions) {
+/// [hiddenPaths] additionally drops destinations by path regardless of
+/// permissions (used to hide the Expenses module when its toggle is off).
+List<NavGroup> visibleGroupsFor(
+  UserRole role,
+  Set<String> permissions, {
+  Set<String> hiddenPaths = const {},
+}) {
   final out = <NavGroup>[];
   for (final g in navGroups) {
-    final items = g.visible(role, permissions);
+    final items = g
+        .visible(role, permissions)
+        .where((d) => !hiddenPaths.contains(d.path))
+        .toList();
     if (items.isNotEmpty) {
       out.add(NavGroup(label: g.label, destinations: items));
     }
@@ -261,6 +305,11 @@ List<NavGroup> visibleGroupsFor(UserRole role, Set<String> permissions) {
 /// active-route index lookups in the rail / drawer.
 List<NavDestination> allDestinationsFor(
   UserRole role,
-  Set<String> permissions,
-) =>
-    [for (final g in visibleGroupsFor(role, permissions)) ...g.destinations];
+  Set<String> permissions, {
+  Set<String> hiddenPaths = const {},
+}) =>
+    [
+      for (final g
+          in visibleGroupsFor(role, permissions, hiddenPaths: hiddenPaths))
+        ...g.destinations
+    ];

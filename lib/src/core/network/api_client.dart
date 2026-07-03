@@ -157,6 +157,15 @@ class ApiClient {
     await _request('DELETE', path, data: body);
   }
 
+  /// DELETE returning the server's `message` — for endpoints whose outcome
+  /// text matters to the UI (e.g. finance categories reply "Category deleted"
+  /// vs "Category deactivated" when transactions still reference one).
+  Future<String?> deleteWithMessage(String path) async {
+    final res = await _request('DELETE', path);
+    final body = res.data;
+    return body is Map<String, dynamic> ? body['message']?.toString() : null;
+  }
+
   /// GET raw bytes (e.g. a file download). Bypasses the `{ success, data }`
   /// envelope; used for binary responses like the import template.
   Future<Uint8List> getBytes(String path, {Map<String, dynamic>? query}) async {

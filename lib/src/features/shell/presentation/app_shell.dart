@@ -15,6 +15,7 @@ import '../../system_update/presentation/update_flow.dart';
 import '../../system_update/application/app_update_provider.dart';
 import '../../roles/data/roles_repository.dart';
 import '../../branches/data/branches_repository.dart';
+import '../../settings/data/settings_repository.dart';
 import '../../branches/presentation/branch_switcher.dart';
 import 'nav_destinations.dart';
 
@@ -54,8 +55,12 @@ class AppShell extends ConsumerWidget {
     final primary = primaryDestinations
         .where((d) => d.visibleFor(role, permissions))
         .toList();
-    final groups = visibleGroupsFor(role, permissions);
-    final all = allDestinationsFor(role, permissions);
+    // Hide the Expenses-module items while the tenant's toggle is off (the
+    // routes stay reachable; FinanceModuleGate handles deep links).
+    final financeEnabled = ref.watch(financeModuleEnabledProvider);
+    final hiddenPaths = financeEnabled ? const <String>{} : kFinanceModulePaths;
+    final groups = visibleGroupsFor(role, permissions, hiddenPaths: hiddenPaths);
+    final all = allDestinationsFor(role, permissions, hiddenPaths: hiddenPaths);
 
     final onPos = location.startsWith('/pos');
     final revealed = ref.watch(posMenuRevealedProvider);

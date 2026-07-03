@@ -73,6 +73,7 @@ class StoreSettings {
     this.posShowSalesTotal = true,
     this.posShowCoupon = true,
     this.offlineModeEnabled = false,
+    this.financeModuleEnabled = false,
     this.posOnlineOrderSound = true,
     this.posOnlineOrderSoundName = 'classic',
     this.posGroupedMenu = false,
@@ -125,6 +126,13 @@ class StoreSettings {
   /// sales + voids that auto-sync on reconnect). When false, those pages require
   /// a connection like the rest of the app. Default off (opt-in per shop).
   final bool offlineModeEnabled;
+
+  /// Admin master switch for the Expenses (finance) module: when true, the
+  /// Expenses / Daily Cash / Budgets / Vendors menu items are shown. This is
+  /// menu-visibility only — the server keeps the finance endpoints mounted
+  /// (permission-gated) either way. Default off (opt-in per shop). See
+  /// [financeModuleEnabledProvider].
+  final bool financeModuleEnabled;
 
   /// When true, the POS plays a loud looping alert when a new online order
   /// arrives (until a cashier stops it). Admin master switch for the feature.
@@ -200,6 +208,7 @@ class StoreSettings {
         posShowSalesTotal: asBool(json['posShowSalesTotal'], true),
         posShowCoupon: asBool(json['posShowCoupon'], true),
         offlineModeEnabled: asBool(json['offlineModeEnabled']),
+        financeModuleEnabled: asBool(json['financeModuleEnabled']),
         posOnlineOrderSound: asBool(json['posOnlineOrderSound'], true),
         posOnlineOrderSoundName:
             (json['posOnlineOrderSoundName'] ?? 'classic').toString(),
@@ -257,6 +266,7 @@ class StoreSettings {
         posShowSalesTotal: posShowSalesTotal,
         posShowCoupon: posShowCoupon,
         offlineModeEnabled: offlineModeEnabled,
+        financeModuleEnabled: financeModuleEnabled,
         posOnlineOrderSound: posOnlineOrderSound,
         posOnlineOrderSoundName: posOnlineOrderSoundName,
         posGroupedMenu: posGroupedMenu,

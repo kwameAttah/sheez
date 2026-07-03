@@ -58,3 +58,16 @@ final stockTrackingEnabledProvider = Provider<bool>((ref) {
   if (cached != null) return StoreSettings.fromJson(cached).stockTrackingEnabled;
   return true;
 });
+
+/// Tenant-wide Expenses-module switch (the `financeModuleEnabled` store
+/// setting). When off, the Expenses / Daily Cash / Budgets / Vendors menu
+/// items are hidden and their pages show an "enable it in Settings" gate.
+/// Reads live settings, falling back to the cached copy. Defaults to `false`
+/// (the module is opt-in per shop).
+final financeModuleEnabledProvider = Provider<bool>((ref) {
+  final live = ref.watch(storeSettingsProvider).valueOrNull;
+  if (live != null) return live.financeModuleEnabled;
+  final cached = readCache(ref)?.settings();
+  if (cached != null) return StoreSettings.fromJson(cached).financeModuleEnabled;
+  return false;
+});
