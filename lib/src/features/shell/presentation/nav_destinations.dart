@@ -202,11 +202,47 @@ const _vendors = NavDestination(
   selectedIcon: Icons.storefront_rounded,
   permission: 'reports.view',
 );
-const _reports = NavDestination(
-  label: 'Reports',
-  path: '/reports',
+// ── Reports (split per topic; each is its own page under the Reports group) ──
+const _reportPerformance = NavDestination(
+  label: 'Performance',
+  path: '/reports/performance',
+  icon: Icons.insights_outlined,
+  selectedIcon: Icons.insights_rounded,
+  permission: 'reports.view',
+);
+const _reportProducts = NavDestination(
+  label: 'Product sales',
+  path: '/reports/products',
   icon: Icons.bar_chart_outlined,
   selectedIcon: Icons.bar_chart_rounded,
+  permission: 'reports.view',
+);
+const _reportPayments = NavDestination(
+  label: 'Payments',
+  path: '/reports/payments',
+  icon: Icons.payments_outlined,
+  selectedIcon: Icons.payments_rounded,
+  permission: 'reports.view',
+);
+const _reportCustomers = NavDestination(
+  label: 'Top customers',
+  path: '/reports/customers',
+  icon: Icons.emoji_events_outlined,
+  selectedIcon: Icons.emoji_events_rounded,
+  permission: 'reports.view',
+);
+const _reportStock = NavDestination(
+  label: 'Stock levels',
+  path: '/reports/stock',
+  icon: Icons.inventory_2_outlined,
+  selectedIcon: Icons.inventory_2_rounded,
+  permission: 'reports.view',
+);
+const _reportShift = NavDestination(
+  label: 'Shift report',
+  path: '/reports/shift',
+  icon: Icons.point_of_sale_outlined,
+  selectedIcon: Icons.point_of_sale_rounded,
   permission: 'reports.view',
 );
 const _credits = NavDestination(
@@ -263,7 +299,18 @@ const navGroups = <NavGroup>[
   ),
   NavGroup(
     label: 'Finance',
-    destinations: [_expenses, _dailyCash, _budgets, _vendors, _reports, _credits],
+    destinations: [_expenses, _dailyCash, _budgets, _vendors, _credits],
+  ),
+  NavGroup(
+    label: 'Reports',
+    destinations: [
+      _reportPerformance,
+      _reportProducts,
+      _reportPayments,
+      _reportCustomers,
+      _reportStock,
+      _reportShift,
+    ],
   ),
   NavGroup(label: 'Admin', destinations: [_users, _roles, _settings]),
 ];

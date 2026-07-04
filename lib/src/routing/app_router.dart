@@ -27,7 +27,12 @@ import '../features/finance/presentation/finance_module_gate.dart';
 import '../features/finance/presentation/vendors_page.dart';
 import '../features/gifts/presentation/gifts_page.dart';
 import '../features/publiclinks/presentation/publiclinks_page.dart';
-import '../features/reports/presentation/reports_page.dart';
+import '../features/reports/presentation/customers_report_page.dart';
+import '../features/reports/presentation/payments_report_page.dart';
+import '../features/reports/presentation/performance_report_page.dart';
+import '../features/reports/presentation/product_sales_report_page.dart';
+import '../features/reports/presentation/shift_report_page.dart';
+import '../features/reports/presentation/stock_report_page.dart';
 import '../features/roles/presentation/roles_page.dart';
 import '../features/sms/presentation/sms_page.dart';
 import '../features/users/presentation/users_page.dart';
@@ -243,10 +248,34 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/vendors',
               pageBuilder: (_, __) => const NoTransitionPage(
                   child: FinanceModuleGate(child: VendorsPage()))),
+          // Reports are split per topic under the Reports menu group; the old
+          // single-page path redirects to the Performance landing page.
           GoRoute(
-              path: '/reports',
+              path: '/reports', redirect: (_, __) => '/reports/performance'),
+          GoRoute(
+              path: '/reports/performance',
               pageBuilder: (_, __) =>
-                  const NoTransitionPage(child: ReportsPage())),
+                  const NoTransitionPage(child: PerformanceReportPage())),
+          GoRoute(
+              path: '/reports/products',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: ProductSalesReportPage())),
+          GoRoute(
+              path: '/reports/payments',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: PaymentsReportPage())),
+          GoRoute(
+              path: '/reports/customers',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: CustomersReportPage())),
+          GoRoute(
+              path: '/reports/stock',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: StockReportPage())),
+          GoRoute(
+              path: '/reports/shift',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: ShiftReportPage())),
           GoRoute(
               path: '/reports/branch-comparison',
               pageBuilder: (_, __) =>

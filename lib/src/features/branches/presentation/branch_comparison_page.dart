@@ -24,7 +24,7 @@ class BranchComparisonPage extends ConsumerWidget {
         title: const Text('Branch comparison'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.go('/reports'),
+          onPressed: () => context.go('/reports/performance'),
         ),
       ),
       body: Column(

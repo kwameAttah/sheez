@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../core/widgets/async_value_view.dart';
-import '../../../core/widgets/money_text.dart';
-import '../../../core/widgets/skeletons.dart';
 import '../data/reports_repository.dart';
 
 /// Period selector for the reports screens: Day / Month / Year / All time, plus
 /// a **Custom** option that opens a date-range picker so a past day or window
-/// can be pulled. Shared by the reports page and the branch-comparison page so
-/// both keep one implementation (and a `custom` selection is always valid on
-/// both SegmentedButtons). Mirrors the Sales page's custom-range UX.
+/// can be pulled. Shared by every report page and the branch-comparison page so
+/// they keep one implementation (and a `custom` selection is always valid on
+/// every SegmentedButton). The period lives in the global
+/// [reportPeriodProvider], so switching pages keeps the selection.
+///
+/// The session (shift) report is its own page now — see `ShiftReportPage` —
+/// so there is no Session segment here.
 class ReportRangeSelector extends ConsumerWidget {
   const ReportRangeSelector({super.key});
 
@@ -33,8 +33,6 @@ class ReportRangeSelector extends ConsumerWidget {
               ButtonSegment(value: ReportPeriod.year, label: Text('Year')),
               ButtonSegment(value: ReportPeriod.allTime, label: Text('All')),
               ButtonSegment(value: ReportPeriod.custom, label: Text('Custom')),
-              ButtonSegment(
-                  value: ReportPeriod.session, label: Text('Session')),
             ],
             selected: {period},
             onSelectionChanged: (s) => _onSelect(context, ref, s.first),
@@ -48,19 +46,6 @@ class ReportRangeSelector extends ConsumerWidget {
               avatar: const Icon(Icons.date_range_rounded, size: 18),
               label: Text(_rangeLabel(custom)),
               onPressed: () => _pickCustom(context, ref),
-            ),
-          ),
-        ],
-        if (period == ReportPeriod.session) ...[
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: ActionChip(
-              avatar: const Icon(Icons.point_of_sale_rounded, size: 18),
-              label: Text(
-                  ref.watch(reportSelectedSessionProvider)?.label ??
-                      'Pick a session'),
-              onPressed: () => pickSession(context, ref),
             ),
           ),
         ],
@@ -85,16 +70,6 @@ class ReportRangeSelector extends ConsumerWidget {
       await _pickCustom(context, ref);
       return;
     }
-    if (p == ReportPeriod.session) {
-      // Switch straight to an already-picked session; otherwise open the
-      // picker (committing the period only once a session is chosen).
-      if (ref.read(reportSelectedSessionProvider) != null) {
-        ref.read(reportPeriodProvider.notifier).state = ReportPeriod.session;
-      } else {
-        await pickSession(context, ref);
-      }
-      return;
-    }
     ref.read(reportPeriodProvider.notifier).state = p;
   }
 
@@ -117,87 +92,5 @@ class ReportRangeSelector extends ConsumerWidget {
     ref.read(reportCustomRangeProvider.notifier).state =
         (start: picked.start, end: picked.end);
     ref.read(reportPeriodProvider.notifier).state = ReportPeriod.custom;
-  }
-
-  /// Opens the recent-sessions picker. Commits the selection and switches the
-  /// report to session scope only if the user taps a session (dismiss is a
-  /// no-op, leaving the current period untouched).
-  static Future<void> pickSession(BuildContext context, WidgetRef ref) async {
-    final picked = await showModalBottomSheet<SessionListItem>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => const _SessionPickerSheet(),
-    );
-    if (picked == null) return;
-    ref.read(reportSelectedSessionProvider.notifier).state =
-        (id: picked.id, label: 'Session ${picked.sessionNumber}');
-    ref.read(reportPeriodProvider.notifier).state = ReportPeriod.session;
-  }
-}
-
-/// Bottom sheet listing recent sessions to scope the report to. Pops the chosen
-/// [SessionListItem] (or null on dismiss).
-class _SessionPickerSheet extends ConsumerWidget {
-  const _SessionPickerSheet();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final sessions = ref.watch(recentSessionsProvider);
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints:
-            BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.7),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Text('Choose a session',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            ),
-            Flexible(
-              child: AsyncValueView<List<SessionListItem>>(
-                value: sessions,
-                onRetry: () => ref.invalidate(recentSessionsProvider),
-                loading: const Padding(
-                    padding: EdgeInsets.all(20),
-                    child: SkeletonLines(lines: 4)),
-                isEmpty: (d) => d.isEmpty,
-                empty: const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Text('No sessions in the last 60 days.',
-                      style: TextStyle(color: AppColors.charcoal500)),
-                ),
-                data: (list) => ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.only(bottom: 12),
-                  itemCount: list.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (_, i) {
-                    final s = list[i];
-                    return ListTile(
-                      title: Text('Session ${s.sessionNumber}',
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(_subtitle(s)),
-                      trailing: MoneyText(s.totalSales, size: 14),
-                      onTap: () => Navigator.of(context).pop(s),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  static String _subtitle(SessionListItem s) {
-    final opened = Formatters.dateTime(s.openedAt);
-    final who = s.openedBy.isNotEmpty ? ' · ${s.openedBy}' : '';
-    final status = s.isOpen ? ' · OPEN' : '';
-    return '$opened$who$status';
   }
 }
