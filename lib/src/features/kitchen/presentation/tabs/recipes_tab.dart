@@ -12,6 +12,7 @@ import '../../../../models/kitchen.dart';
 import '../../../../models/product.dart';
 import '../../../../models/recipe.dart';
 import '../../../products/data/products_repository.dart';
+import '../../../../core/widgets/searchable_picker.dart';
 import '../../data/kitchen_repository.dart';
 
 class RecipesTab extends ConsumerWidget {
@@ -176,21 +177,21 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
             textCapitalization: TextCapitalization.words,
           ),
           const SizedBox(height: 14),
-          InputDecorator(
-            decoration:
-                const InputDecoration(labelText: 'Sold as (menu product)'),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<Product>(
-                isExpanded: true,
-                value: _product,
-                hint: const Text('Choose product'),
-                items: [
-                  for (final p in products)
-                    DropdownMenuItem(value: p, child: Text(p.name)),
-                ],
-                onChanged: (v) => setState(() => _product = v),
-              ),
-            ),
+          SearchablePickerField(
+            label: 'Sold as (menu product)',
+            value: _product?.name,
+            hint: 'Choose product',
+            onTap: () async {
+              final picked = await showSearchablePicker<Product>(
+                context: context,
+                title: 'Sold as (menu product)',
+                items: products,
+                labelOf: (p) => p.name,
+                detailOf: (p) => p.sku ?? '',
+                selected: _product,
+              );
+              if (picked != null) setState(() => _product = picked);
+            },
           ),
           const SizedBox(height: 14),
           TextField(
@@ -212,25 +213,24 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
                 children: [
                   Expanded(
                     flex: 3,
-                    child: InputDecorator(
-                      decoration:
-                          const InputDecoration(labelText: 'Ingredient'),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<Ingredient>(
-                          isExpanded: true,
-                          value: _lines[i].ingredient,
-                          hint: const Text('Choose'),
-                          items: [
-                            for (final ing in ingredients)
-                              DropdownMenuItem(
-                                  value: ing,
-                                  child: Text('${ing.name} (${ing.unit.label})',
-                                      overflow: TextOverflow.ellipsis)),
-                          ],
-                          onChanged: (v) =>
-                              setState(() => _lines[i].ingredient = v),
-                        ),
-                      ),
+                    child: SearchablePickerField(
+                      label: 'Ingredient',
+                      value: _lines[i].ingredient == null
+                          ? null
+                          : '${_lines[i].ingredient!.name} '
+                              '(${_lines[i].ingredient!.unit.label})',
+                      onTap: () async {
+                        final picked = await showSearchablePicker<Ingredient>(
+                          context: context,
+                          title: 'Ingredient',
+                          items: ingredients,
+                          labelOf: (ing) => '${ing.name} (${ing.unit.label})',
+                          selected: _lines[i].ingredient,
+                        );
+                        if (picked != null) {
+                          setState(() => _lines[i].ingredient = picked);
+                        }
+                      },
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -285,13 +285,14 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
   }
 }
 
-/// Active products for the "sold as" picker (first 100, name order — plenty
-/// for a food menu; the recipe API accepts any productId regardless).
+/// Active products for the "sold as" picker. Fetches the whole menu (name
+/// order) so nothing is missing from the searchable sheet — a 100-item cap
+/// silently hid the tail of larger menus.
 final _recipeProductsProvider =
     FutureProvider.autoDispose<List<Product>>((ref) async {
   final page = await ref
       .watch(productsRepositoryProvider)
-      .list(const ProductFilters(page: 1, limit: 100));
+      .list(const ProductFilters(page: 1, limit: 500));
   return page.items;
 });
 

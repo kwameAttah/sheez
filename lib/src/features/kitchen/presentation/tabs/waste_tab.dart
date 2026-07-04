@@ -12,6 +12,7 @@ import '../../../../core/widgets/skeletons.dart';
 import '../../../../models/enums.dart';
 import '../../../../models/kitchen.dart';
 import '../../../../models/waste.dart';
+import '../../../../core/widgets/searchable_picker.dart';
 import '../../data/kitchen_repository.dart';
 
 class WasteTab extends ConsumerWidget {
@@ -212,14 +213,32 @@ class _WasteEditorState extends ConsumerState<_WasteEditor> {
             ),
             const SizedBox(height: 14),
             ingredients.maybeWhen(
-              data: (page) => _idDropdown<Ingredient>('Ingredient', page.items,
-                  _ingredientId, (i) => i.id, (i) => i.name, (id) {
-                final ing = page.items.firstWhere((e) => e.id == id);
-                setState(() {
-                  _ingredientId = id;
-                  _unit = ing.unit;
-                });
-              }),
+              data: (page) {
+                final selected = page.items
+                    .where((i) => i.id == _ingredientId)
+                    .toList();
+                return SearchablePickerField(
+                  label: 'Ingredient',
+                  value: selected.isEmpty ? null : selected.first.name,
+                  hint: 'Select Ingredient',
+                  onTap: () async {
+                    final picked = await showSearchablePicker<Ingredient>(
+                      context: context,
+                      title: 'Ingredient',
+                      items: page.items,
+                      labelOf: (i) => i.name,
+                      detailOf: (i) => i.unit.label,
+                      selected: selected.isEmpty ? null : selected.first,
+                    );
+                    if (picked != null) {
+                      setState(() {
+                        _ingredientId = picked.id;
+                        _unit = picked.unit;
+                      });
+                    }
+                  },
+                );
+              },
               orElse: () => const SkeletonField(),
             ),
             const SizedBox(height: 14),

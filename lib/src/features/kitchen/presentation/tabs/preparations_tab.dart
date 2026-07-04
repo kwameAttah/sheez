@@ -14,6 +14,7 @@ import '../../../../models/enums.dart';
 import '../../../../models/kitchen.dart';
 import '../../../../models/preparation.dart';
 import '../../../../models/recipe.dart';
+import '../../../../core/widgets/searchable_picker.dart';
 import '../../data/kitchen_repository.dart';
 
 class PreparationsTab extends ConsumerWidget {
@@ -274,14 +275,28 @@ class _PrepEditorState extends ConsumerState<_PrepEditor> {
           ),
           const SizedBox(height: 14),
           recipes.maybeWhen(
-            data: (page) => _dropdown<Recipe>(
-              'Recipe',
-              page.items,
-              page.items.any((r) => r.id == _recipeId) ? _recipeId : null,
-              (r) => r.id,
-              (r) => r.name,
-              (id) => setState(() => _recipeId = id),
-            ),
+            data: (page) {
+              final selected = page.items
+                  .where((r) => r.id == _recipeId)
+                  .toList();
+              return SearchablePickerField(
+                label: 'Recipe',
+                value: selected.isEmpty ? null : selected.first.name,
+                hint: 'Select Recipe',
+                onTap: () async {
+                  final picked = await showSearchablePicker<Recipe>(
+                    context: context,
+                    title: 'Recipe',
+                    items: page.items,
+                    labelOf: (r) => r.name,
+                    selected: selected.isEmpty ? null : selected.first,
+                  );
+                  if (picked != null) {
+                    setState(() => _recipeId = picked.id);
+                  }
+                },
+              );
+            },
             orElse: () => const SkeletonField(),
           ),
           const SizedBox(height: 14),
