@@ -159,7 +159,9 @@ class _WelcomeView extends ConsumerWidget {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-        child: Column(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             _logo(branding, brand),
@@ -196,43 +198,90 @@ class _WelcomeView extends ConsumerWidget {
                 textAlign: TextAlign.center,
                 style: Sf.body(14.5, color: Sf.ink600, height: 1.5),
               )
-            else ...[
-              if (showOrder) _hero(onPlaceOrder, brand),
-              if (showOrder && (showGift || showFeedback)) const SizedBox(height: 14),
-              if (showGift || showFeedback)
-                Row(
-                  children: [
-                    if (showGift)
-                      Expanded(
-                        child: _mini(
-                          icon: Icons.card_giftcard_rounded,
-                          tint: Sf.plum50,
-                          iconColor: Sf.plum600,
-                          title: 'Gifts',
-                          subtitle: 'Send a treat',
-                          onTap: onGift,
-                        ),
-                      ),
-                    if (showGift && showFeedback) const SizedBox(width: 12),
-                    if (showFeedback)
-                      Expanded(
-                        child: _mini(
-                          icon: Icons.chat_bubble_outline_rounded,
-                          tint: Sf.sage50,
-                          iconColor: Sf.sage700,
-                          title: 'Feedback',
-                          subtitle: 'Tell us more',
-                          onTap: onFeedback,
-                        ),
-                      ),
-                  ],
-                ),
-            ],
+            else
+              _actionGrid(
+                brand,
+                showOrder: showOrder,
+                showGift: showGift,
+                showFeedback: showFeedback,
+              ),
             const SizedBox(height: 30),
             _poweredBy(brand),
           ],
+          ),
         ),
       ),
+    );
+  }
+
+  /// Action cards in a 2-column grid. A lone card spans the full width so the
+  /// primary CTA never sits as a half-width orphan.
+  Widget _actionGrid(
+    BrandPalette brand, {
+    required bool showOrder,
+    required bool showGift,
+    required bool showFeedback,
+  }) {
+    const cardHeight = 140.0;
+    final cards = <Widget>[
+      if (showOrder)
+        _actionCard(
+          icon: Icons.shopping_bag_outlined,
+          title: 'Place an order',
+          subtitle: 'Browse the menu',
+          onTap: onPlaceOrder,
+          gradient: brand.gradient,
+          shadow: brand.ctaShadow,
+        ),
+      if (showGift)
+        _actionCard(
+          icon: Icons.card_giftcard_rounded,
+          tint: Sf.plum50,
+          iconColor: Sf.plum600,
+          title: 'Gifts',
+          subtitle: 'Send a treat',
+          onTap: onGift,
+        ),
+      if (showFeedback)
+        _actionCard(
+          icon: Icons.chat_bubble_outline_rounded,
+          tint: Sf.sage50,
+          iconColor: Sf.sage700,
+          title: 'Feedback',
+          subtitle: 'Tell us more',
+          onTap: onFeedback,
+        ),
+    ];
+
+    if (cards.length == 1) {
+      return SizedBox(
+        width: double.infinity,
+        height: cardHeight,
+        child: cards.first,
+      );
+    }
+
+    return Column(
+      children: [
+        for (var i = 0; i < cards.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 13),
+          SizedBox(
+            height: cardHeight,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: cards[i]),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: i + 1 < cards.length
+                      ? cards[i + 1]
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -287,80 +336,55 @@ class _WelcomeView extends ConsumerWidget {
     );
   }
 
-  Widget _hero(VoidCallback onTap, BrandPalette brand) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(Sf.radiusCard),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: brand.gradient,
-          borderRadius: BorderRadius.circular(Sf.radiusCard),
-          boxShadow: brand.ctaShadow,
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 54,
-              height: 54,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .22),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Icon(Icons.shopping_bag_outlined,
-                  color: Colors.white, size: 26),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Place an order',
-                      style: Sf.display(20, color: Colors.white)),
-                  Text('Browse the menu',
-                      style: Sf.body(13.5, color: Colors.white.withValues(alpha: .9))),
-                ],
-              ),
-            ),
-            const Icon(Icons.arrow_forward_rounded, color: Colors.white),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _mini({
+  /// One action card. With [gradient] set it renders as the primary
+  /// brand-gradient variant; otherwise a white surface card with a tinted
+  /// icon box.
+  Widget _actionCard({
     required IconData icon,
-    required Color tint,
-    required Color iconColor,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
+    Gradient? gradient,
+    List<BoxShadow>? shadow,
+    Color? tint,
+    Color? iconColor,
   }) {
+    final primary = gradient != null;
     return InkWell(
       borderRadius: BorderRadius.circular(20),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Sf.surface,
+          color: primary ? null : Sf.surface,
+          gradient: gradient,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Sf.cream200),
-          boxShadow: Sf.warmShadow,
+          border: primary ? null : Border.all(color: Sf.cream200),
+          boxShadow: primary ? shadow : Sf.warmShadow,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: 40,
-              height: 40,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                  color: tint, borderRadius: BorderRadius.circular(12)),
-              child: Icon(icon, color: iconColor, size: 20),
+                color: primary ? Colors.white.withValues(alpha: .22) : tint,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(icon,
+                  color: primary ? Colors.white : iconColor, size: 21),
             ),
-            const SizedBox(height: 10),
-            Text(title, style: Sf.display(16)),
-            Text(subtitle, style: Sf.body(12, color: Sf.ink400)),
+            const Spacer(),
+            Text(title,
+                style: Sf.display(16,
+                    color: primary ? Colors.white : Sf.ink900)),
+            const SizedBox(height: 2),
+            Text(subtitle,
+                style: Sf.body(12,
+                    color: primary
+                        ? Colors.white.withValues(alpha: .9)
+                        : Sf.ink400)),
           ],
         ),
       ),
