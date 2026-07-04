@@ -187,21 +187,32 @@ class _MenuBody extends ConsumerWidget {
             Expanded(
               child: products.isEmpty
                   ? const _EmptyState()
-                  : GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(18, 2, 18, 120),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 13,
-                        crossAxisSpacing: 13,
-                        // Tuned so the image + name (2 lines) + price row fit.
-                        mainAxisExtent: 188,
-                      ),
-                      itemCount: products.length,
-                      itemBuilder: (_, i) => _ProductCard(
-                        product: products[i],
-                        symbol: symbol,
-                      ),
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        // 2 columns on phones, 3 on tablets, 4 on desktop.
+                        final columns = constraints.maxWidth >= 980
+                            ? 4
+                            : constraints.maxWidth >= 640
+                                ? 3
+                                : 2;
+                        return GridView.builder(
+                          padding: const EdgeInsets.fromLTRB(18, 2, 18, 120),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: columns,
+                            mainAxisSpacing: 13,
+                            crossAxisSpacing: 13,
+                            // Tuned so the image + name (2 lines) + price
+                            // row fit.
+                            mainAxisExtent: 188,
+                          ),
+                          itemCount: products.length,
+                          itemBuilder: (_, i) => _ProductCard(
+                            product: products[i],
+                            symbol: symbol,
+                          ),
+                        );
+                      },
                     ),
             ),
           ],
