@@ -12,6 +12,8 @@ class Preparation {
     required this.preparedAt,
     this.actualCost,
     this.expiresAt,
+    this.kitchenId,
+    this.recipeId,
     this.kitchenName,
     this.recipeName,
     this.productName,
@@ -26,6 +28,10 @@ class Preparation {
   final DateTime preparedAt;
   final double? actualCost;
   final DateTime? expiresAt;
+
+  /// Ids kept for the "Cook again" prefill.
+  final String? kitchenId;
+  final String? recipeId;
   final String? kitchenName;
   final String? recipeName;
   final String? productName;
@@ -42,6 +48,8 @@ class Preparation {
         preparedAt: asDate(json['preparedAt']),
         actualCost: asDoubleOrNull(json['actualCost']),
         expiresAt: asDateOrNull(json['expiresAt']),
+        kitchenId: asStringOrNull(json['kitchenId']),
+        recipeId: asStringOrNull(json['recipeId']),
         kitchenName: (json['kitchen'] as Map<String, dynamic>?)?['name']?.toString(),
         recipeName: (json['recipe'] as Map<String, dynamic>?)?['name']?.toString(),
         productName: (json['product'] as Map<String, dynamic>?)?['name']?.toString(),

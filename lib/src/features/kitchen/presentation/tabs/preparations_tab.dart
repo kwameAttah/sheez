@@ -153,6 +153,24 @@ class _PrepTile extends StatelessWidget {
             ),
           ),
           MoneyText(prep.actualCost ?? prep.theoreticalCost, size: 14),
+          if (prep.recipeId != null) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: 'Cook again',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.replay_rounded,
+                  size: 20, color: AppColors.brand600),
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.white,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                builder: (_) => _PrepEditor(prefill: prep),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -160,7 +178,11 @@ class _PrepTile extends StatelessWidget {
 }
 
 class _PrepEditor extends ConsumerStatefulWidget {
-  const _PrepEditor();
+  const _PrepEditor({this.prefill});
+
+  /// "Cook again": pre-select the kitchen/recipe/quantity of a past batch —
+  /// the everyday flow is re-cooking the same recipe, not re-creating it.
+  final Preparation? prefill;
 
   @override
   ConsumerState<_PrepEditor> createState() => _PrepEditorState();
@@ -172,6 +194,17 @@ class _PrepEditorState extends ConsumerState<_PrepEditor> {
   final _qty = TextEditingController();
   bool _saving = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.prefill;
+    if (p != null) {
+      _kitchenId = p.kitchenId;
+      _recipeId = p.recipeId;
+      _qty.text = p.quantityMade.toStringAsFixed(0);
+    }
+  }
 
   @override
   void dispose() {
@@ -230,7 +263,9 @@ class _PrepEditorState extends ConsumerState<_PrepEditor> {
             data: (list) => _dropdown<Kitchen>(
               'Kitchen',
               list,
-              _kitchenId,
+              // Guard stale prefill ids — a value missing from the options
+              // list trips DropdownButton's assertion.
+              list.any((k) => k.id == _kitchenId) ? _kitchenId : null,
               (k) => k.id,
               (k) => k.name,
               (id) => setState(() => _kitchenId = id),
@@ -242,7 +277,7 @@ class _PrepEditorState extends ConsumerState<_PrepEditor> {
             data: (page) => _dropdown<Recipe>(
               'Recipe',
               page.items,
-              _recipeId,
+              page.items.any((r) => r.id == _recipeId) ? _recipeId : null,
               (r) => r.id,
               (r) => r.name,
               (id) => setState(() => _recipeId = id),
