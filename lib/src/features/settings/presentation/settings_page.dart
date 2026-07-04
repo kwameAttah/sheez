@@ -60,6 +60,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late bool _taxEnabled = widget.settings.taxEnabled;
   // Brand colour for the public storefront ('#RRGGBB', or null = default look).
   late String? _primaryColor = widget.settings.primaryColor;
+  // Kitchen batch deduction on sale. The wire value is a string enum
+  // ('OFF' | 'PREPARATION') so future modes need no migration; the UI is a
+  // simple switch between the two.
+  late bool _ingredientDeductionOn =
+      widget.settings.ingredientDeductionMode == 'PREPARATION';
   late OrderType _defaultOrderType = widget.settings.posDefaultOrderType;
   late PaymentMethod _defaultPayment = widget.settings.posDefaultPayment;
   late String _soundName = widget.settings.posOnlineOrderSoundName;
@@ -159,6 +164,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       'posDefaultOrderType': _defaultOrderType.wire,
       'posDefaultPayment': _defaultPayment.wire,
       'posOnlineOrderSoundName': _soundName,
+      'ingredientDeductionMode': _ingredientDeductionOn ? 'PREPARATION' : 'OFF',
       ..._toggles,
     };
     try {
@@ -494,6 +500,24 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 activeThumbColor: AppColors.brand500,
                 onChanged: (v) =>
                     setState(() => _toggles['stockTrackingEnabled'] = v),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 8, bottom: 4),
+                child: Text(
+                  'Kitchen batch deduction: when a plate is sold, take it from '
+                  'the product\'s active kitchen batch (recorded under Kitchen → '
+                  'Preparations). The batch already deducted its raw ingredients '
+                  '— e.g. one bag of rice — when it was cooked, so ingredient '
+                  'stock and portions left stay accurate as you sell.',
+                  style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Deduct kitchen batches on sale'),
+                value: _ingredientDeductionOn,
+                activeThumbColor: AppColors.brand500,
+                onChanged: (v) => setState(() => _ingredientDeductionOn = v),
               ),
             ]),
             const SizedBox(height: 16),

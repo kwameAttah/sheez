@@ -59,6 +59,100 @@ class Ingredient {
       );
 }
 
+/// Per-kitchen stock line for one ingredient, with the running
+/// purchased/consumed counters behind the "bags purchased / left" summary.
+class IngredientKitchenStock {
+  const IngredientKitchenStock({
+    required this.kitchenId,
+    required this.ingredientId,
+    required this.currentStock,
+    required this.minStock,
+    required this.totalReceived,
+    required this.totalConsumed,
+    this.kitchenName,
+  });
+
+  final String kitchenId;
+  final String ingredientId;
+  final double currentStock;
+  final double minStock;
+  final double totalReceived;
+  final double totalConsumed;
+  final String? kitchenName;
+
+  factory IngredientKitchenStock.fromJson(Map<String, dynamic> json) {
+    final kitchen = json['kitchen'] as Map<String, dynamic>?;
+    return IngredientKitchenStock(
+      kitchenId: (json['kitchenId'] ?? '').toString(),
+      ingredientId: (json['ingredientId'] ?? '').toString(),
+      currentStock: asDouble(json['currentStock']),
+      minStock: asDouble(json['minStock']),
+      totalReceived: asDouble(json['totalReceived']),
+      totalConsumed: asDouble(json['totalConsumed']),
+      kitchenName: kitchen == null ? null : asStringOrNull(kitchen['name']),
+    );
+  }
+}
+
+/// Ingredient with its per-kitchen stock lines (`GET /ingredients/:id`).
+class IngredientDetail {
+  const IngredientDetail({required this.ingredient, required this.kitchenStock});
+
+  final Ingredient ingredient;
+  final List<IngredientKitchenStock> kitchenStock;
+
+  double get currentStock =>
+      kitchenStock.fold(0, (s, k) => s + k.currentStock);
+  double get totalReceived =>
+      kitchenStock.fold(0, (s, k) => s + k.totalReceived);
+  double get totalConsumed =>
+      kitchenStock.fold(0, (s, k) => s + k.totalConsumed);
+
+  factory IngredientDetail.fromJson(Map<String, dynamic> json) =>
+      IngredientDetail(
+        ingredient: Ingredient.fromJson(json),
+        kitchenStock: (json['kitchenStock'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(IngredientKitchenStock.fromJson)
+            .toList(),
+      );
+}
+
+/// One stock delivery from `GET /ingredients/:id/purchases`.
+class IngredientPurchase {
+  const IngredientPurchase({
+    required this.id,
+    required this.kitchenId,
+    required this.quantity,
+    this.unitCost,
+    this.totalCost,
+    this.note,
+    this.createdAt,
+  });
+
+  final String id;
+  final String kitchenId;
+  final double quantity;
+  final double? unitCost;
+  final double? totalCost;
+  final String? note;
+  final DateTime? createdAt;
+
+  factory IngredientPurchase.fromJson(Map<String, dynamic> json) =>
+      IngredientPurchase(
+        id: json['id'].toString(),
+        kitchenId: (json['kitchenId'] ?? '').toString(),
+        quantity: asDouble(json['quantity']),
+        unitCost: json['unitCost'] == null ? null : asDouble(json['unitCost']),
+        totalCost:
+            json['totalCost'] == null ? null : asDouble(json['totalCost']),
+        note: asStringOrNull(json['note']),
+        createdAt: json['createdAt'] == null
+            ? null
+            : DateTime.tryParse(json['createdAt'].toString()),
+      );
+}
+
 class KitchenDashboardStats {
   const KitchenDashboardStats({
     required this.totalIngredients,

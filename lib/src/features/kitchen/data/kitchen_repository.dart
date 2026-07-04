@@ -51,6 +51,42 @@ class KitchenRepository {
 
   Future<void> deleteIngredient(String id) => _api.delete('/ingredients/$id');
 
+  /// Ingredient with its per-kitchen stock + purchased/consumed counters.
+  Future<IngredientDetail> ingredientDetail(String id) =>
+      _api.get<IngredientDetail>('/ingredients/$id',
+          parse: (d) => IngredientDetail.fromJson(d as Map<String, dynamic>));
+
+  /// Recent stock deliveries for an ingredient.
+  Future<List<IngredientPurchase>> ingredientPurchases(String id,
+          {String? kitchenId}) =>
+      _api.get<List<IngredientPurchase>>(
+        '/ingredients/$id/purchases',
+        query: {if (kitchenId != null) 'kitchenId': kitchenId},
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(IngredientPurchase.fromJson)
+            .toList(),
+      );
+
+  /// Record a stock delivery — ADDS [quantity] to the kitchen's stock and logs
+  /// the purchase (drives the purchased / consumed / left summary).
+  Future<void> receiveStock({
+    required String kitchenId,
+    required String ingredientId,
+    required double quantity,
+    double? unitCost,
+    String? note,
+  }) =>
+      _api.post<void>('/ingredients/stock/receive',
+          body: {
+            'kitchenId': kitchenId,
+            'ingredientId': ingredientId,
+            'quantity': quantity,
+            if (unitCost != null) 'unitCost': unitCost,
+            if (note != null && note.isNotEmpty) 'note': note,
+          },
+          parse: (_) {});
+
   // ---- recipes ----
   Future<Paginated<Recipe>> listRecipes({String? search, int page = 1}) =>
       _api.getPaginated(
@@ -61,6 +97,31 @@ class KitchenRepository {
 
   Future<Recipe> getRecipe(String id) => _api.get<Recipe>('/recipes/$id',
       parse: (d) => Recipe.fromJson(d as Map<String, dynamic>));
+
+  /// Create a recipe: "this product's plate is made from these ingredients,
+  /// and one cook yields [yieldQty] portions" (e.g. 1 BAG rice → 25 plates).
+  Future<Recipe> createRecipe({
+    required String name,
+    required double yieldQty,
+    String? productId,
+    required List<({String ingredientId, double quantity, IngredientUnit unit})>
+        ingredients,
+  }) =>
+      _api.post<Recipe>('/recipes',
+          body: {
+            'name': name,
+            'yield': yieldQty,
+            if (productId != null) 'productId': productId,
+            'ingredients': [
+              for (final i in ingredients)
+                {
+                  'ingredientId': i.ingredientId,
+                  'quantity': i.quantity,
+                  'unit': i.unit.wire,
+                },
+            ],
+          },
+          parse: (d) => Recipe.fromJson(d as Map<String, dynamic>));
 
   // ---- preparations ----
   Future<Paginated<Preparation>> listPreparations({int page = 1}) =>
@@ -130,6 +191,18 @@ final kitchensProvider = FutureProvider<List<Kitchen>>((ref) {
 final ingredientsProvider =
     FutureProvider.autoDispose<Paginated<Ingredient>>(
   (ref) => ref.watch(kitchenRepositoryProvider).listIngredients(),
+);
+
+/// Detail (per-kitchen stock + purchased/consumed counters) for one ingredient.
+final ingredientDetailProvider =
+    FutureProvider.autoDispose.family<IngredientDetail, String>(
+  (ref, id) => ref.watch(kitchenRepositoryProvider).ingredientDetail(id),
+);
+
+/// Recent stock deliveries for one ingredient.
+final ingredientPurchasesProvider =
+    FutureProvider.autoDispose.family<List<IngredientPurchase>, String>(
+  (ref, id) => ref.watch(kitchenRepositoryProvider).ingredientPurchases(id),
 );
 final recipesProvider = FutureProvider.autoDispose<Paginated<Recipe>>(
   (ref) => ref.watch(kitchenRepositoryProvider).listRecipes(),

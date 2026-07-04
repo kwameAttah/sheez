@@ -81,6 +81,7 @@ class StoreSettings {
     this.kitchenRecipesEnabled = false,
     this.modifiersEnabled = false,
     this.stockTrackingEnabled = true,
+    this.ingredientDeductionMode = 'OFF',
     this.customerDisplayEnabled = false,
     this.deliveryStatusSmsEnabled = false,
     this.onlinePayEnabled = false,
@@ -160,6 +161,11 @@ class StoreSettings {
   /// true (existing behaviour). See [stockTrackingEnabledProvider].
   final bool stockTrackingEnabled;
 
+  /// How sales consume kitchen inventory: 'OFF' (default — kitchen is a manual
+  /// tool) or 'PREPARATION' (each sold portion is drawn FIFO from the product's
+  /// active preparation batches, which deducted raw ingredients when cooked).
+  final String ingredientDeductionMode;
+
   /// When true (and running on the native Android terminal build), the POS
   /// mirrors the live cart onto a connected customer-facing secondary display.
   /// Per-tenant opt-in; no-ops on web and on hardware without a second screen.
@@ -229,6 +235,8 @@ class StoreSettings {
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
         modifiersEnabled: asBool(json['modifiersEnabled']),
         stockTrackingEnabled: asBool(json['stockTrackingEnabled'], true),
+        ingredientDeductionMode:
+            (json['ingredientDeductionMode'] ?? 'OFF').toString(),
         customerDisplayEnabled: asBool(json['customerDisplayEnabled']),
         deliveryStatusSmsEnabled: asBool(json['deliveryStatusSmsEnabled']),
         onlinePayEnabled: asBool(json['onlinePayEnabled']),
@@ -288,6 +296,7 @@ class StoreSettings {
         kitchenRecipesEnabled: kitchenRecipesEnabled,
         modifiersEnabled: modifiersEnabled,
         stockTrackingEnabled: stockTrackingEnabled,
+        ingredientDeductionMode: ingredientDeductionMode,
         customerDisplayEnabled: customerDisplayEnabled,
         deliveryStatusSmsEnabled: deliveryStatusSmsEnabled,
         onlinePayEnabled: onlinePayEnabled,
