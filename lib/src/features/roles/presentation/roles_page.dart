@@ -18,13 +18,18 @@ class RolesPage extends ConsumerStatefulWidget {
 }
 
 class _RolesPageState extends ConsumerState<RolesPage> {
-  // ADMIN is omitted — it always has every permission.
+  // ADMIN is omitted — it always has every permission. SYSTEM_ADMIN is shown
+  // read-only (it also has everything and can't be edited). OWNER is editable.
   static const _roles = [
+    UserRole.systemAdmin,
+    UserRole.owner,
     UserRole.manager,
     UserRole.cashier,
     UserRole.driver,
     UserRole.kitchen,
   ];
+  // Roles whose permissions are fixed (always all) and not editable here.
+  static const _fixedRoles = {UserRole.systemAdmin};
   UserRole _role = UserRole.manager;
 
   Set<String>? _selected;
@@ -45,7 +50,7 @@ class _RolesPageState extends ConsumerState<RolesPage> {
     });
 
     return Scaffold(
-      floatingActionButton: _selected == null
+      floatingActionButton: (_selected == null || _fixedRoles.contains(_role))
           ? null
           : FloatingActionButton.extended(
               onPressed: _saving ? null : _save,
@@ -101,6 +106,16 @@ class _RolesPageState extends ConsumerState<RolesPage> {
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
                   children: [
+                    if (_fixedRoles.contains(_role))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          '${_role.label} always has every permission — shown for '
+                          'reference and can\'t be edited.',
+                          style: const TextStyle(
+                              fontSize: 12.5, color: AppColors.charcoal500),
+                        ),
+                      ),
                     for (final g in list) ...[
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -127,13 +142,16 @@ class _RolesPageState extends ConsumerState<RolesPage> {
                                 value:
                                     _selected!.contains(g.permissions[i].key),
                                 activeThumbColor: AppColors.brand500,
-                                onChanged: (v) => setState(() {
-                                  if (v) {
-                                    _selected!.add(g.permissions[i].key);
-                                  } else {
-                                    _selected!.remove(g.permissions[i].key);
-                                  }
-                                }),
+                                onChanged: _fixedRoles.contains(_role)
+                                    ? null
+                                    : (v) => setState(() {
+                                          if (v) {
+                                            _selected!.add(g.permissions[i].key);
+                                          } else {
+                                            _selected!
+                                                .remove(g.permissions[i].key);
+                                          }
+                                        }),
                               ),
                             ],
                           ],

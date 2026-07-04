@@ -30,7 +30,9 @@ class NavDestination {
   /// Visible if the user is an ADMIN (full access), or holds the required
   /// [permission] (when set) and passes any [roles] restriction.
   bool visibleFor(UserRole role, Set<String> permissions) {
-    if (role == UserRole.admin) return true; // admin sees everything
+    // ADMIN and SYSTEM_ADMIN see every nav item. OWNER falls through to its
+    // permission keys (so billing-gated items stay hidden for the owner).
+    if (role == UserRole.admin || role == UserRole.systemAdmin) return true;
     if (roles != null && !roles!.contains(role)) return false;
     if (permission != null && !permissions.contains(permission!)) return false;
     return true;

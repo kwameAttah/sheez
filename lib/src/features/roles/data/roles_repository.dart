@@ -95,5 +95,8 @@ class Permissions {
 final permissionsProvider = Provider<Permissions>((ref) {
   final role = ref.watch(authControllerProvider).valueOrNull?.user?.role;
   final keys = ref.watch(myPermissionsProvider).valueOrNull ?? const <String>{};
-  return Permissions(isAdmin: role == UserRole.admin, keys: keys);
+  // ADMIN and SYSTEM_ADMIN bypass (always all permissions). OWNER is NOT a
+  // bypass — it relies on its granted keys (all except feature flags + billing).
+  final isAdmin = role == UserRole.admin || role == UserRole.systemAdmin;
+  return Permissions(isAdmin: isAdmin, keys: keys);
 });

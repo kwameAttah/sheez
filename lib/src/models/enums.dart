@@ -5,6 +5,8 @@
 library;
 
 enum UserRole {
+  systemAdmin('SYSTEM_ADMIN', 'System Admin'),
+  owner('OWNER', 'Owner'),
   admin('ADMIN', 'Admin'),
   manager('MANAGER', 'Manager'),
   cashier('CASHIER', 'Cashier'),

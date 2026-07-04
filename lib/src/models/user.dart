@@ -42,10 +42,18 @@ class User {
         branchIds: (json['branchIds'] as List? ?? const [])
             .map((e) => e.toString())
             .toList(),
-        allBranches: asBool(json['allBranches'], (json['role'] as String?) == 'ADMIN'),
+        allBranches: asBool(json['allBranches'],
+            const {'ADMIN', 'OWNER', 'SYSTEM_ADMIN'}
+                .contains(json['role'] as String?)),
       );
 
-  bool get isAdmin => role == UserRole.admin;
+  /// Top-level roles that get full admin UI access. OWNER is business-full;
+  /// SYSTEM_ADMIN and ADMIN bypass every check. Billing-only surfaces are gated
+  /// separately via `permissions.can('billing.manage')`.
+  bool get isAdmin =>
+      role == UserRole.admin ||
+      role == UserRole.owner ||
+      role == UserRole.systemAdmin;
   bool get isManager => role == UserRole.manager;
 
   User copyWith({bool? mustChangePassword}) => User(
