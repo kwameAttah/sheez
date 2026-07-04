@@ -44,6 +44,7 @@ class _MenuViewState extends ConsumerState<MenuView> {
     final branding = brandingAsync.asData?.value;
     final storeName = branding?.name ?? 'Menu';
     final symbol = branding?.currencySymbol ?? '₵';
+    final logoUrl = branding?.logo;
 
     return ColoredBox(
       color: Sf.cream50,
@@ -52,6 +53,7 @@ class _MenuViewState extends ConsumerState<MenuView> {
         child: menuAsync.when(
           loading: () => _Frame(
             storeName: storeName,
+            logoUrl: logoUrl,
             symbol: symbol,
             cart: cart,
             onCart: widget.onViewCart,
@@ -63,6 +65,7 @@ class _MenuViewState extends ConsumerState<MenuView> {
           ),
           error: (_, __) => _Frame(
             storeName: storeName,
+            logoUrl: logoUrl,
             symbol: symbol,
             cart: cart,
             onCart: widget.onViewCart,
@@ -75,6 +78,7 @@ class _MenuViewState extends ConsumerState<MenuView> {
           data: (menu) => _MenuBody(
             menu: menu,
             storeName: storeName,
+            logoUrl: logoUrl,
             symbol: symbol,
             cart: cart,
             query: _query,
@@ -97,6 +101,7 @@ class _MenuViewState extends ConsumerState<MenuView> {
 class _Frame extends StatelessWidget {
   const _Frame({
     required this.storeName,
+    required this.logoUrl,
     required this.symbol,
     required this.cart,
     required this.onCart,
@@ -106,6 +111,7 @@ class _Frame extends StatelessWidget {
   });
 
   final String storeName;
+  final String? logoUrl;
   final String symbol;
   final StoreCartState cart;
   final VoidCallback onCart;
@@ -117,7 +123,12 @@ class _Frame extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _Header(storeName: storeName, cartCount: cart.itemCount, onCart: onCart),
+        _Header(
+          storeName: storeName,
+          logoUrl: logoUrl,
+          cartCount: cart.itemCount,
+          onCart: onCart,
+        ),
         _SearchField(controller: searchController, onChanged: onSearch),
         const SizedBox(height: 12),
         Expanded(child: body),
@@ -130,6 +141,7 @@ class _MenuBody extends ConsumerWidget {
   const _MenuBody({
     required this.menu,
     required this.storeName,
+    required this.logoUrl,
     required this.symbol,
     required this.cart,
     required this.query,
@@ -142,6 +154,7 @@ class _MenuBody extends ConsumerWidget {
 
   final MenuResponse menu;
   final String storeName;
+  final String? logoUrl;
   final String symbol;
   final StoreCartState cart;
   final String query;
@@ -175,6 +188,7 @@ class _MenuBody extends ConsumerWidget {
           children: [
             _Header(
               storeName: storeName,
+              logoUrl: logoUrl,
               cartCount: cart.itemCount,
               onCart: onCart,
             ),
@@ -241,11 +255,13 @@ class _MenuBody extends ConsumerWidget {
 class _Header extends StatelessWidget {
   const _Header({
     required this.storeName,
+    required this.logoUrl,
     required this.cartCount,
     required this.onCart,
   });
 
   final String storeName;
+  final String? logoUrl;
   final int cartCount;
   final VoidCallback onCart;
 
@@ -264,6 +280,22 @@ class _Header extends StatelessWidget {
     return '${words[0][0]}${words[1][0]}'.toUpperCase();
   }
 
+  Widget _monogramBox(BrandPalette brand) {
+    return Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: brand.gradient,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Text(
+        _monogram,
+        style: Sf.display(16, color: Colors.white),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final brand = BrandScope.of(context);
@@ -271,19 +303,19 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
       child: Row(
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              gradient: brand.gradient,
+          if (logoUrl != null && logoUrl!.isNotEmpty)
+            ClipRRect(
               borderRadius: BorderRadius.circular(13),
-            ),
-            child: Text(
-              _monogram,
-              style: Sf.display(16, color: Colors.white),
-            ),
-          ),
+              child: Image.network(
+                logoUrl!,
+                width: 40,
+                height: 40,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _monogramBox(brand),
+              ),
+            )
+          else
+            _monogramBox(brand),
           const SizedBox(width: 11),
           Expanded(
             child: Column(
