@@ -79,6 +79,14 @@ class SmsConfig {
     required this.onlinePaymentsOwnKeys,
     required this.minTopUpAmount,
     required this.isEnabled,
+    this.tenantSmsEnabled = false,
+    this.platformSmsEnabled = false,
+    this.hubtelSenderId,
+    this.tenantSenderId,
+    this.hasHubtelCredentials = false,
+    this.tenantHasHubtelCredentials = false,
+    this.hubtelManagedCentrally = true,
+    this.hubtelClientId,
   });
 
   /// Platform-level Paystack switch. When false, SMS-credit top-ups (which route
@@ -103,6 +111,30 @@ class SmsConfig {
   /// Whether SMS is enabled for this tenant (platform AND tenant switches on).
   final bool isEnabled;
 
+  /// The tenant's own SMS enable switch (independent of the platform switch).
+  final bool tenantSmsEnabled;
+
+  /// The platform-level SMS gateway switch.
+  final bool platformSmsEnabled;
+
+  /// Effective sender ID (tenant's own if set, else the central default).
+  final String? hubtelSenderId;
+
+  /// The tenant's own sender-ID override, or null when using the central default.
+  final String? tenantSenderId;
+
+  /// Whether usable Hubtel credentials resolve (tenant's own or central).
+  final bool hasHubtelCredentials;
+
+  /// True when this tenant sends through its OWN Hubtel account (vs. central).
+  final bool tenantHasHubtelCredentials;
+
+  /// True when the tenant relies on the central gateway account for sending.
+  final bool hubtelManagedCentrally;
+
+  /// Masked preview of the resolved Hubtel client id (never the full value).
+  final String? hubtelClientId;
+
   /// True when a top-up can actually be initiated right now.
   bool get canTopUp => paystackGatewayEnabled && hasPaystackCredentials;
 
@@ -113,6 +145,14 @@ class SmsConfig {
         onlinePaymentsOwnKeys: asBool(json['onlinePaymentsOwnKeys']),
         minTopUpAmount: asDouble(json['minTopUpAmount'], 10),
         isEnabled: asBool(json['isEnabled']),
+        tenantSmsEnabled: asBool(json['tenantSmsEnabled']),
+        platformSmsEnabled: asBool(json['platformSmsEnabled']),
+        hubtelSenderId: json['hubtelSenderId'] as String?,
+        tenantSenderId: json['tenantSenderId'] as String?,
+        hasHubtelCredentials: asBool(json['hasHubtelCredentials']),
+        tenantHasHubtelCredentials: asBool(json['tenantHasHubtelCredentials']),
+        hubtelManagedCentrally: asBool(json['hubtelManagedCentrally']),
+        hubtelClientId: json['hubtelClientId'] as String?,
       );
 }
 

@@ -27,7 +27,7 @@ class SmsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         body: NestedScrollView(
           headerSliverBuilder: (_, __) => [
@@ -50,6 +50,7 @@ class SmsPage extends ConsumerWidget {
                   Tab(text: 'Campaigns'),
                   Tab(text: 'Templates'),
                   Tab(text: 'Wallet'),
+                  Tab(text: 'Settings'),
                 ],
               ),
             ),
@@ -60,6 +61,7 @@ class SmsPage extends ConsumerWidget {
               _CampaignsTab(),
               _TemplatesTab(),
               _WalletTab(),
+              _SettingsTab(),
             ],
           ),
         ),
@@ -1127,6 +1129,278 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+// ---------------- Settings ----------------
+
+class _SettingsTab extends ConsumerWidget {
+  const _SettingsTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final config = ref.watch(smsConfigProvider);
+    return config.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, __) => ErrorState(
+        message: 'Could not load SMS settings',
+        onRetry: () => ref.invalidate(smsConfigProvider),
+      ),
+      data: (c) => _SettingsEditor(config: c),
+    );
+  }
+}
+
+class _SettingsEditor extends ConsumerStatefulWidget {
+  const _SettingsEditor({required this.config});
+  final SmsConfig config;
+
+  @override
+  ConsumerState<_SettingsEditor> createState() => _SettingsEditorState();
+}
+
+class _SettingsEditorState extends ConsumerState<_SettingsEditor> {
+  late bool _enabled = widget.config.tenantSmsEnabled;
+  late final TextEditingController _senderId =
+      TextEditingController(text: widget.config.tenantSenderId ?? '');
+  final TextEditingController _clientId = TextEditingController();
+  final TextEditingController _clientSecret = TextEditingController();
+  bool _obscure = true;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _senderId.dispose();
+    _clientId.dispose();
+    _clientSecret.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      final repo = ref.read(smsRepositoryProvider);
+      final sender = _senderId.text.trim();
+      final enabledChanged = _enabled != widget.config.tenantSmsEnabled;
+      final senderChanged = sender != (widget.config.tenantSenderId ?? '');
+      if (enabledChanged || senderChanged) {
+        await repo.updateSmsConfig(
+          isEnabled: enabledChanged ? _enabled : null,
+          hubtelSenderId: senderChanged ? sender : null,
+        );
+      }
+      final cid = _clientId.text.trim();
+      final csec = _clientSecret.text.trim();
+      if (cid.isNotEmpty || csec.isNotEmpty) {
+        await repo.updateHubtelKeys(
+          clientId: cid.isNotEmpty ? cid : null,
+          clientSecret: csec.isNotEmpty ? csec : null,
+        );
+      }
+      ref.invalidate(smsConfigProvider);
+      _clientId.clear();
+      _clientSecret.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('SMS settings saved')),
+        );
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: AppColors.danger),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.config;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+      children: [
+        Text('SMS sending', style: AppTypography.display(size: 18)),
+        const SizedBox(height: 4),
+        const Text(
+          'Turn SMS on for this store. Campaigns and order alerts only send when '
+          'this is on.',
+          style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 12),
+        AppCard(
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Enable SMS for this store'),
+            subtitle: Text(
+              c.platformSmsEnabled
+                  ? 'Off by default. Turn on once your sender ID and credits are ready.'
+                  : 'The platform SMS gateway is currently off — sending stays '
+                      'disabled until the operator enables it.',
+              style: const TextStyle(fontSize: 12),
+            ),
+            value: _enabled,
+            activeThumbColor: AppColors.brand500,
+            onChanged: (v) => setState(() => _enabled = v),
+          ),
+        ),
+        const SizedBox(height: 24),
+        Text('Sender ID', style: AppTypography.display(size: 18)),
+        const SizedBox(height: 4),
+        const Text(
+          'The name recipients see as the SMS sender (max 11 characters). It must '
+          'be approved on the SMS gateway. Leave blank to use the platform default.',
+          style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 12),
+        AppCard(
+          child: TextField(
+            controller: _senderId,
+            maxLength: 11,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: c.hubtelSenderId ?? 'e.g. MyStore',
+              counterText: '',
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        Text('Hubtel account', style: AppTypography.display(size: 18)),
+        const SizedBox(height: 4),
+        const Text(
+          'Send through your own Hubtel account instead of the platform gateway. '
+          'Enter both keys to switch; leave blank to keep using the platform '
+          'gateway. Stored encrypted and never shown again.',
+          style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 12),
+        _statusChip(c),
+        const SizedBox(height: 12),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _field(
+                controller: _clientId,
+                label: 'Client ID',
+                hint: 'Hubtel Client ID',
+              ),
+              const SizedBox(height: 14),
+              _field(
+                controller: _clientSecret,
+                label: 'Client Secret',
+                hint: 'Hubtel Client Secret',
+                obscure: _obscure,
+                trailing: IconButton(
+                  icon: Icon(_obscure
+                      ? Icons.visibility_rounded
+                      : Icons.visibility_off_rounded),
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Leave both blank to keep your saved credentials.',
+                style:
+                    TextStyle(fontSize: 11.5, color: AppColors.charcoal400),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        SizedBox(
+          height: 50,
+          child: FilledButton(
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white),
+                  )
+                : const Text('Save changes'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statusChip(SmsConfig c) {
+    final own = c.tenantHasHubtelCredentials;
+    final ready = c.hasHubtelCredentials;
+    final color = ready
+        ? (own ? AppColors.success : AppColors.charcoal500)
+        : AppColors.danger;
+    final label = !ready
+        ? 'No Hubtel credentials configured yet'
+        : own
+            ? 'Using your own Hubtel account'
+                '${c.hubtelClientId != null ? ' (${c.hubtelClientId})' : ''}'
+            : 'Using the platform gateway account';
+    final icon = ready
+        ? (own ? Icons.verified_rounded : Icons.cloud_done_rounded)
+        : Icons.error_outline_rounded;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: color)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _field({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    bool obscure = false,
+    Widget? trailing,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: controller,
+          obscureText: obscure,
+          autocorrect: false,
+          enableSuggestions: false,
+          style: AppTypography.mono(size: 13),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: hint,
+            suffixIcon: trailing,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      ],
     );
   }
 }

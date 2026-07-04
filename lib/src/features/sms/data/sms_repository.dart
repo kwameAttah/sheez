@@ -44,6 +44,31 @@ class SmsRepository {
         parse: (_) {},
       );
 
+  /// Toggles this tenant's SMS enable switch and/or sets its sender ID. Sends
+  /// only the provided fields (server requires at least one).
+  Future<void> updateSmsConfig({bool? isEnabled, String? hubtelSenderId}) =>
+      _api.put<void>(
+        '/sms/config',
+        body: {
+          if (isEnabled != null) 'isEnabled': isEnabled,
+          if (hubtelSenderId != null) 'hubtelSenderId': hubtelSenderId,
+        },
+        parse: (_) {},
+      );
+
+  /// Saves this tenant's own Hubtel account credentials (encrypted server-side).
+  /// Both must be set to override the central gateway; pass empty strings to
+  /// clear them and fall back to central. Sends only the provided fields.
+  Future<void> updateHubtelKeys({String? clientId, String? clientSecret}) =>
+      _api.put<void>(
+        '/sms/config/hubtel',
+        body: {
+          if (clientId != null) 'hubtelClientId': clientId,
+          if (clientSecret != null) 'hubtelClientSecret': clientSecret,
+        },
+        parse: (_) {},
+      );
+
   /// Starts a Paystack top-up. Returns the hosted-checkout handoff to open.
   Future<SmsTopUpInit> topUp({
     required double amount,
