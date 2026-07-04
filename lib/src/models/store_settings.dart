@@ -83,6 +83,7 @@ class StoreSettings {
     this.stockTrackingEnabled = true,
     this.customerDisplayEnabled = false,
     this.deliveryStatusSmsEnabled = false,
+    this.onlinePayEnabled = false,
     this.publicShowOrdering = true,
     this.publicShowFeedback = true,
     this.publicShowGift = true,
@@ -168,6 +169,12 @@ class StoreSettings {
   /// dispatched or delivered (gated server-side by the same flag). Default off.
   final bool deliveryStatusSmsEnabled;
 
+  /// Per-tenant master switch for accepting online payments (Paystack) on the
+  /// public storefront. Default off — a store opts in from Settings → Payments,
+  /// and the storefront only offers "Pay now" once this is on AND usable keys
+  /// resolve (tenant's own or the platform gateway). See the branding endpoint.
+  final bool onlinePayEnabled;
+
   /// Storefront landing options — which action cards the public `/order/:slug`
   /// page shows. Feedback/gift are additionally gated by platform entitlement at
   /// serve time; these flags are the store owner's own choice.
@@ -224,6 +231,7 @@ class StoreSettings {
         stockTrackingEnabled: asBool(json['stockTrackingEnabled'], true),
         customerDisplayEnabled: asBool(json['customerDisplayEnabled']),
         deliveryStatusSmsEnabled: asBool(json['deliveryStatusSmsEnabled']),
+        onlinePayEnabled: asBool(json['onlinePayEnabled']),
         publicShowOrdering: asBool(json['publicShowOrdering'], true),
         publicShowFeedback: asBool(json['publicShowFeedback'], true),
         publicShowGift: asBool(json['publicShowGift'], true),
@@ -282,6 +290,7 @@ class StoreSettings {
         stockTrackingEnabled: stockTrackingEnabled,
         customerDisplayEnabled: customerDisplayEnabled,
         deliveryStatusSmsEnabled: deliveryStatusSmsEnabled,
+        onlinePayEnabled: onlinePayEnabled,
         publicShowOrdering: publicShowOrdering ?? this.publicShowOrdering,
         publicShowFeedback: publicShowFeedback ?? this.publicShowFeedback,
         publicShowGift: publicShowGift ?? this.publicShowGift,

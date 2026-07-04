@@ -26,9 +26,23 @@ class SmsRepository {
           query: {'page': page, 'limit': 30},
           parseItem: SmsWalletTransaction.fromJson);
 
-  /// Reads the SMS config the wallet UI needs (Paystack gateway state + min).
+  /// Reads the SMS/payments config (Paystack gateway state, whether keys are
+  /// configured, and whether they are the tenant's own or the central gateway).
   Future<SmsConfig> smsConfig() => _api.get<SmsConfig>('/sms/config',
       parse: (d) => SmsConfig.fromJson(d as Map<String, dynamic>));
+
+  /// Saves this tenant's own Paystack keys (encrypted server-side). Pass a null
+  /// or empty value to clear a key and fall back to the platform gateway. Sends
+  /// only the provided fields.
+  Future<void> updatePaystackKeys({String? publicKey, String? secretKey}) =>
+      _api.put<void>(
+        '/sms/config/paystack',
+        body: {
+          if (publicKey != null) 'paystackPublicKey': publicKey,
+          if (secretKey != null) 'paystackSecretKey': secretKey,
+        },
+        parse: (_) {},
+      );
 
   /// Starts a Paystack top-up. Returns the hosted-checkout handoff to open.
   Future<SmsTopUpInit> topUp({

@@ -75,15 +75,27 @@ class SmsConfig {
   const SmsConfig({
     required this.paystackGatewayEnabled,
     required this.hasPaystackCredentials,
+    required this.onlinePaymentsReady,
+    required this.onlinePaymentsOwnKeys,
     required this.minTopUpAmount,
     required this.isEnabled,
   });
 
-  /// Platform-level Paystack switch. When false, top-ups are unavailable.
+  /// Platform-level Paystack switch. When false, SMS-credit top-ups (which route
+  /// through the central gateway) are unavailable.
   final bool paystackGatewayEnabled;
 
-  /// Whether usable Paystack keys (tenant or central) are configured.
+  /// Whether usable Paystack keys are configured for the central-gated SMS/credit
+  /// wallet top-up flow.
   final bool hasPaystackCredentials;
+
+  /// Whether STOREFRONT ORDER payments can transact — the tenant's own keys, or
+  /// the central gateway when enabled (hybrid). Drives the Payments settings UI.
+  final bool onlinePaymentsReady;
+
+  /// True when order payments would use the tenant's OWN Paystack keys (vs. the
+  /// platform's central gateway). Used to explain where money is routed.
+  final bool onlinePaymentsOwnKeys;
 
   /// Minimum allowed top-up amount, in GHS.
   final double minTopUpAmount;
@@ -97,6 +109,8 @@ class SmsConfig {
   factory SmsConfig.fromJson(Map<String, dynamic> json) => SmsConfig(
         paystackGatewayEnabled: asBool(json['paystackGatewayEnabled']),
         hasPaystackCredentials: asBool(json['hasPaystackCredentials']),
+        onlinePaymentsReady: asBool(json['onlinePaymentsReady']),
+        onlinePaymentsOwnKeys: asBool(json['onlinePaymentsOwnKeys']),
         minTopUpAmount: asDouble(json['minTopUpAmount'], 10),
         isEnabled: asBool(json['isEnabled']),
       );
