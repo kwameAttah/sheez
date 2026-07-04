@@ -273,7 +273,7 @@ const _roles = NavDestination(
   path: '/roles',
   icon: Icons.admin_panel_settings_outlined,
   selectedIcon: Icons.admin_panel_settings_rounded,
-  roles: [UserRole.admin],
+  roles: [UserRole.systemAdmin, UserRole.owner, UserRole.admin],
 );
 const _settings = NavDestination(
   label: 'Settings',
