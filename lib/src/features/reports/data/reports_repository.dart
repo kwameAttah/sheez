@@ -210,13 +210,49 @@ class SessionReport {
   }
 }
 
-/// Sales bucketed by day of week (index 0 = Monday … 6 = Sunday).
-class WeekdayHeatmap {
-  const WeekdayHeatmap({required this.totals, required this.max});
+/// One calendar month of daily order counts for the busiest-days heatmap.
+class MonthHeatmap {
+  const MonthHeatmap({
+    required this.month,
+    required this.values,
+    required this.max,
+    required this.firstInRangeDay,
+    required this.lastInRangeDay,
+    required this.canPrev,
+    required this.canNext,
+  });
 
-  /// Length-7 list of metric totals, Monday → Sunday.
-  final List<double> totals;
+  /// First day of the month being shown.
+  final DateTime month;
+
+  /// Day-of-month → order count, for days inside the report range only.
+  final Map<int, double> values;
   final double max;
+
+  /// Days outside `[firstInRangeDay, lastInRangeDay]` fall outside the
+  /// selected report range (e.g. the rest of the current month) and render
+  /// disabled. The range is contiguous, so two bounds are enough.
+  final int firstInRangeDay;
+  final int lastInRangeDay;
+
+  /// Whether the month pager can move within the report range.
+  final bool canPrev;
+  final bool canNext;
+
+  int get daysInMonth => DateTime(month.year, month.month + 1, 0).day;
+
+  /// Day with the highest count, or null when the month has no orders.
+  int? get busiestDay {
+    int? day;
+    var best = 0.0;
+    values.forEach((d, v) {
+      if (v > best) {
+        best = v;
+        day = d;
+      }
+    });
+    return day;
+  }
 }
 
 final reportsRepositoryProvider = Provider<ReportsRepository>(
@@ -322,33 +358,54 @@ final salesSummaryProvider =
   );
 });
 
-/// Sales grouped by day of week for the selected period.
+/// Month the busiest-days calendar is paged to (null = the last month of the
+/// current report range). Clamped into the range by [monthHeatmapProvider],
+/// so a stale pick survives a range change harmlessly.
+final heatmapMonthOverrideProvider =
+    StateProvider.autoDispose<DateTime?>((ref) => null);
+
+/// Daily order counts for one calendar month of the selected period.
 ///
-/// Reuses the year-scoped `/reports/sales/heatmap` endpoint: it fetches the
-/// year of the range end, filters days into `[start, end]`, then buckets each
-/// day's value by weekday. The store runs in Ghana (UTC+0, no DST), so the
-/// server's UTC dates map cleanly onto local weekdays.
-///
-/// Limitation: with `allTime` selected the heatmap reflects only the current
-/// calendar year — we don't fan out a request per historical year.
-final weekdayHeatmapProvider =
-    FutureProvider.autoDispose<WeekdayHeatmap>((ref) async {
+/// Reuses the year-scoped `/reports/sales/heatmap` endpoint, fetching the year
+/// of the month being shown — so paging into a previous year works. Days are
+/// filtered to the report range. The store runs in Ghana (UTC+0, no DST), so
+/// the server's UTC dates map cleanly onto local calendar days.
+final monthHeatmapProvider =
+    FutureProvider.autoDispose<MonthHeatmap>((ref) async {
   final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
+  DateTime monthOf(DateTime d) => DateTime(d.year, d.month, 1);
+  final minMonth = monthOf(r.start);
+  final maxMonth = monthOf(r.end);
+  var month = monthOf(ref.watch(heatmapMonthOverrideProvider) ?? maxMonth);
+  if (month.isBefore(minMonth)) month = minMonth;
+  if (month.isAfter(maxMonth)) month = maxMonth;
+
   final days = await ref
       .watch(reportsRepositoryProvider)
-      .salesHeatmap(r.end.year, 'count');
-  final totals = List<double>.filled(7, 0);
+      .salesHeatmap(month.year, 'count');
+  final values = <int, double>{};
   for (final day in days) {
     final date = asDateOrNull(day['date']);
-    if (date == null) continue;
+    if (date == null || date.year != month.year || date.month != month.month) {
+      continue;
+    }
     if (date.isBefore(DateTime(r.start.year, r.start.month, r.start.day)) ||
         date.isAfter(r.end)) {
       continue;
     }
-    totals[date.weekday - 1] += asDouble(day['value']);
+    values[date.day] = (values[date.day] ?? 0) + asDouble(day['value']);
   }
-  final max = totals.fold<double>(0, (m, v) => v > m ? v : m);
-  return WeekdayHeatmap(totals: totals, max: max);
+  final max = values.values.fold<double>(0, (m, v) => v > m ? v : m);
+  final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+  return MonthHeatmap(
+    month: month,
+    values: values,
+    max: max,
+    firstInRangeDay: month == minMonth ? r.start.day : 1,
+    lastInRangeDay: month == maxMonth ? r.end.day : daysInMonth,
+    canPrev: month.isAfter(minMonth),
+    canNext: month.isBefore(maxMonth),
+  );
 });
 
 /// Recent sessions for the session picker (bottom sheet).

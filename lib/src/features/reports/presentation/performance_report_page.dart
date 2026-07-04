@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -23,7 +26,7 @@ class PerformanceReportPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ReportScaffold(
       title: 'Performance',
-      refresh: [salesSummaryProvider, weekdayHeatmapProvider],
+      refresh: [salesSummaryProvider, monthHeatmapProvider],
       children: [
         const _SummaryHeader(),
         const SizedBox(height: 20),
@@ -58,7 +61,7 @@ class PerformanceReportPage extends ConsumerWidget {
           ),
           const SizedBox(height: 20),
         ],
-        const _WeekdayHeatmapSection(),
+        const _MonthHeatmapSection(),
       ],
     );
   }
@@ -99,37 +102,207 @@ class _SummaryHeader extends ConsumerWidget {
   }
 }
 
-class _WeekdayHeatmapSection extends ConsumerWidget {
-  const _WeekdayHeatmapSection();
-
-  static const _labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+class _MonthHeatmapSection extends ConsumerStatefulWidget {
+  const _MonthHeatmapSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final data = ref.watch(weekdayHeatmapProvider);
+  ConsumerState<_MonthHeatmapSection> createState() =>
+      _MonthHeatmapSectionState();
+}
+
+class _MonthHeatmapSectionState extends ConsumerState<_MonthHeatmapSection> {
+  static const _labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  /// Tapped day, remembered per month so paging resets the selection.
+  int? _selectedDay;
+  DateTime? _selectedMonth;
+
+  void _page(MonthHeatmap h, int delta) {
+    ref.read(heatmapMonthOverrideProvider.notifier).state =
+        DateTime(h.month.year, h.month.month + delta, 1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = ref.watch(monthHeatmapProvider);
     return ReportBlock(
       title: 'Busiest days',
-      child: AsyncValueView<WeekdayHeatmap>(
+      child: AsyncValueView<MonthHeatmap>(
         value: data,
-        onRetry: () => ref.invalidate(weekdayHeatmapProvider),
-        loading: const SizedBox(height: 80, child: SkeletonLines(lines: 2)),
-        isEmpty: (d) => d.max <= 0,
-        empty: const ReportEmptyRow(),
-        data: (h) => AppCard(
-          child: Row(
-            children: [
-              for (var i = 0; i < 7; i++)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: _HeatCell(
-                      label: _labels[i],
-                      value: h.totals[i],
-                      intensity: h.max > 0 ? h.totals[i] / h.max : 0,
-                    ),
-                  ),
+        onRetry: () => ref.invalidate(monthHeatmapProvider),
+        loading: const SizedBox(height: 220, child: SkeletonLines(lines: 5)),
+        data: (h) {
+          // Selection is per month; fall back to the busiest day.
+          final selected = _selectedMonth == h.month ? _selectedDay : null;
+          final focusDay = selected ?? h.busiestDay;
+          return AppCard(
+            child: Column(
+              children: [
+                _MonthPager(
+                  month: h.month,
+                  canPrev: h.canPrev,
+                  canNext: h.canNext,
+                  onPage: (delta) => _page(h, delta),
                 ),
-            ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    for (final label in _labels)
+                      Expanded(
+                        child: Text(label,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                fontSize: 11, color: AppColors.charcoal500)),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                for (final week in _weeks(h)) ...[
+                  Row(
+                    children: [
+                      for (final day in week)
+                        Expanded(
+                          child: day == null
+                              ? const SizedBox()
+                              : _DayCell(
+                                  day: day,
+                                  value: h.values[day] ?? 0,
+                                  intensity: _intensity(h, day),
+                                  inRange: day >= h.firstInRangeDay &&
+                                      day <= h.lastInRangeDay,
+                                  focused: day == focusDay,
+                                  onTap: () => setState(() {
+                                    _selectedDay = day;
+                                    _selectedMonth = h.month;
+                                  }),
+                                ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                ],
+                const SizedBox(height: 8),
+                _HeatmapFooter(heatmap: h, selectedDay: selected),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Square-root ease so mid-volume days stay visibly warm next to the peak
+  /// (11 vs 66 orders is 17% linear but 41% eased).
+  double _intensity(MonthHeatmap h, int day) {
+    final v = h.values[day] ?? 0;
+    if (h.max <= 0 || v <= 0) return 0;
+    return math.sqrt(v / h.max);
+  }
+
+  /// The month laid out as Mon–Sun weeks; null = padding outside the month.
+  List<List<int?>> _weeks(MonthHeatmap h) {
+    final cells = <int?>[
+      for (var i = 1; i < h.month.weekday; i++) null,
+      for (var d = 1; d <= h.daysInMonth; d++) d,
+    ];
+    while (cells.length % 7 != 0) {
+      cells.add(null);
+    }
+    return [
+      for (var i = 0; i < cells.length; i += 7) cells.sublist(i, i + 7),
+    ];
+  }
+}
+
+class _MonthPager extends StatelessWidget {
+  const _MonthPager({
+    required this.month,
+    required this.canPrev,
+    required this.canNext,
+    required this.onPage,
+  });
+
+  final DateTime month;
+  final bool canPrev;
+  final bool canNext;
+  final ValueChanged<int> onPage;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        IconButton(
+          onPressed: canPrev ? () => onPage(-1) : null,
+          icon: const Icon(Icons.chevron_left_rounded),
+          visualDensity: VisualDensity.compact,
+        ),
+        Expanded(
+          child: Text(
+            DateFormat('MMMM y').format(month),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+        IconButton(
+          onPressed: canNext ? () => onPage(1) : null,
+          icon: const Icon(Icons.chevron_right_rounded),
+          visualDensity: VisualDensity.compact,
+        ),
+      ],
+    );
+  }
+}
+
+class _DayCell extends StatelessWidget {
+  const _DayCell({
+    required this.day,
+    required this.value,
+    required this.intensity,
+    required this.inRange,
+    required this.focused,
+    required this.onTap,
+  });
+
+  final int day;
+  final double value;
+  final double intensity;
+  final bool inRange;
+  final bool focused;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = !inRange
+        ? AppColors.cream100
+        : Color.lerp(AppColors.cream200, AppColors.brand500, intensity)!;
+    final textColor = !inRange
+        ? AppColors.charcoal400
+        : intensity > 0.55
+            ? Colors.white
+            : AppColors.charcoal700;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: InkWell(
+          onTap: inRange ? onTap : null,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(8),
+              border: focused
+                  ? Border.all(color: AppColors.charcoal700, width: 1.6)
+                  : null,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              '$day',
+              style: AppTypography.mono(
+                  size: 11,
+                  weight: focused ? FontWeight.w700 : FontWeight.w500,
+                  color: textColor),
+            ),
           ),
         ),
       ),
@@ -137,48 +310,54 @@ class _WeekdayHeatmapSection extends ConsumerWidget {
   }
 }
 
-class _HeatCell extends StatelessWidget {
-  const _HeatCell({
-    required this.label,
-    required this.value,
-    required this.intensity,
-  });
+class _HeatmapFooter extends StatelessWidget {
+  const _HeatmapFooter({required this.heatmap, required this.selectedDay});
 
-  final String label;
-  final double value;
-  final double intensity;
+  final MonthHeatmap heatmap;
+  final int? selectedDay;
 
   @override
   Widget build(BuildContext context) {
-    final fill = Color.lerp(
-      AppColors.cream200,
-      AppColors.brand500,
-      intensity,
-    )!;
-    // Keep the count readable against the fill.
-    final textColor =
-        intensity > 0.5 ? Colors.white : AppColors.charcoal700;
-    return Column(
+    final h = heatmap;
+    final day = selectedDay ?? h.busiestDay;
+    final String detail;
+    if (day == null) {
+      detail = 'No orders in ${DateFormat('MMMM').format(h.month)}';
+    } else {
+      final date = DateTime(h.month.year, h.month.month, day);
+      final orders = Formatters.number(h.values[day] ?? 0);
+      final label = DateFormat('EEE d MMM').format(date);
+      detail = selectedDay == null
+          ? 'Busiest: $label · $orders orders'
+          : '$label · $orders orders';
+    }
+    return Row(
       children: [
-        AspectRatio(
-          aspectRatio: 1,
-          child: Container(
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              Formatters.number(value),
-              style: AppTypography.mono(
-                  size: 12, weight: FontWeight.w700, color: textColor),
+        Expanded(
+          child: Text(detail,
+              style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.charcoal600,
+                  fontWeight: FontWeight.w600)),
+        ),
+        const Text('Less',
+            style: TextStyle(fontSize: 10, color: AppColors.charcoal400)),
+        const SizedBox(width: 4),
+        for (final t in const [0.0, 0.25, 0.5, 0.75, 1.0])
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1.5),
+            child: Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: Color.lerp(AppColors.cream200, AppColors.brand500, t),
+                borderRadius: BorderRadius.circular(3),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(label,
-            style: const TextStyle(
-                fontSize: 11, color: AppColors.charcoal500)),
+        const SizedBox(width: 4),
+        const Text('More',
+            style: TextStyle(fontSize: 10, color: AppColors.charcoal400)),
       ],
     );
   }
