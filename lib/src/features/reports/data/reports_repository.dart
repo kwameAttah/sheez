@@ -73,6 +73,41 @@ class ReportsRepository {
         parse: (d) => asMapList((d as Map<String, dynamic>?)?['current']),
       );
 
+  /// `/reports/kitchen/food-cost` → `{ totalIngredientCost, totalSalesRevenue,
+  /// foodCostPercent, byIngredient: [{ingredientName, unit, totalCost,
+  /// usageQuantity}] }`. Recipe-theoretical: what the sold dishes cost in
+  /// ingredients vs what they sold for.
+  Future<FoodCostReport> foodCost(DateTime s, DateTime e) =>
+      _api.get<FoodCostReport>(
+        '/reports/kitchen/food-cost',
+        query: _range(s, e),
+        parse: (d) {
+          final m = d as Map<String, dynamic>?;
+          return FoodCostReport(
+            totalIngredientCost: asDouble(m?['totalIngredientCost']),
+            totalSalesRevenue: asDouble(m?['totalSalesRevenue']),
+            foodCostPercent: asDouble(m?['foodCostPercent']),
+            byIngredient: asMapList(m?['byIngredient']),
+          );
+        },
+      );
+
+  /// `/reports/kitchen/waste` → `{ totalCost, totalLogs, byReason:
+  /// [{reason, totalCost, count}], byIngredient: [...], trend: [...] }`.
+  Future<WasteReport> waste(DateTime s, DateTime e) => _api.get<WasteReport>(
+        '/reports/kitchen/waste',
+        query: _range(s, e),
+        parse: (d) {
+          final m = d as Map<String, dynamic>?;
+          return WasteReport(
+            totalCost: asDouble(m?['totalCost']),
+            totalLogs: asInt(m?['totalLogs']),
+            byReason: asMapList(m?['byReason']),
+            byIngredient: asMapList(m?['byIngredient']),
+          );
+        },
+      );
+
   /// `/reports/sales/heatmap` returns `{ year, metric, days: [{date, value}] }`
   /// — one entry per calendar date for the whole [year].
   Future<List<Map<String, dynamic>>> salesHeatmap(int year, String metric) =>
@@ -115,6 +150,46 @@ class PaymentMethodsReport {
 
   /// One row per period: `{ period, <method>: amount, ... }`.
   final List<Map<String, dynamic>> trend;
+}
+
+/// Kitchen food-cost report — recipe-theoretical ingredient cost vs sales.
+class FoodCostReport {
+  const FoodCostReport({
+    required this.totalIngredientCost,
+    required this.totalSalesRevenue,
+    required this.foodCostPercent,
+    required this.byIngredient,
+  });
+
+  final double totalIngredientCost;
+  final double totalSalesRevenue;
+  final double foodCostPercent;
+
+  /// `{ ingredientName, unit, totalCost, usageQuantity }`, cost-descending.
+  final List<Map<String, dynamic>> byIngredient;
+
+  bool get isEmpty => totalSalesRevenue <= 0 && byIngredient.isEmpty;
+}
+
+/// Kitchen waste report — value of ingredients logged as waste.
+class WasteReport {
+  const WasteReport({
+    required this.totalCost,
+    required this.totalLogs,
+    required this.byReason,
+    required this.byIngredient,
+  });
+
+  final double totalCost;
+  final int totalLogs;
+
+  /// `{ reason, totalCost, count }`.
+  final List<Map<String, dynamic>> byReason;
+
+  /// `{ ingredientName, totalCost, count }`, cost-descending.
+  final List<Map<String, dynamic>> byIngredient;
+
+  bool get isEmpty => totalLogs == 0;
 }
 
 /// Totals for the selected period, derived from the sales-trends rows.
@@ -338,6 +413,15 @@ final topCustomersReportProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
   final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
   return ref.watch(reportsRepositoryProvider).topCustomers(r.start, r.end);
+});
+final foodCostReportProvider =
+    FutureProvider.autoDispose<FoodCostReport>((ref) {
+  final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
+  return ref.watch(reportsRepositoryProvider).foodCost(r.start, r.end);
+});
+final wasteReportProvider = FutureProvider.autoDispose<WasteReport>((ref) {
+  final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
+  return ref.watch(reportsRepositoryProvider).waste(r.start, r.end);
 });
 
 /// Period totals (revenue / orders / avg order) summed from the trend rows.

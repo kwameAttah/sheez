@@ -245,6 +245,13 @@ const _reportShift = NavDestination(
   selectedIcon: Icons.point_of_sale_rounded,
   permission: 'reports.view',
 );
+const _reportKitchen = NavDestination(
+  label: 'Kitchen',
+  path: '/reports/kitchen',
+  icon: Icons.soup_kitchen_outlined,
+  selectedIcon: Icons.soup_kitchen_rounded,
+  permission: 'reports.view',
+);
 const _credits = NavDestination(
   label: 'Credits',
   path: '/credits',
@@ -310,6 +317,7 @@ const navGroups = <NavGroup>[
       _reportCustomers,
       _reportStock,
       _reportShift,
+      _reportKitchen,
     ],
   ),
   NavGroup(label: 'Admin', destinations: [_users, _roles, _settings]),

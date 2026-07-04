@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/providers.dart';
+import '../../../core/utils/json_utils.dart';
 import '../../../models/enums.dart';
 import '../../../models/finance.dart';
+import '../../reports/data/reports_repository.dart';
 
 /// Port of the finance APIs: `finance-transactions`, `finance-categories`,
 /// `daily-cash`, `budgets`, `vendors`, `vendor-invoices`.
@@ -331,6 +333,21 @@ final expenseSummaryProvider =
     FutureProvider.autoDispose<TransactionSummary>((ref) {
   final r = ref.watch(expenseReportRangeProvider);
   return ref.watch(financeRepositoryProvider).summary(start: r.start, end: r.end);
+});
+
+/// POS sales revenue for the same window the Expenses report is scoped to, so
+/// the P&L reflects real takings — not just manually logged finance income.
+/// Summed from `/reports/sales/trends` (mirrors `salesSummaryProvider`).
+final expensePosRevenueProvider =
+    FutureProvider.autoDispose<double>((ref) async {
+  final r = ref.watch(expenseReportRangeProvider);
+  final rows =
+      await ref.watch(reportsRepositoryProvider).salesTrends(r.start, r.end);
+  var revenue = 0.0;
+  for (final row in rows) {
+    revenue += asDouble(row['revenue']);
+  }
+  return revenue;
 });
 
 // ---- budgets ----

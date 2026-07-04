@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/help/help_button.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/enums.dart';
 import '../../auth/application/auth_controller.dart';
@@ -62,6 +63,10 @@ class AppShell extends ConsumerWidget {
     final groups = visibleGroupsFor(role, permissions, hiddenPaths: hiddenPaths);
     final all = allDestinationsFor(role, permissions, hiddenPaths: hiddenPaths);
 
+    // Route-keyed help "?" overlay, wrapped once so every layout branch below
+    // inherits it (phone / tablet / desktop / immersive POS).
+    final content = GuideOverlay(location: location, child: child);
+
     final onPos = location.startsWith('/pos');
     final revealed = ref.watch(posMenuRevealedProvider);
     final immersive = onPos && !revealed;
@@ -86,7 +91,7 @@ class AppShell extends ConsumerWidget {
             location: location,
             auth: auth,
             immersive: immersive,
-            child: child,
+            child: content,
           );
         }
 
@@ -119,7 +124,7 @@ class AppShell extends ConsumerWidget {
                       const UpdateBanner(),
                       const SubscriptionBanner(),
                       const OnlineOrderAlarmBar(),
-                      Expanded(child: child),
+                      Expanded(child: content),
                     ],
                   ),
                 ),
@@ -145,7 +150,7 @@ class AppShell extends ConsumerWidget {
                     const UpdateBanner(),
                     const SubscriptionBanner(),
                     const OnlineOrderAlarmBar(),
-                    Expanded(child: child),
+                    Expanded(child: content),
                   ],
                 ),
               ),

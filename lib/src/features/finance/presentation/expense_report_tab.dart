@@ -19,6 +19,9 @@ class ExpenseReportTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final summary = ref.watch(expenseSummaryProvider);
+    // POS revenue loads in parallel; the P&L renders immediately and fills the
+    // "Sales revenue (POS)" line in when it arrives (null until then).
+    final posRevenue = ref.watch(expensePosRevenueProvider).valueOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -29,21 +32,25 @@ class ExpenseReportTab extends ConsumerWidget {
         Expanded(
           child: AsyncValueView<TransactionSummary>(
             value: summary,
-            onRetry: () => ref.invalidate(expenseSummaryProvider),
+            onRetry: () {
+              ref.invalidate(expenseSummaryProvider);
+              ref.invalidate(expensePosRevenueProvider);
+            },
             isEmpty: (s) =>
                 s.byCategory.isEmpty &&
                 s.totalIncome == 0 &&
-                s.totalExpenses == 0,
+                s.totalExpenses == 0 &&
+                (posRevenue ?? 0) == 0,
             empty: const EmptyState(
               title: 'No activity in this range',
               message:
-                  'Income and expenses recorded in the selected window appear here.',
+                  'POS sales, income and expenses in the selected window appear here.',
               icon: Icons.query_stats_rounded,
             ),
             data: (s) => ListView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
               children: [
-                _PnlCard(summary: s),
+                _PnlCard(summary: s, posRevenue: posRevenue),
                 const SizedBox(height: 12),
                 _ExpenseBreakdownCard(summary: s),
               ],
@@ -145,8 +152,11 @@ class _RangeSelector extends ConsumerWidget {
 }
 
 class _PnlCard extends StatelessWidget {
-  const _PnlCard({required this.summary});
+  const _PnlCard({required this.summary, this.posRevenue});
   final TransactionSummary summary;
+
+  /// POS takings for the window; null while still loading.
+  final double? posRevenue;
 
   @override
   Widget build(BuildContext context) {
@@ -156,18 +166,26 @@ class _PnlCard extends StatelessWidget {
     final expenses = summary.byCategory
         .where((c) => c.type == TransactionType.expense)
         .toList();
-    final net = summary.netAmount;
-    // Guard the margin against zero income (division by zero).
-    final margin =
-        summary.totalIncome > 0 ? (net / summary.totalIncome) * 100 : null;
+    final pos = posRevenue ?? 0;
+    // Total revenue = POS sales + any manually logged finance income.
+    final totalRevenue = pos + summary.totalIncome;
+    final net = totalRevenue - summary.totalExpenses;
+    // Guard the margin against zero revenue (division by zero).
+    final margin = totalRevenue > 0 ? (net / totalRevenue) * 100 : null;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Profit & loss', style: AppTypography.display(size: 18)),
           const SizedBox(height: 12),
-          for (final c in income) _row(c.categoryName, c.total),
-          _totalRow('Total Revenue', summary.totalIncome, AppColors.sage600),
+          _row('Sales revenue (POS)', pos),
+          if (income.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            const Text('Other income',
+                style: TextStyle(fontSize: 12, color: AppColors.charcoal500)),
+            for (final c in income) _row(c.categoryName, c.total),
+          ],
+          _totalRow('Total Revenue', totalRevenue, AppColors.sage600),
           const Divider(height: 24),
           for (final c in expenses) _row(c.categoryName, c.total),
           _totalRow('Total Expenses', summary.totalExpenses, AppColors.danger),
@@ -175,7 +193,8 @@ class _PnlCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Net', style: TextStyle(fontWeight: FontWeight.w700)),
+              const Text('Net profit',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
               MoneyText(net,
                   size: 16,
                   weight: FontWeight.w700,
@@ -188,6 +207,12 @@ class _PnlCard extends StatelessWidget {
                 style: const TextStyle(
                     fontSize: 12, color: AppColors.charcoal500)),
           ],
+          const SizedBox(height: 8),
+          const Text(
+            'Sales come from the POS. Expenses include auto-logged ingredient '
+            'purchases from the kitchen.',
+            style: TextStyle(fontSize: 11, color: AppColors.charcoal400),
+          ),
         ],
       ),
     );

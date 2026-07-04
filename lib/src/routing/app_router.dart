@@ -28,6 +28,7 @@ import '../features/finance/presentation/vendors_page.dart';
 import '../features/gifts/presentation/gifts_page.dart';
 import '../features/publiclinks/presentation/publiclinks_page.dart';
 import '../features/reports/presentation/customers_report_page.dart';
+import '../features/reports/presentation/kitchen_report_page.dart';
 import '../features/reports/presentation/payments_report_page.dart';
 import '../features/reports/presentation/performance_report_page.dart';
 import '../features/reports/presentation/product_sales_report_page.dart';
@@ -276,6 +277,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/reports/shift',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: ShiftReportPage())),
+          GoRoute(
+              path: '/reports/kitchen',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: KitchenReportPage())),
           GoRoute(
               path: '/reports/branch-comparison',
               pageBuilder: (_, __) =>
