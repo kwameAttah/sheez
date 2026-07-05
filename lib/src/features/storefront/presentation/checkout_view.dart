@@ -50,6 +50,10 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
   /// Chosen delivery zone id (DELIVERY orders, tenants with active zones).
   String? _selectedZoneId;
 
+  /// Search query controller for the zone picker — shown when the tenant has
+  /// many zones (e.g. Smoovie's ~106 destinations) so customers can filter.
+  final _zoneSearch = TextEditingController();
+
   CouponValidationResult? _appliedCoupon;
   String? _couponError;
   bool _validatingCoupon = false;
@@ -78,6 +82,7 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     _address.dispose();
     _notes.dispose();
     _coupon.dispose();
+    _zoneSearch.dispose();
     super.dispose();
   }
 
@@ -107,7 +112,10 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     setState(() {
       _orderType = t;
       _fieldErrors.remove('address');
-      if (t != StoreOrderType.delivery) _fieldErrors.remove('zone');
+      if (t != StoreOrderType.delivery) {
+        _fieldErrors.remove('zone');
+        _zoneSearch.clear();
+      }
     });
     OrderTypePref.save(t);
   }
@@ -575,9 +583,45 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     );
   }
 
+  /// Above this many zones the picker gets a search box + capped scroll
+  /// (a flat radio list of ~100 destinations is an unusable scroll).
+  static const _zoneSearchThreshold = 8;
+
   Widget _zoneCard(List<DeliveryZone> zones, String symbol) {
     final brand = BrandScope.of(context);
     final error = _fieldErrors['zone'];
+    final searchable = zones.length > _zoneSearchThreshold;
+    final query = _zoneSearch.text.trim().toLowerCase();
+    final visible = searchable && query.isNotEmpty
+        ? zones
+            .where((z) =>
+                z.name.toLowerCase().contains(query) ||
+                z.areas.any((a) => a.toLowerCase().contains(query)))
+            .toList()
+        : zones;
+
+    Widget optionList = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < visible.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _zoneOption(visible[i], symbol, brand),
+        ],
+        if (visible.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text('No area matches “${_zoneSearch.text.trim()}”.',
+                style: Sf.body(12.5, color: Sf.ink400)),
+          ),
+      ],
+    );
+    if (searchable) {
+      optionList = ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 280),
+        child: SingleChildScrollView(child: optionList),
+      );
+    }
+
     return SfCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -590,10 +634,26 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
             ],
           ),
           const SizedBox(height: 12),
-          for (var i = 0; i < zones.length; i++) ...[
-            if (i > 0) const SizedBox(height: 10),
-            _zoneOption(zones[i], symbol, brand),
+          if (searchable) ...[
+            TextField(
+              controller: _zoneSearch,
+              onChanged: (_) => setState(() {}),
+              style: Sf.body(14.5),
+              decoration: _input('Search your area…').copyWith(
+                prefixIcon:
+                    const Icon(Icons.search_rounded, size: 20, color: Sf.ink400),
+                suffixIcon: _zoneSearch.text.isEmpty
+                    ? null
+                    : InkWell(
+                        onTap: () => setState(() => _zoneSearch.clear()),
+                        child: const Icon(Icons.close_rounded,
+                            size: 18, color: Sf.ink400),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 10),
           ],
+          optionList,
           if (error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
