@@ -103,7 +103,8 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
 
   List<DeliveryZone> get _zones => _config.deliveryZones;
   bool get _isDelivery => _orderType == PreOrderType.delivery;
-  bool get _showZones => _isDelivery && _zones.isNotEmpty;
+  bool get _showZones =>
+      _isDelivery && _zones.isNotEmpty && _form.deliveryZone.enabled;
 
   DeliveryZone? get _selectedZone {
     for (final z in _zones) {
@@ -132,8 +133,10 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
     if (_isDelivery && _address.text.trim().isEmpty) {
       return 'Please enter a delivery address';
     }
-    if (_isDelivery && _zones.isNotEmpty) {
-      if (_selectedZoneId.isEmpty) return 'Please choose a delivery zone';
+    if (_showZones) {
+      if (_form.deliveryZone.required && _selectedZoneId.isEmpty) {
+        return 'Please choose a delivery zone';
+      }
       final zone = _selectedZone;
       if (zone != null &&
           zone.minOrderAmount > 0 &&

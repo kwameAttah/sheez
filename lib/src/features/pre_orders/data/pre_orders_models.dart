@@ -220,16 +220,26 @@ class CheckoutFormConfig {
   const CheckoutFormConfig({
     required this.email,
     required this.notes,
+    required this.deliveryZone,
     required this.customFields,
   });
 
   final FieldToggle email;
   final FieldToggle notes;
+
+  /// Whether the customer picks a delivery ZONE at checkout (delivery orders
+  /// only). `enabled` shows the zone selector; `required` makes it mandatory.
+  final FieldToggle deliveryZone;
   final List<CheckoutCustomField> customFields;
 
   factory CheckoutFormConfig.fromJson(Map<String, dynamic> j) => CheckoutFormConfig(
         email: FieldToggle.fromJson(j['email'] as Map<String, dynamic>?),
         notes: FieldToggle.fromJson(j['notes'] as Map<String, dynamic>?),
+        // Legacy configs (no deliveryZone key) keep the old behaviour: the zone
+        // is shown AND required for delivery orders.
+        deliveryZone: j.containsKey('deliveryZone')
+            ? FieldToggle.fromJson(j['deliveryZone'] as Map<String, dynamic>?)
+            : const FieldToggle(enabled: true, required: true),
         customFields: asMapList(j['customFields'])
             .map(CheckoutCustomField.fromJson)
             .toList()
@@ -239,12 +249,27 @@ class CheckoutFormConfig {
   Map<String, dynamic> toJson() => {
         'email': email.toJson(),
         'notes': notes.toJson(),
+        'deliveryZone': deliveryZone.toJson(),
         'customFields': customFields.map((f) => f.toJson()).toList(),
       };
+
+  CheckoutFormConfig copyWith({
+    FieldToggle? email,
+    FieldToggle? notes,
+    FieldToggle? deliveryZone,
+    List<CheckoutCustomField>? customFields,
+  }) =>
+      CheckoutFormConfig(
+        email: email ?? this.email,
+        notes: notes ?? this.notes,
+        deliveryZone: deliveryZone ?? this.deliveryZone,
+        customFields: customFields ?? this.customFields,
+      );
 
   static CheckoutFormConfig empty() => const CheckoutFormConfig(
         email: FieldToggle(enabled: false, required: false),
         notes: FieldToggle(enabled: false, required: false),
+        deliveryZone: FieldToggle(enabled: true, required: true),
         customFields: [],
       );
 }

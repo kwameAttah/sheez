@@ -31,23 +31,26 @@ class CheckoutFormEditor extends StatelessWidget {
   final ValueChanged<CheckoutFormConfig> onChanged;
 
   CheckoutFormConfig _withFields(List<CheckoutCustomField> fields) =>
-      CheckoutFormConfig(
-        email: value.email,
-        notes: value.notes,
-        customFields: fields,
+      value.copyWith(customFields: fields);
+
+  void _setEmail({bool? enabled, bool? required}) => onChanged(
+        value.copyWith(
+          email: value.email.copyWith(enabled: enabled, required: required),
+        ),
       );
 
-  void _setEmail({bool? enabled, bool? required}) => onChanged(CheckoutFormConfig(
-        email: value.email.copyWith(enabled: enabled, required: required),
-        notes: value.notes,
-        customFields: value.customFields,
-      ));
+  void _setNotes({bool? enabled, bool? required}) => onChanged(
+        value.copyWith(
+          notes: value.notes.copyWith(enabled: enabled, required: required),
+        ),
+      );
 
-  void _setNotes({bool? enabled, bool? required}) => onChanged(CheckoutFormConfig(
-        email: value.email,
-        notes: value.notes.copyWith(enabled: enabled, required: required),
-        customFields: value.customFields,
-      ));
+  void _setDeliveryZone({bool? enabled, bool? required}) => onChanged(
+        value.copyWith(
+          deliveryZone:
+              value.deliveryZone.copyWith(enabled: enabled, required: required),
+        ),
+      );
 
   void _addField() {
     final id = 'cf_${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
@@ -110,6 +113,20 @@ class CheckoutFormEditor extends StatelessWidget {
         _ToggleRow(label: 'Email', value: value.email, onChanged: _setEmail),
         const SizedBox(height: 6),
         _ToggleRow(label: 'Order notes', value: value.notes, onChanged: _setNotes),
+        const SizedBox(height: 6),
+        _ToggleRow(
+          label: 'Delivery zone',
+          value: value.deliveryZone,
+          onChanged: _setDeliveryZone,
+        ),
+        const Padding(
+          padding: EdgeInsets.only(top: 2),
+          child: Text(
+            'Only shown for delivery orders. Off = no zone picker (flat/free '
+            'delivery); the delivery fee comes from the chosen zone.',
+            style: TextStyle(fontSize: 11.5, color: AppColors.charcoal400),
+          ),
+        ),
         const Divider(height: 26, color: AppColors.cream200),
         Row(
           children: [
