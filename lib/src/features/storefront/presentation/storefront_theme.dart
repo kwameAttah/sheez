@@ -34,6 +34,9 @@ class Sf {
   static const plum500 = Color(0xFF7A4FB5);
   static const plum600 = Color(0xFF683FA1);
 
+  static const olive50 = Color(0xFFEDF3E3);
+  static const olive700 = Color(0xFF4D7C0F);
+
   static const danger = Color(0xFFC0492F);
 
   // ---- shape ----

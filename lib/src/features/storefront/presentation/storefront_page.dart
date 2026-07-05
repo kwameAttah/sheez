@@ -27,7 +27,7 @@ class StorefrontPage extends ConsumerStatefulWidget {
   ConsumerState<StorefrontPage> createState() => _StorefrontPageState();
 }
 
-enum _View { welcome, menu, checkout, confirmation, tracking, gift, feedback }
+enum _View { welcome, menu, checkout, confirmation, tracking, gift, feedback, buckets }
 
 class _StorefrontPageState extends ConsumerState<StorefrontPage> {
   late _View _view;
@@ -84,9 +84,17 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
           onPlaceOrder: () => _go(_View.menu),
           onGift: () => _go(_View.gift),
           onFeedback: () => _go(_View.feedback),
+          onBuckets: () => _go(_View.buckets),
         );
       case _View.menu:
         return MenuView(slug: widget.slug, onViewCart: () => _go(_View.checkout));
+      case _View.buckets:
+        return MenuView(
+          slug: widget.slug,
+          bucketsOnly: true,
+          onViewCart: () => _go(_View.checkout),
+          onBack: () => _go(_View.welcome),
+        );
       case _View.checkout:
         return CheckoutView(
           slug: widget.slug,
@@ -137,12 +145,14 @@ class _WelcomeView extends ConsumerWidget {
     required this.onPlaceOrder,
     required this.onGift,
     required this.onFeedback,
+    required this.onBuckets,
   });
 
   final String slug;
   final VoidCallback onPlaceOrder;
   final VoidCallback onGift;
   final VoidCallback onFeedback;
+  final VoidCallback onBuckets;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -154,7 +164,9 @@ class _WelcomeView extends ConsumerWidget {
     final showOrder = features?.ordering ?? true;
     final showGift = features?.giftPackages ?? false;
     final showFeedback = features?.feedback ?? false;
-    final noneAvailable = !showOrder && !showGift && !showFeedback;
+    final showBuckets = features?.buckets ?? false;
+    final noneAvailable =
+        !showOrder && !showGift && !showFeedback && !showBuckets;
 
     return Center(
       child: SingleChildScrollView(
@@ -204,6 +216,7 @@ class _WelcomeView extends ConsumerWidget {
                 showOrder: showOrder,
                 showGift: showGift,
                 showFeedback: showFeedback,
+                showBuckets: showBuckets,
               ),
             const SizedBox(height: 30),
             _poweredBy(brand),
@@ -221,6 +234,7 @@ class _WelcomeView extends ConsumerWidget {
     required bool showOrder,
     required bool showGift,
     required bool showFeedback,
+    required bool showBuckets,
   }) {
     const cardHeight = 140.0;
     final cards = <Widget>[
@@ -232,6 +246,15 @@ class _WelcomeView extends ConsumerWidget {
           onTap: onPlaceOrder,
           gradient: brand.gradient,
           shadow: brand.ctaShadow,
+        ),
+      if (showBuckets)
+        _actionCard(
+          icon: Icons.soup_kitchen_rounded,
+          tint: Sf.olive50,
+          iconColor: Sf.olive700,
+          title: 'Soups & Stews',
+          subtitle: 'Party-size buckets',
+          onTap: onBuckets,
         ),
       if (showGift)
         _actionCard(

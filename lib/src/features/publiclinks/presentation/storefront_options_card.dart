@@ -108,6 +108,7 @@ class _OptionsEditorState extends ConsumerState<_OptionsEditor> {
     final showOrder = _ordering;
     final showFeedback = _feedback && widget.options.feedback.entitled;
     final showGift = _gift && widget.options.gift.entitled;
+    final showBuckets = _buckets && widget.options.buckets.entitled;
 
     return AppCard(
       child: Column(
@@ -148,6 +149,7 @@ class _OptionsEditorState extends ConsumerState<_OptionsEditor> {
             showOrder: showOrder,
             showFeedback: showFeedback,
             showGift: showGift,
+            showBuckets: showBuckets,
           ),
           const SizedBox(height: 16),
 
@@ -257,11 +259,13 @@ class _PreviewFrame extends StatelessWidget {
     required this.showOrder,
     required this.showFeedback,
     required this.showGift,
+    required this.showBuckets,
   });
 
   final bool showOrder;
   final bool showFeedback;
   final bool showGift;
+  final bool showBuckets;
 
   @override
   Widget build(BuildContext context) {
@@ -272,6 +276,13 @@ class _PreviewFrame extends StatelessWidget {
           label: 'Place Order',
           a: AppColors.brand400,
           b: AppColors.brand600,
+        ),
+      if (showBuckets)
+        const _PreviewTile(
+          icon: Icons.soup_kitchen_rounded,
+          label: 'Soups & Stews',
+          a: Color(0xFF7BA23F),
+          b: Color(0xFF4D7C0F),
         ),
       if (showGift)
         const _PreviewTile(

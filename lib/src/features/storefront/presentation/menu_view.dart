@@ -12,10 +12,25 @@ import 'storefront_widgets.dart';
 /// menu with a sticky header, search, category chips, a two-column product
 /// grid, and a floating "View cart" bar.
 class MenuView extends ConsumerStatefulWidget {
-  const MenuView({super.key, required this.slug, required this.onViewCart});
+  const MenuView({
+    super.key,
+    required this.slug,
+    required this.onViewCart,
+    this.bucketsOnly = false,
+    this.onBack,
+  });
 
   final String slug;
   final VoidCallback onViewCart;
+
+  /// When true, show ONLY the tenant's buckets categories (the "Soups & Stew
+  /// Buckets" section). When false (the regular menu), buckets categories are
+  /// hidden — they live in their own storefront section.
+  final bool bucketsOnly;
+
+  /// Optional back affordance shown in the header (used by the buckets section
+  /// to return to the welcome screen).
+  final VoidCallback? onBack;
 
   @override
   ConsumerState<MenuView> createState() => _MenuViewState();
@@ -83,6 +98,8 @@ class _MenuViewState extends ConsumerState<MenuView> {
             cart: cart,
             query: _query,
             categoryId: _categoryId,
+            bucketsOnly: widget.bucketsOnly,
+            onBack: widget.onBack,
             searchController: _searchController,
             onSearch: _onSearch,
             onSelectCategory: (id) => setState(() => _categoryId = id),
@@ -146,6 +163,8 @@ class _MenuBody extends ConsumerWidget {
     required this.cart,
     required this.query,
     required this.categoryId,
+    required this.bucketsOnly,
+    this.onBack,
     required this.searchController,
     required this.onSearch,
     required this.onSelectCategory,
@@ -159,22 +178,34 @@ class _MenuBody extends ConsumerWidget {
   final StoreCartState cart;
   final String query;
   final String? categoryId;
+  final bool bucketsOnly;
+  final VoidCallback? onBack;
   final TextEditingController searchController;
   final ValueChanged<String> onSearch;
   final ValueChanged<String?> onSelectCategory;
   final VoidCallback onCart;
 
-  /// Visible products: a search filters across the whole menu; otherwise the
+  /// Categories shown in this view: buckets-only mode keeps just the buckets
+  /// categories; the regular menu hides them (they have their own section).
+  List<MenuCategory> get _cats => menu.categories
+      .where((c) => bucketsOnly ? c.isBuckets : !c.isBuckets)
+      .toList();
+
+  /// The "All"/search product pool for this view. Uncategorized items belong to
+  /// the regular menu only, never the buckets section.
+  List<MenuProduct> get _pool => bucketsOnly
+      ? _cats.expand((c) => c.products).toList()
+      : [..._cats.expand((c) => c.products), ...menu.uncategorized];
+
+  /// Visible products: a search filters across this view's pool; otherwise the
   /// selected category (or everything when "All").
   List<MenuProduct> get _visibleProducts {
     final q = query.trim().toLowerCase();
     if (q.isNotEmpty) {
-      return menu.allProducts
-          .where((p) => p.name.toLowerCase().contains(q))
-          .toList();
+      return _pool.where((p) => p.name.toLowerCase().contains(q)).toList();
     }
-    if (categoryId == null) return menu.allProducts;
-    final cat = menu.categories.where((c) => c.id == categoryId);
+    if (categoryId == null) return _pool;
+    final cat = _cats.where((c) => c.id == categoryId);
     return cat.isEmpty ? const [] : cat.first.products;
   }
 
@@ -191,10 +222,11 @@ class _MenuBody extends ConsumerWidget {
               logoUrl: logoUrl,
               cartCount: cart.itemCount,
               onCart: onCart,
+              onBack: onBack,
             ),
             _SearchField(controller: searchController, onChanged: onSearch),
             _CategoryChips(
-              categories: menu.categories,
+              categories: _cats,
               selectedId: categoryId,
               onSelect: onSelectCategory,
             ),
@@ -258,12 +290,14 @@ class _Header extends StatelessWidget {
     required this.logoUrl,
     required this.cartCount,
     required this.onCart,
+    this.onBack,
   });
 
   final String storeName;
   final String? logoUrl;
   final int cartCount;
   final VoidCallback onCart;
+  final VoidCallback? onBack;
 
   /// First letters of the first two words, e.g. "Africon Kitchen" -> "AK".
   String get _monogram {
@@ -303,6 +337,18 @@ class _Header extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
       child: Row(
         children: [
+          if (onBack != null) ...[
+            InkWell(
+              onTap: onBack,
+              borderRadius: BorderRadius.circular(12),
+              child: const Padding(
+                padding: EdgeInsets.all(6),
+                child:
+                    Icon(Icons.arrow_back_rounded, size: 22, color: Sf.ink700),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
           if (logoUrl != null && logoUrl!.isNotEmpty)
             ClipRRect(
               borderRadius: BorderRadius.circular(13),

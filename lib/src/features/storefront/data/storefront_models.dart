@@ -90,6 +90,7 @@ class MenuCategory {
     required this.name,
     required this.sortOrder,
     this.color,
+    this.isBuckets = false,
     this.products = const [],
   });
 
@@ -97,6 +98,11 @@ class MenuCategory {
   final String name;
   final int sortOrder;
   final String? color;
+
+  /// Marks the tenant's "Soups & Stew Buckets" category. Buckets are shown as
+  /// their own storefront section (welcome-screen action), not in the regular
+  /// menu, so the menu filters on this flag.
+  final bool isBuckets;
   final List<MenuProduct> products;
 
   factory MenuCategory.fromJson(Map<String, dynamic> json) => MenuCategory(
@@ -104,6 +110,7 @@ class MenuCategory {
         name: (json['name'] ?? '').toString(),
         sortOrder: asInt(json['sortOrder']),
         color: asStringOrNull(json['color']),
+        isBuckets: asBool(json['isBuckets']),
         products: asMapList(json['products']).map(MenuProduct.fromJson).toList(),
       );
 }
@@ -178,17 +185,22 @@ class PublicFeatures {
     required this.ordering,
     required this.giftPackages,
     required this.feedback,
+    required this.buckets,
   });
 
   final bool ordering;
   final bool giftPackages;
   final bool feedback;
 
+  /// Soups & Stew Buckets storefront section (own welcome-screen action).
+  final bool buckets;
+
   factory PublicFeatures.fromJson(Map<String, dynamic> json) => PublicFeatures(
         // ordering defaults to true (store can take orders unless told otherwise)
         ordering: asBool(json['ordering'], true),
         giftPackages: asBool(json['giftPackages']),
         feedback: asBool(json['feedback']),
+        buckets: asBool(json['buckets']),
       );
 }
 
