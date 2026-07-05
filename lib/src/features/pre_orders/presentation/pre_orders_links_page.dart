@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,9 +9,11 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/status_chip.dart';
 import '../data/pre_orders_models.dart';
 import '../data/pre_orders_repository.dart';
 
@@ -17,88 +21,265 @@ import '../data/pre_orders_repository.dart';
 /// selected customers or groups. Ported (link-management parts only) from the
 /// React client's `PrivateLinksPage.tsx` — the per-link availability and
 /// checkout-form editors live on their own screens, not here.
-class PreOrdersLinksPage extends ConsumerWidget {
+///
+/// Presented as a filterable, client-paginated table: `/links` returns every
+/// link at once, so search (by name) + a status filter + paging all run over
+/// the in-memory list.
+class PreOrdersLinksPage extends ConsumerStatefulWidget {
   const PreOrdersLinksPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final links = ref.watch(preOrdersLinksProvider);
+  ConsumerState<PreOrdersLinksPage> createState() => _PreOrdersLinksPageState();
+}
+
+/// Fixed column widths so the header and every row align; their sum is the
+/// table's intrinsic width, which is what makes it horizontal-scroll on a
+/// narrow screen instead of overflowing.
+const double _kColName = 240;
+const double _kColStatus = 120;
+const double _kColUrl = 320;
+const double _kColActions = 160;
+const double _kTableWidth = _kColName + _kColStatus + _kColUrl + _kColActions;
+const EdgeInsets _kCellPad = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
+const int _kRowsPerPage = 10;
+
+enum _StatusFilter { all, active, disabled }
+
+class _PreOrdersLinksPageState extends ConsumerState<PreOrdersLinksPage> {
+  final _searchController = TextEditingController();
+  Timer? _debounce;
+  String _search = '';
+  _StatusFilter _status = _StatusFilter.all;
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      setState(() {
+        _search = value.trim().toLowerCase();
+        _page = 0; // back to first page
+      });
+    });
+  }
+
+  void _setStatus(_StatusFilter status) {
+    setState(() {
+      _status = status;
+      _page = 0; // back to first page
+    });
+  }
+
+  List<PrivateLink> _applyFilters(List<PrivateLink> all) {
+    return all.where((l) {
+      if (_status == _StatusFilter.active && !l.isActive) return false;
+      if (_status == _StatusFilter.disabled && l.isActive) return false;
+      if (_search.isNotEmpty && !l.name.toLowerCase().contains(_search)) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  void _openCreate() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => const _CreateLinkDialog(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final linksAsync = ref.watch(preOrdersLinksProvider);
     // The module can be OFF while links still exist — surface a banner so the
     // merchant knows the links won't open until they enable pre-ordering.
-    final configOff = ref.watch(preOrdersConfigProvider).valueOrNull?.enabled == false;
+    final configOff =
+        ref.watch(preOrdersConfigProvider).valueOrNull?.enabled == false;
 
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(preOrdersConfigProvider);
-        ref.invalidate(preOrdersLinksProvider);
-        await ref.read(preOrdersLinksProvider.future);
-      },
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final isPhone = c.maxWidth < 720;
+            return Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1100),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Pre-order links',
-                        style: AppTypography.display(size: 26)),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Unguessable links you share with selected customers or groups',
-                      style: TextStyle(color: AppColors.charcoal500),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Pre-order links',
+                                    style: AppTypography.display(size: 26)),
+                                const SizedBox(height: 2),
+                                const Text(
+                                  'Unguessable links you share with selected customers or groups',
+                                  style: TextStyle(color: AppColors.charcoal500),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          IconButton(
+                            tooltip: 'Refresh',
+                            icon: const Icon(Icons.refresh_rounded),
+                            onPressed: () {
+                              ref.invalidate(preOrdersConfigProvider);
+                              ref.invalidate(preOrdersLinksProvider);
+                            },
+                          ),
+                          const SizedBox(width: 4),
+                          FilledButton.icon(
+                            onPressed: _openCreate,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('New link'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (configOff)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
+                        child: _ConfigOffBanner(),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                      child: _filters(isPhone),
+                    ),
+                    Expanded(
+                      child: AsyncValueView<List<PrivateLink>>(
+                        value: linksAsync,
+                        onRetry: () => ref.invalidate(preOrdersLinksProvider),
+                        isEmpty: (l) => l.isEmpty,
+                        empty: EmptyState(
+                          title: 'No links yet',
+                          message:
+                              'Create a link and share it with the people who should be able to pre-order.',
+                          icon: Icons.link_rounded,
+                          action: FilledButton.icon(
+                            onPressed: _openCreate,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('New link'),
+                          ),
+                        ),
+                        data: _tableArea,
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              FilledButton.icon(
-                onPressed: () => _openCreate(context),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('New link'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (configOff) ...[
-            const _ConfigOffBanner(),
-            const SizedBox(height: 16),
-          ],
-          AsyncValueView<List<PrivateLink>>(
-            value: links,
-            onRetry: () => ref.invalidate(preOrdersLinksProvider),
-            isEmpty: (l) => l.isEmpty,
-            empty: EmptyState(
-              title: 'No links yet',
-              message:
-                  'Create a link and share it with the people who should be able to pre-order.',
-              icon: Icons.link_rounded,
-              action: FilledButton.icon(
-                onPressed: () => _openCreate(context),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('New link'),
-              ),
-            ),
-            data: (list) => Column(
-              children: [
-                for (var i = 0; i < list.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 12),
-                  _LinkCard(link: list[i]),
-                ],
-              ],
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
 
-  void _openCreate(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (_) => const _CreateLinkDialog(),
+  Widget _filters(bool isPhone) {
+    final search = TextField(
+      controller: _searchController,
+      onChanged: _onSearchChanged,
+      textInputAction: TextInputAction.search,
+      decoration: const InputDecoration(
+        hintText: 'Search by name',
+        prefixIcon: Icon(Icons.search_rounded),
+      ),
+    );
+
+    final selector = SegmentedButton<_StatusFilter>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: _StatusFilter.all, label: Text('All')),
+        ButtonSegment(value: _StatusFilter.active, label: Text('Active')),
+        ButtonSegment(value: _StatusFilter.disabled, label: Text('Disabled')),
+      ],
+      selected: {_status},
+      onSelectionChanged: (s) => _setStatus(s.first),
+    );
+
+    if (isPhone) {
+      return Column(
+        children: [
+          search,
+          const SizedBox(height: 10),
+          SizedBox(width: double.infinity, child: selector),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: search),
+        const SizedBox(width: 12),
+        selector,
+      ],
+    );
+  }
+
+  Widget _tableArea(List<PrivateLink> all) {
+    final filtered = _applyFilters(all);
+    if (filtered.isEmpty) {
+      return const EmptyState(
+        title: 'No matches',
+        message: 'No links match your search or filter.',
+        icon: Icons.search_off_rounded,
+      );
+    }
+
+    final pageCount = (filtered.length / _kRowsPerPage).ceil();
+    final page = _page < 0 ? 0 : (_page >= pageCount ? pageCount - 1 : _page);
+    final start = page * _kRowsPerPage;
+    var end = start + _kRowsPerPage;
+    if (end > filtered.length) end = filtered.length;
+    final rows = filtered.sublist(start, end);
+
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: AppCard(
+                padding: EdgeInsets.zero,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+                  child: SizedBox(
+                    width: _kTableWidth,
+                    child: Column(
+                      children: [
+                        const _TableHeader(),
+                        for (final link in rows) _LinkRow(link: link),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        _PagerBar(
+          page: page,
+          pageCount: pageCount,
+          total: filtered.length,
+          onPrev: page <= 0 ? null : () => setState(() => _page = page - 1),
+          onNext:
+              page >= pageCount - 1 ? null : () => setState(() => _page = page + 1),
+        ),
+      ],
     );
   }
 }
@@ -139,18 +320,53 @@ class _ConfigOffBanner extends StatelessWidget {
   }
 }
 
-/// One link row: name + status, the customer URL, an active toggle, and
-/// copy / QR actions.
-class _LinkCard extends ConsumerStatefulWidget {
-  const _LinkCard({required this.link});
+/// The table's column-label row.
+class _TableHeader extends StatelessWidget {
+  const _TableHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: AppColors.charcoal500,
+    );
+    return Container(
+      color: AppColors.cream100,
+      child: const Row(
+        children: [
+          SizedBox(
+              width: _kColName,
+              child: Padding(padding: _kCellPad, child: Text('Name', style: style))),
+          SizedBox(
+              width: _kColStatus,
+              child: Padding(
+                  padding: _kCellPad, child: Text('Status', style: style))),
+          SizedBox(
+              width: _kColUrl,
+              child: Padding(padding: _kCellPad, child: Text('Link', style: style))),
+          SizedBox(
+              width: _kColActions,
+              child: Padding(
+                  padding: _kCellPad, child: Text('Actions', style: style))),
+        ],
+      ),
+    );
+  }
+}
+
+/// One table row: name, status chip, the customer URL with a copy button, and
+/// the QR + active-toggle actions.
+class _LinkRow extends ConsumerStatefulWidget {
+  const _LinkRow({required this.link});
 
   final PrivateLink link;
 
   @override
-  ConsumerState<_LinkCard> createState() => _LinkCardState();
+  ConsumerState<_LinkRow> createState() => _LinkRowState();
 }
 
-class _LinkCardState extends ConsumerState<_LinkCard> {
+class _LinkRowState extends ConsumerState<_LinkRow> {
   bool _busy = false;
 
   Future<void> _toggle(bool value) async {
@@ -189,76 +405,80 @@ class _LinkCardState extends ConsumerState<_LinkCard> {
   @override
   Widget build(BuildContext context) {
     final link = widget.link;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.cream100)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        link.name.isEmpty ? 'Untitled link' : link.name,
-                        style: AppTypography.display(size: 18),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+          SizedBox(
+            width: _kColName,
+            child: Padding(
+              padding: _kCellPad,
+              child: Text(
+                link.name.isEmpty ? 'Untitled link' : link.name,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: _kColStatus,
+            child: Padding(
+              padding: _kCellPad,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: StatusChip(
+                  link.isActive ? 'Active' : 'Disabled',
+                  tone: link.isActive ? StatusTone.success : StatusTone.neutral,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: _kColUrl,
+            child: Padding(
+              padding: _kCellPad,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      link.url,
+                      style: AppTypography.mono(size: 12.5),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: 8),
-                    _StatusBadge(active: link.isActive),
-                  ],
-                ),
-              ),
-              Switch(
-                value: link.isActive,
-                onChanged: _busy ? null : _toggle,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          // The customer URL. It carries an unguessable token, so we keep it to
-          // one line — copy / QR / share are how it's actually handed out.
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: AppColors.cream100,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.cream300),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.link_rounded,
-                    size: 15, color: AppColors.charcoal400),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    link.url,
-                    style: AppTypography.mono(size: 12.5),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
+                  _IconAction(
+                    icon: Icons.copy_rounded,
+                    tooltip: 'Copy link',
+                    onPressed: _copy,
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              OutlinedButton.icon(
-                onPressed: _copy,
-                icon: const Icon(Icons.copy_rounded, size: 16),
-                label: const Text('Copy'),
+          SizedBox(
+            width: _kColActions,
+            child: Padding(
+              padding: _kCellPad,
+              child: Row(
+                children: [
+                  _IconAction(
+                    icon: Icons.qr_code_2_rounded,
+                    tooltip: 'QR code',
+                    onPressed: _showQr,
+                  ),
+                  const SizedBox(width: 4),
+                  Switch(
+                    value: link.isActive,
+                    onChanged: _busy ? null : _toggle,
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              OutlinedButton.icon(
-                onPressed: _showQr,
-                icon: const Icon(Icons.qr_code_2_rounded, size: 16),
-                label: const Text('QR'),
-              ),
-            ],
+            ),
           ),
         ],
       ),
@@ -266,22 +486,85 @@ class _LinkCardState extends ConsumerState<_LinkCard> {
   }
 }
 
-/// Small pill showing whether a link is currently live.
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.active});
+/// Compact icon button sized to sit neatly inside a table cell.
+class _IconAction extends StatelessWidget {
+  const _IconAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
 
-  final bool active;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final bg = active ? AppColors.sage50 : AppColors.charcoal100;
-    final fg = active ? AppColors.sage700 : AppColors.charcoal500;
+    return IconButton(
+      icon: Icon(icon, size: 18),
+      tooltip: tooltip,
+      onPressed: onPressed,
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+      color: AppColors.charcoal600,
+    );
+  }
+}
+
+/// Page counter + Prev/Next, pinned below the table. Mirrors the customers
+/// list pager.
+class _PagerBar extends StatelessWidget {
+  const _PagerBar({
+    required this.page,
+    required this.pageCount,
+    required this.total,
+    required this.onPrev,
+    required this.onNext,
+  });
+
+  final int page;
+  final int pageCount;
+  final int total;
+  final VoidCallback? onPrev;
+  final VoidCallback? onNext;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-      child: Text(
-        active ? 'Active' : 'Disabled',
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.cream100)),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: Text(
+              'Page ${page + 1} of $pageCount · $total ${total == 1 ? 'link' : 'links'}',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, color: AppColors.charcoal500),
+            ),
+          ),
+          if (pageCount > 1)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: onPrev,
+                  icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                  label: const Text('Prev'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: onNext,
+                  icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                  label: const Text('Next'),
+                ),
+              ],
+            ),
+        ],
       ),
     );
   }
