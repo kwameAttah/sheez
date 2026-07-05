@@ -34,7 +34,24 @@ flutter build web --dart-define=APP_VERSION="$VERSION" "$@"
 echo "→ node scripts/install-offline-sw.cjs"
 node scripts/install-offline-sw.cjs
 
+# Fail closed: never let a broken build reach `firebase deploy`. These are the
+# two exact defects a bare `flutter build web` produces — the app reporting
+# 0.0.0 (missing --dart-define=APP_VERSION) and Flutter's no-op unregister SW
+# stub (missing install-offline-sw.cjs) — either of which makes the "Update now"
+# banner nag every tenant forever.
+if ! grep -qF "$VERSION" build/web/main.dart.js; then
+  echo "✗ APP_VERSION=$VERSION is not baked into build/web/main.dart.js." >&2
+  echo "  The app would report 0.0.0 and nag to update against any release forever. Aborting." >&2
+  exit 1
+fi
+if ! grep -q 'FOODBASE_DO_UPDATE' build/web/flutter_service_worker.js; then
+  echo "✗ version-pinning service worker not installed — build/web/flutter_service_worker.js" >&2
+  echo "  is missing the FOODBASE_DO_UPDATE handler (it's Flutter's no-op stub)." >&2
+  echo "  'Update now' could not self-update the app. Aborting." >&2
+  exit 1
+fi
+
 echo ""
-echo "✓ Web build ready (APP_VERSION=$VERSION baked in)."
+echo "✓ Web build ready (APP_VERSION=$VERSION baked in, version-pinning SW installed)."
 echo "  Next: firebase deploy --only hosting:gofoodbasev2 --project gofoodbase"
 echo "  Then: set 'Latest version' = $VERSION in hirobase-admin → App Updates."
