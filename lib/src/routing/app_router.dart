@@ -30,6 +30,7 @@ import '../features/pre_orders/presentation/pre_orders_module_gate.dart';
 import '../features/pre_orders/presentation/pre_orders_orders_page.dart';
 import '../features/pre_orders/presentation/pre_orders_links_page.dart';
 import '../features/pre_orders/presentation/pre_orders_menus_page.dart';
+import '../features/pre_orders/presentation/pre_orders_dishes_page.dart';
 import '../features/pre_orders/presentation/pre_orders_settings_page.dart';
 import '../features/publiclinks/presentation/publiclinks_page.dart';
 import '../features/reports/presentation/customers_report_page.dart';
@@ -354,6 +355,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/pre-orders/menus',
               pageBuilder: (_, __) => const NoTransitionPage(
                   child: PreOrdersModuleGate(child: PreOrdersMenusPage()))),
+          GoRoute(
+              path: '/pre-orders/dishes',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: PreOrdersModuleGate(child: PreOrdersDishesPage()))),
           GoRoute(
               path: '/pre-orders/settings',
               pageBuilder: (_, __) => const NoTransitionPage(

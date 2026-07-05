@@ -131,6 +131,48 @@ class PreOrdersRepository {
             .map((e) => PickableProduct.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
+
+  // ---- Daily dishes (the privateOnly product catalog) ----
+  /// Every daily-menu dish (active + archived), sorted by name server-side.
+  Future<List<DailyDish>> listDishes() => _api.get(
+        '/products',
+        query: {'privateOnly': 'true', 'isActive': 'all', 'limit': '500'},
+        parse: (d) => (d as List)
+            .map((e) => DailyDish.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+
+  Future<DailyDish> createDish({
+    required String name,
+    String? description,
+    required double sellingPrice,
+    String? categoryId,
+  }) =>
+      _api.post(
+        '/products',
+        body: {
+          'name': name,
+          'sellingPrice': sellingPrice,
+          if (description != null && description.trim().isNotEmpty)
+            'description': description.trim(),
+          if (categoryId != null) 'categoryId': categoryId,
+          'privateOnly': true,
+          // Made-to-order — never blocked at qty 0, kept out of low-stock.
+          'trackStock': false,
+        },
+        parse: (d) => DailyDish.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<DailyDish> updateDish(String id, Map<String, dynamic> patch) => _api.put(
+        '/products/$id',
+        body: patch,
+        parse: (d) => DailyDish.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Archive / restore a dish (soft — toggles `isActive`). Archived dishes drop
+  /// out of the day-menu picker and offered menus but can be restored.
+  Future<DailyDish> setDishActive(String id, bool isActive) =>
+      updateDish(id, {'isActive': isActive});
 }
 
 final preOrdersRepositoryProvider = Provider<PreOrdersRepository>(
@@ -153,4 +195,9 @@ final preOrdersLinksProvider =
 final pickableProductsProvider =
     FutureProvider.autoDispose<List<PickableProduct>>(
   (ref) => ref.watch(preOrdersRepositoryProvider).listProducts(),
+);
+
+/// The daily-menu dish catalog (privateOnly products) — active + archived.
+final dailyDishesProvider = FutureProvider.autoDispose<List<DailyDish>>(
+  (ref) => ref.watch(preOrdersRepositoryProvider).listDishes(),
 );

@@ -197,6 +197,13 @@ const _poMenus = NavDestination(
   selectedIcon: Icons.restaurant_menu_rounded,
   permission: 'private_orders.manage',
 );
+const _poDishes = NavDestination(
+  label: 'Dishes',
+  path: '/pre-orders/dishes',
+  icon: Icons.ramen_dining_outlined,
+  selectedIcon: Icons.ramen_dining_rounded,
+  permission: 'private_orders.manage',
+);
 const _poSettings = NavDestination(
   label: 'Settings',
   path: '/pre-orders/settings',
@@ -343,7 +350,7 @@ const navGroups = <NavGroup>[
   ),
   NavGroup(
     label: 'Pre-Orders',
-    destinations: [_poOrders, _poLinks, _poMenus, _poSettings],
+    destinations: [_poOrders, _poLinks, _poMenus, _poDishes, _poSettings],
   ),
   NavGroup(
     label: 'Finance',
@@ -382,6 +389,7 @@ const kPreOrdersModulePaths = <String>{
   '/pre-orders/orders',
   '/pre-orders/links',
   '/pre-orders/menus',
+  '/pre-orders/dishes',
   '/pre-orders/settings',
 };
 

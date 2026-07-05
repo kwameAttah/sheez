@@ -540,6 +540,46 @@ class PickableProduct {
       );
 }
 
+/// A daily-menu dish: a `privateOnly` product managed on the Pre-Orders →
+/// Dishes catalog. These are hidden from the POS and public storefront and are
+/// only offered through the private (link-only) daily menus. Wraps the products
+/// API DTO; price is GHS (the server's fromCents value).
+class DailyDish {
+  const DailyDish({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.sellingPrice,
+    required this.isActive,
+    required this.sku,
+    required this.categoryId,
+    required this.categoryName,
+    required this.image,
+  });
+
+  final String id;
+  final String name;
+  final String? description;
+  final double sellingPrice; // GHS
+  final bool isActive;
+  final String? sku;
+  final String? categoryId;
+  final String? categoryName;
+  final String? image;
+
+  factory DailyDish.fromJson(Map<String, dynamic> j) => DailyDish(
+        id: (j['id'] ?? '').toString(),
+        name: (j['name'] ?? '').toString(),
+        description: asStringOrNull(j['description']),
+        sellingPrice: asDouble(j['sellingPrice']),
+        isActive: asBool(j['isActive'], true),
+        sku: asStringOrNull(j['sku']),
+        categoryId: asStringOrNull(j['categoryId'] ?? j['category']?['id']),
+        categoryName: asStringOrNull(j['categoryName'] ?? j['category']?['name']),
+        image: asStringOrNull(j['image']),
+      );
+}
+
 List<String>? _idsOrNull(Object? v) {
   if (v == null) return null;
   if (v is List) return v.map((e) => e.toString()).toList();
