@@ -122,7 +122,14 @@ class _PreOrderSection extends ConsumerWidget {
         padding: EdgeInsets.only(top: 20),
         child: SizedBox(height: 80, child: SkeletonLines(lines: 2)),
       ),
-      data: (p) => Padding(
+      data: (p) {
+        // Entitled but no pre-order activity in this period → hide entirely, so
+        // the P&L stays clean for tenants that don't use the module (or turned
+        // it off). Historical periods with real pre-orders still show.
+        if (p.orders == 0 && p.cancelled == 0 && p.revenue == 0) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
         padding: const EdgeInsets.only(top: 20),
         child: AppCard(
           child: Column(
@@ -172,7 +179,8 @@ class _PreOrderSection extends ConsumerWidget {
             ],
           ),
         ),
-      ),
+        );
+      },
     );
   }
 }
