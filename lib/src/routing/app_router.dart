@@ -26,7 +26,11 @@ import '../features/finance/presentation/expenses_page.dart';
 import '../features/finance/presentation/finance_module_gate.dart';
 import '../features/finance/presentation/vendors_page.dart';
 import '../features/gifts/presentation/gifts_page.dart';
-import '../features/private_ordering/presentation/daily_menus_page.dart';
+import '../features/pre_orders/presentation/pre_orders_module_gate.dart';
+import '../features/pre_orders/presentation/pre_orders_orders_page.dart';
+import '../features/pre_orders/presentation/pre_orders_links_page.dart';
+import '../features/pre_orders/presentation/pre_orders_menus_page.dart';
+import '../features/pre_orders/presentation/pre_orders_settings_page.dart';
 import '../features/publiclinks/presentation/publiclinks_page.dart';
 import '../features/reports/presentation/customers_report_page.dart';
 import '../features/reports/presentation/kitchen_report_page.dart';
@@ -318,10 +322,26 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/public-links',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: PublicLinksPage())),
+          // Pre-Orders (link-only private ordering) — one entitlement-gated
+          // section; the old /daily-menus (duplicate-week) now lives under Menus.
           GoRoute(
-              path: '/daily-menus',
-              pageBuilder: (_, __) =>
-                  const NoTransitionPage(child: DailyMenusPage())),
+              path: '/pre-orders', redirect: (_, __) => '/pre-orders/orders'),
+          GoRoute(
+              path: '/pre-orders/orders',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: PreOrdersModuleGate(child: PreOrdersOrdersPage()))),
+          GoRoute(
+              path: '/pre-orders/links',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: PreOrdersModuleGate(child: PreOrdersLinksPage()))),
+          GoRoute(
+              path: '/pre-orders/menus',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: PreOrdersModuleGate(child: PreOrdersMenusPage()))),
+          GoRoute(
+              path: '/pre-orders/settings',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: PreOrdersModuleGate(child: PreOrdersSettingsPage()))),
           GoRoute(
               path: '/roles',
               pageBuilder: (_, __) =>

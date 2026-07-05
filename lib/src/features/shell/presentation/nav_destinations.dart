@@ -176,11 +176,32 @@ const _publicLinks = NavDestination(
   selectedIcon: Icons.public_rounded,
   permission: 'public_links.view',
 );
-const _dailyMenus = NavDestination(
-  label: 'Daily Menus',
-  path: '/daily-menus',
+const _poOrders = NavDestination(
+  label: 'Orders',
+  path: '/pre-orders/orders',
   icon: Icons.event_note_outlined,
   selectedIcon: Icons.event_note_rounded,
+  permission: 'private_orders.view',
+);
+const _poLinks = NavDestination(
+  label: 'Links',
+  path: '/pre-orders/links',
+  icon: Icons.link_outlined,
+  selectedIcon: Icons.link_rounded,
+  permission: 'private_orders.manage',
+);
+const _poMenus = NavDestination(
+  label: 'Daily Menus',
+  path: '/pre-orders/menus',
+  icon: Icons.restaurant_menu_outlined,
+  selectedIcon: Icons.restaurant_menu_rounded,
+  permission: 'private_orders.manage',
+);
+const _poSettings = NavDestination(
+  label: 'Settings',
+  path: '/pre-orders/settings',
+  icon: Icons.tune_outlined,
+  selectedIcon: Icons.tune_rounded,
   permission: 'private_orders.manage',
 );
 const _expenses = NavDestination(
@@ -318,8 +339,11 @@ const navGroups = <NavGroup>[
       _gifts,
       _feedback,
       _publicLinks,
-      _dailyMenus,
     ],
+  ),
+  NavGroup(
+    label: 'Pre-Orders',
+    destinations: [_poOrders, _poLinks, _poMenus, _poSettings],
   ),
   NavGroup(
     label: 'Finance',
@@ -349,6 +373,16 @@ const kFinanceModulePaths = <String>{
   '/daily-cash',
   '/budgets',
   '/vendors',
+};
+
+/// Paths belonging to the entitlement-gated Pre-Orders module. Passed as
+/// `hiddenPaths` by the shell when the tenant lacks the `private_orders`
+/// platform feature, so the whole section disappears from the nav.
+const kPreOrdersModulePaths = <String>{
+  '/pre-orders/orders',
+  '/pre-orders/links',
+  '/pre-orders/menus',
+  '/pre-orders/settings',
 };
 
 /// Groups with at least one destination visible to the given user, each already

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/help/help_button.dart';
+import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/enums.dart';
 import '../../auth/application/auth_controller.dart';
@@ -59,7 +60,11 @@ class AppShell extends ConsumerWidget {
     // Hide the Expenses-module items while the tenant's toggle is off (the
     // routes stay reachable; FinanceModuleGate handles deep links).
     final financeEnabled = ref.watch(financeModuleEnabledProvider);
-    final hiddenPaths = financeEnabled ? const <String>{} : kFinanceModulePaths;
+    final preOrdersEntitled = ref.watch(privateOrderingEntitledProvider);
+    final hiddenPaths = <String>{
+      if (!financeEnabled) ...kFinanceModulePaths,
+      if (!preOrdersEntitled) ...kPreOrdersModulePaths,
+    };
     final groups = visibleGroupsFor(role, permissions, hiddenPaths: hiddenPaths);
     final all = allDestinationsFor(role, permissions, hiddenPaths: hiddenPaths);
 

@@ -44,3 +44,14 @@ final kitchenOrdersEnabledProvider = Provider<bool>((ref) {
         orElse: () => true,
       );
 });
+
+/// Whether this tenant is entitled to the Pre-Orders (link-only private
+/// ordering) module — mirrors the server `private_orders` platform feature.
+/// Defaults to `false` while flags load / on failure, so the whole section
+/// stays hidden until entitlement is known (opt-in module).
+final privateOrderingEntitledProvider = Provider<bool>((ref) {
+  return ref.watch(featureFlagsProvider).maybeWhen(
+        data: (flags) => flags['private_orders'] ?? false,
+        orElse: () => false,
+      );
+});

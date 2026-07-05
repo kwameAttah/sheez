@@ -47,6 +47,21 @@ class DeliveryRepository {
         parse: (d) => DeliveryOrder.fromJson(d as Map<String, dynamic>),
       );
 
+  /// Record a (pay-later) payment against a delivery order. Port of the React
+  /// `deliveryOrdersApi.recordPayment`. The server's `recordPaymentSchema`
+  /// requires BOTH the amount collected and the tender, so [amountPaid] is
+  /// mandatory (callers pass the order total for a full pay-later collection).
+  /// `PUT /delivery-orders/:id/payment`.
+  Future<DeliveryOrder> recordPayment(
+    String id, {
+    required num amountPaid,
+    String method = 'CASH',
+  }) => _api.put<DeliveryOrder>(
+    '/delivery-orders/$id/payment',
+    body: {'amountPaid': amountPaid, 'paymentMethod': method},
+    parse: (d) => DeliveryOrder.fromJson(d as Map<String, dynamic>),
+  );
+
   /// Create a delivery order taken in-store (phone / walk-in). The backend
   /// requires an existing [customerId]; the delivery fee is derived server-side
   /// from [deliveryZoneId] when given.
