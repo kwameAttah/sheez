@@ -559,6 +559,10 @@ class _MenuChooserSheetState extends ConsumerState<_MenuChooserSheet> {
   final _query = TextEditingController();
   late bool _full = widget.initial == null;
   late final Set<String> _selected = {...(widget.initial ?? const [])};
+  // Snapshot of the selection when the sheet opened. The list floats these to the
+  // top; toggling updates the checkbox but not the order, so rows don't jump
+  // under your finger. Re-opening the sheet re-snapshots.
+  late final Set<String> _openSelected = {..._selected};
 
   @override
   void dispose() {
@@ -572,7 +576,7 @@ class _MenuChooserSheetState extends ConsumerState<_MenuChooserSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final productsAsync = ref.watch(pickableProductsProvider);
+    final dishesAsync = ref.watch(dailyDishesProvider);
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
@@ -597,8 +601,8 @@ class _MenuChooserSheetState extends ConsumerState<_MenuChooserSheet> {
             ),
             SwitchListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-              title: const Text('Offer the full menu'),
-              subtitle: const Text('Every active product is available this day'),
+              title: const Text('Offer all daily dishes'),
+              subtitle: const Text('Every dish in your Dishes catalog is available this day'),
               value: _full,
               onChanged: (v) => setState(() => _full = v),
             ),
@@ -608,7 +612,7 @@ class _MenuChooserSheetState extends ConsumerState<_MenuChooserSheet> {
                   child: Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
-                      'The full active menu will be offered.',
+                      'All your daily dishes will be offered this day.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppColors.charcoal500),
                     ),
@@ -622,7 +626,7 @@ class _MenuChooserSheetState extends ConsumerState<_MenuChooserSheet> {
                   controller: _query,
                   onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
-                    hintText: 'Search products…',
+                    hintText: 'Search dishes…',
                     prefixIcon: Icon(Icons.search_rounded, size: 20),
                   ),
                 ),
@@ -644,7 +648,7 @@ class _MenuChooserSheetState extends ConsumerState<_MenuChooserSheet> {
                   ],
                 ),
               ),
-              Expanded(child: _productList(productsAsync)),
+              Expanded(child: _dishList(dishesAsync)),
             ],
             SafeArea(
               top: false,
@@ -668,42 +672,65 @@ class _MenuChooserSheetState extends ConsumerState<_MenuChooserSheet> {
     );
   }
 
-  Widget _productList(AsyncValue<List<PickableProduct>> productsAsync) {
-    return productsAsync.when(
+  Widget _dishList(AsyncValue<List<DailyDish>> dishesAsync) {
+    return dishesAsync.when(
       loading: () => const SkeletonList(items: 6),
       error: (err, _) => ErrorState(
-        message: err is ApiException ? err.message : "We couldn't load your products.",
-        onRetry: () => ref.invalidate(pickableProductsProvider),
+        message: err is ApiException ? err.message : "We couldn't load your daily dishes.",
+        onRetry: () => ref.invalidate(dailyDishesProvider),
       ),
-      data: (products) {
+      data: (allDishes) {
+        // Only active dishes can be scheduled. A selected-but-archived dish stays
+        // in `_selected` (preserved on Done) even though it isn't listed here.
         final q = _query.text.trim().toLowerCase();
-        final filtered = q.isEmpty
-            ? products
-            : products
-                .where((p) =>
-                    p.name.toLowerCase().contains(q) ||
-                    (p.categoryName?.toLowerCase().contains(q) ?? false))
-                .toList();
-        if (filtered.isEmpty) {
-          return const Center(
-            child: Text('No products found.', style: TextStyle(color: AppColors.charcoal400)),
+        final dishes = allDishes.where((d) {
+          if (!d.isActive) return false;
+          if (q.isEmpty) return true;
+          return d.name.toLowerCase().contains(q) ||
+              (d.description?.toLowerCase().contains(q) ?? false);
+        }).toList();
+        if (dishes.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                allDishes.isEmpty
+                    ? 'No dishes yet. Add them under Pre-Orders → Dishes.'
+                    : 'No dishes match your search.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.charcoal400),
+              ),
+            ),
           );
         }
+        // Selected dishes float to the top (in selection-stable name order), then
+        // the rest — so the day's chosen menu is visible without scrolling.
+        dishes.sort((a, b) {
+          final aSel = _openSelected.contains(a.id);
+          final bSel = _openSelected.contains(b.id);
+          if (aSel != bSel) return aSel ? -1 : 1;
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
         return ListView.separated(
           padding: const EdgeInsets.only(bottom: 8),
-          itemCount: filtered.length,
+          itemCount: dishes.length,
           separatorBuilder: (_, __) => const Divider(height: 1, color: AppColors.cream100),
           itemBuilder: (_, i) {
-            final p = filtered[i];
+            final d = dishes[i];
             return CheckboxListTile(
               dense: true,
               controlAffinity: ListTileControlAffinity.leading,
-              value: _selected.contains(p.id),
-              onChanged: (v) => _toggle(p.id, v ?? false),
-              title: Text(p.name),
-              subtitle: (p.categoryName == null || p.categoryName!.isEmpty)
-                  ? null
-                  : Text(p.categoryName!, style: const TextStyle(fontSize: 12)),
+              value: _selected.contains(d.id),
+              onChanged: (v) => _toggle(d.id, v ?? false),
+              title: Text(d.name),
+              subtitle: Text(
+                d.description == null || d.description!.isEmpty
+                    ? Formatters.money(d.sellingPrice)
+                    : '${Formatters.money(d.sellingPrice)} · ${d.description}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
             );
           },
         );
