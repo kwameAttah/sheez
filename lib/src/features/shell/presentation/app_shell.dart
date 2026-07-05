@@ -57,13 +57,18 @@ class AppShell extends ConsumerWidget {
     final primary = primaryDestinations
         .where((d) => d.visibleFor(role, permissions))
         .toList();
-    // Hide the Expenses-module items while the tenant's toggle is off (the
-    // routes stay reachable; FinanceModuleGate handles deep links).
-    final financeEnabled = ref.watch(financeModuleEnabledProvider);
+    // Hide the Expenses-module items unless the tenant's own toggle AND the
+    // platform entitlement are both on (routes stay reachable;
+    // FinanceModuleGate handles deep links).
+    final financeEnabled = ref.watch(financeModuleEnabledProvider) &&
+        ref.watch(defaultOnFlagProvider('finance_module'));
     final preOrdersEntitled = ref.watch(privateOrderingEntitledProvider);
     final hiddenPaths = <String>{
       if (!financeEnabled) ...kFinanceModulePaths,
       if (!preOrdersEntitled) ...kPreOrdersModulePaths,
+      // Modules a System Admin has switched off for this tenant.
+      for (final entry in kFlagModulePaths.entries)
+        if (!ref.watch(defaultOnFlagProvider(entry.key))) ...entry.value,
     };
     final groups = visibleGroupsFor(role, permissions, hiddenPaths: hiddenPaths);
     final all = allDestinationsFor(role, permissions, hiddenPaths: hiddenPaths);

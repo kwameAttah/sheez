@@ -30,10 +30,13 @@ class NavDestination {
   /// Visible if the user is an ADMIN (full access), or holds the required
   /// [permission] (when set) and passes any [roles] restriction.
   bool visibleFor(UserRole role, Set<String> permissions) {
-    // ADMIN and SYSTEM_ADMIN see every nav item. OWNER falls through to its
-    // permission keys (so billing-gated items stay hidden for the owner).
-    if (role == UserRole.admin || role == UserRole.systemAdmin) return true;
+    // An explicit [roles] allowlist is absolute — it outranks the admin bypass
+    // below so platform-staff-only items (e.g. the System console, allowlisted
+    // to SYSTEM_ADMIN) stay hidden from tenant-side ADMIN/OWNER accounts.
     if (roles != null && !roles!.contains(role)) return false;
+    // ADMIN and SYSTEM_ADMIN see every other nav item. OWNER falls through to
+    // its permission keys (so billing-gated items stay hidden for the owner).
+    if (role == UserRole.admin || role == UserRole.systemAdmin) return true;
     if (permission != null && !permissions.contains(permission!)) return false;
     return true;
   }
@@ -317,6 +320,16 @@ const _settings = NavDestination(
   selectedIcon: Icons.settings_rounded,
   permission: 'settings.edit',
 );
+// Platform-staff console (feature flags + API keys). The explicit allowlist is
+// enforced BEFORE the admin bypass in [NavDestination.visibleFor], so tenant
+// OWNER/ADMIN accounts never see it.
+const _system = NavDestination(
+  label: 'System',
+  path: '/system',
+  icon: Icons.shield_outlined,
+  selectedIcon: Icons.shield_rounded,
+  roles: [UserRole.systemAdmin],
+);
 
 /// Core destinations — shown in the phone bottom bar. The "More" button there
 /// opens the full grouped menu ([navGroups]).
@@ -368,7 +381,7 @@ const navGroups = <NavGroup>[
       _reportKitchen,
     ],
   ),
-  NavGroup(label: 'Admin', destinations: [_users, _roles, _settings]),
+  NavGroup(label: 'Admin', destinations: [_users, _roles, _settings, _system]),
 ];
 
 /// Paths belonging to the tenant-toggleable Expenses module. Passed as
@@ -391,6 +404,19 @@ const kPreOrdersModulePaths = <String>{
   '/pre-orders/menus',
   '/pre-orders/dishes',
   '/pre-orders/settings',
+};
+
+/// Default-ON module flags → the nav paths they hide when a System Admin turns
+/// them off for the tenant (System console → Feature flags). The shell folds
+/// these into `hiddenPaths`; `FeatureModuleGate` covers deep links. Finance and
+/// Pre-Orders keep their dedicated constants above (finance ANDs its flag with
+/// the tenant's own store setting; pre-orders is opt-in, not default-ON).
+const kFlagModulePaths = <String, Set<String>>{
+  'gift_packages': {'/gifts'},
+  'feedback_system': {'/feedback'},
+  'sms_marketing': {'/sms'},
+  'delivery_module': {'/delivery'},
+  'kitchen_orders': {'/kds', '/kitchen'},
 };
 
 /// Groups with at least one destination visible to the given user, each already

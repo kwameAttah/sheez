@@ -1164,16 +1164,11 @@ class _SettingsEditorState extends ConsumerState<_SettingsEditor> {
   late bool _enabled = widget.config.tenantSmsEnabled;
   late final TextEditingController _senderId =
       TextEditingController(text: widget.config.tenantSenderId ?? '');
-  final TextEditingController _clientId = TextEditingController();
-  final TextEditingController _clientSecret = TextEditingController();
-  bool _obscure = true;
   bool _saving = false;
 
   @override
   void dispose() {
     _senderId.dispose();
-    _clientId.dispose();
-    _clientSecret.dispose();
     super.dispose();
   }
 
@@ -1190,17 +1185,7 @@ class _SettingsEditorState extends ConsumerState<_SettingsEditor> {
           hubtelSenderId: senderChanged ? sender : null,
         );
       }
-      final cid = _clientId.text.trim();
-      final csec = _clientSecret.text.trim();
-      if (cid.isNotEmpty || csec.isNotEmpty) {
-        await repo.updateHubtelKeys(
-          clientId: cid.isNotEmpty ? cid : null,
-          clientSecret: csec.isNotEmpty ? csec : null,
-        );
-      }
       ref.invalidate(smsConfigProvider);
-      _clientId.clear();
-      _clientSecret.clear();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('SMS settings saved')),
@@ -1275,45 +1260,13 @@ class _SettingsEditorState extends ConsumerState<_SettingsEditor> {
         Text('Hubtel account', style: AppTypography.display(size: 18)),
         const SizedBox(height: 4),
         const Text(
-          'Send through your own Hubtel account instead of the platform gateway. '
-          'Enter both keys to switch; leave blank to keep using the platform '
-          'gateway. Stored encrypted and never shown again.',
+          'The SMS gateway account this store sends through. Gateway '
+          'credentials are managed by GoFoodBase support — contact support to '
+          'switch to your own Hubtel account.',
           style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
         ),
         const SizedBox(height: 12),
         _statusChip(c),
-        const SizedBox(height: 12),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _field(
-                controller: _clientId,
-                label: 'Client ID',
-                hint: 'Hubtel Client ID',
-              ),
-              const SizedBox(height: 14),
-              _field(
-                controller: _clientSecret,
-                label: 'Client Secret',
-                hint: 'Hubtel Client Secret',
-                obscure: _obscure,
-                trailing: IconButton(
-                  icon: Icon(_obscure
-                      ? Icons.visibility_rounded
-                      : Icons.visibility_off_rounded),
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Leave both blank to keep your saved credentials.',
-                style:
-                    TextStyle(fontSize: 11.5, color: AppColors.charcoal400),
-              ),
-            ],
-          ),
-        ),
         const SizedBox(height: 24),
         SizedBox(
           height: 50,
@@ -1368,39 +1321,6 @@ class _SettingsEditorState extends ConsumerState<_SettingsEditor> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _field({
-    required TextEditingController controller,
-    required String label,
-    required String hint,
-    bool obscure = false,
-    Widget? trailing,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label,
-            style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.charcoal700)),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          obscureText: obscure,
-          autocorrect: false,
-          enableSuggestions: false,
-          style: AppTypography.mono(size: 13),
-          decoration: InputDecoration(
-            isDense: true,
-            hintText: hint,
-            suffixIcon: trailing,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        ),
-      ],
     );
   }
 }

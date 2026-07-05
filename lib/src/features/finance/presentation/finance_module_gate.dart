@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../settings/data/settings_repository.dart';
@@ -29,6 +30,24 @@ class FinanceModuleGate extends ConsumerWidget {
         body: ErrorState(
           message: 'Could not load store settings.',
           onRetry: () => ref.invalidate(storeSettingsProvider),
+        ),
+      );
+    }
+    // Platform entitlement first: when a System Admin has switched the module
+    // off for this tenant, even the owner's own toggle can't bring it back —
+    // and the explainer must not send anyone to a Settings row that is hidden.
+    if (!ref.watch(defaultOnFlagProvider('finance_module'))) {
+      return Scaffold(
+        body: EmptyState(
+          title: "Finance module isn't enabled",
+          message: 'This module is turned off for this store. '
+              'Contact support to enable it.',
+          icon: Icons.account_balance_wallet_outlined,
+          action: FilledButton.icon(
+            onPressed: () => context.go('/dashboard'),
+            icon: const Icon(Icons.space_dashboard_outlined, size: 18),
+            label: const Text('Go to Dashboard'),
+          ),
         ),
       );
     }

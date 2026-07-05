@@ -55,3 +55,16 @@ final privateOrderingEntitledProvider = Provider<bool>((ref) {
         orElse: () => false,
       );
 });
+
+/// Entitlement lookup for the default-ON module flags (gifts, feedback, SMS
+/// marketing, delivery, kitchen, finance). Unlike the opt-in
+/// [privateOrderingEntitledProvider], these default to `true` while the flags
+/// are loading, when the fetch fails (offline mode must not strip the nav),
+/// and when the key hasn't been seeded server-side yet — a module only
+/// disappears once the server has positively said it's off.
+final defaultOnFlagProvider = Provider.family<bool, String>((ref, key) {
+  return ref.watch(featureFlagsProvider).maybeWhen(
+        data: (flags) => flags[key] ?? true,
+        orElse: () => true,
+      );
+});

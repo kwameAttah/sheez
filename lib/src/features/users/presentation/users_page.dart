@@ -344,8 +344,20 @@ class _UserEditorState extends ConsumerState<_UserEditor> {
                   isExpanded: true,
                   value: _role,
                   items: [
+                    // System Admin is the platform-staff role — only an
+                    // existing System Admin may assign it (server-enforced
+                    // too). Still listed when viewing a user who already
+                    // holds it, so the dropdown's value stays valid.
                     for (final r in UserRole.values)
-                      DropdownMenuItem(value: r, child: Text(r.label)),
+                      if (r != UserRole.systemAdmin ||
+                          _role == UserRole.systemAdmin ||
+                          ref
+                                  .watch(authControllerProvider)
+                                  .valueOrNull
+                                  ?.user
+                                  ?.role ==
+                              UserRole.systemAdmin)
+                        DropdownMenuItem(value: r, child: Text(r.label)),
                   ],
                   onChanged: (v) => setState(() => _role = v ?? _role),
                 ),

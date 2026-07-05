@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -470,7 +471,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             _section('POS & feature toggles', [
               for (final entry in _toggles.entries)
                 if (entry.key != 'customerDisplayEnabled' &&
-                    entry.key != 'stockTrackingEnabled')
+                    entry.key != 'stockTrackingEnabled' &&
+                    // No dead switch: when platform staff turned the Finance
+                    // module off for this tenant, hide its enable toggle too.
+                    (entry.key != 'financeModuleEnabled' ||
+                        ref.watch(defaultOnFlagProvider('finance_module'))))
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(_toggleLabels[entry.key] ?? entry.key),

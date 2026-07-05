@@ -23,6 +23,7 @@ import '../features/feedback/presentation/feedback_form_editor_page.dart';
 import '../features/finance/presentation/budgets_page.dart';
 import '../features/finance/presentation/daily_cash_page.dart';
 import '../features/finance/presentation/expenses_page.dart';
+import '../core/feature_flags/feature_module_gate.dart';
 import '../features/finance/presentation/finance_module_gate.dart';
 import '../features/finance/presentation/vendors_page.dart';
 import '../features/gifts/presentation/gifts_page.dart';
@@ -63,6 +64,7 @@ import '../features/pre_order/presentation/pre_order_page.dart';
 import '../features/tables/presentation/tables_page.dart';
 import '../features/shell/presentation/app_shell.dart';
 import '../features/offline/presentation/connection_required_screen.dart';
+import '../features/system/presentation/system_console_page.dart';
 import '../features/system_update/presentation/mandatory_update_screen.dart';
 
 /// The app router. Its redirect guard is the analogue of the web app's
@@ -227,23 +229,40 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                   const NoTransitionPage(child: AuditPage())),
           GoRoute(
               path: '/kds',
-              pageBuilder: (_, __) => const NoTransitionPage(child: KdsPage())),
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: FeatureModuleGate(
+                      flagKey: 'kitchen_orders',
+                      title: 'Kitchen Display',
+                      icon: Icons.monitor_outlined,
+                      child: KdsPage()))),
           GoRoute(
               path: '/tables',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: TablesPage())),
           GoRoute(
               path: '/kitchen',
-              pageBuilder: (_, __) =>
-                  const NoTransitionPage(child: KitchenPage())),
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: FeatureModuleGate(
+                      flagKey: 'kitchen_orders',
+                      title: 'Kitchen',
+                      icon: Icons.soup_kitchen_outlined,
+                      child: KitchenPage()))),
           GoRoute(
               path: '/delivery',
-              pageBuilder: (_, __) =>
-                  const NoTransitionPage(child: DeliveryPage())),
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: FeatureModuleGate(
+                      flagKey: 'delivery_module',
+                      title: 'Delivery',
+                      icon: Icons.delivery_dining_outlined,
+                      child: DeliveryPage()))),
           GoRoute(
               path: '/delivery/new',
-              pageBuilder: (_, __) =>
-                  const NoTransitionPage(child: DeliveryOrderCreatePage())),
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: FeatureModuleGate(
+                      flagKey: 'delivery_module',
+                      title: 'Delivery',
+                      icon: Icons.delivery_dining_outlined,
+                      child: DeliveryOrderCreatePage()))),
           GoRoute(
               path: '/customers',
               pageBuilder: (_, __) =>
@@ -321,20 +340,37 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                   const NoTransitionPage(child: UsersPage())),
           GoRoute(
               path: '/sms',
-              pageBuilder: (_, __) => const NoTransitionPage(child: SmsPage())),
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: FeatureModuleGate(
+                      flagKey: 'sms_marketing',
+                      title: 'SMS marketing',
+                      icon: Icons.sms_outlined,
+                      child: SmsPage()))),
           GoRoute(
               path: '/gifts',
-              pageBuilder: (_, __) =>
-                  const NoTransitionPage(child: GiftsPage())),
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: FeatureModuleGate(
+                      flagKey: 'gift_packages',
+                      title: 'Gift packages',
+                      icon: Icons.card_giftcard_outlined,
+                      child: GiftsPage()))),
           GoRoute(
               path: '/feedback',
-              pageBuilder: (_, __) =>
-                  const NoTransitionPage(child: FeedbackPage())),
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: FeatureModuleGate(
+                      flagKey: 'feedback_system',
+                      title: 'Feedback',
+                      icon: Icons.rate_review_outlined,
+                      child: FeedbackPage()))),
           GoRoute(
               path: '/feedback/forms/:id',
               pageBuilder: (_, state) => NoTransitionPage(
-                  child: FeedbackFormEditorPage(
-                      formId: state.pathParameters['id']!))),
+                  child: FeatureModuleGate(
+                      flagKey: 'feedback_system',
+                      title: 'Feedback',
+                      icon: Icons.rate_review_outlined,
+                      child: FeedbackFormEditorPage(
+                          formId: state.pathParameters['id']!)))),
           GoRoute(
               path: '/public-links',
               pageBuilder: (_, __) =>
@@ -367,6 +403,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/roles',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: RolesPage())),
+          // System console (platform staff only; the page itself refuses
+          // non-SYSTEM_ADMIN users, covering deep links).
+          GoRoute(
+              path: '/system',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SystemConsolePage())),
         ],
       ),
     ],
