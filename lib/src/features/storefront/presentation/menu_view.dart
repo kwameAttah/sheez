@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 import '../application/storefront_cart_controller.dart';
 import '../application/storefront_providers.dart';
@@ -51,7 +52,6 @@ class _MenuViewState extends ConsumerState<MenuView> {
 
   @override
   Widget build(BuildContext context) {
-    final brand = BrandScope.of(context);
     final menuAsync = ref.watch(storeMenuProvider(widget.slug));
     final brandingAsync = ref.watch(storeBrandingProvider(widget.slug));
     final cart = ref.watch(storeCartProvider);
@@ -74,9 +74,7 @@ class _MenuViewState extends ConsumerState<MenuView> {
             onCart: widget.onViewCart,
             onSearch: _onSearch,
             searchController: _searchController,
-            body: Center(
-              child: CircularProgressIndicator(color: brand.brand500),
-            ),
+            body: const _MenuSkeleton(),
           ),
           error: (_, __) => _Frame(
             storeName: storeName,
@@ -867,6 +865,66 @@ class _CartBar extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Empty / error states
 // ---------------------------------------------------------------------------
+
+/// Shimmer placeholder for the product grid while the menu loads — a warm
+/// skeleton in place of a bare spinner.
+class _MenuSkeleton extends StatelessWidget {
+  const _MenuSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Skeletonizer(
+      enabled: true,
+      effect: const ShimmerEffect(
+        baseColor: Sf.cream200,
+        highlightColor: Sf.cream50,
+        duration: Duration(milliseconds: 1100),
+      ),
+      child: GridView.builder(
+        padding: const EdgeInsets.fromLTRB(18, 2, 18, 120),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 220,
+          mainAxisSpacing: 13,
+          crossAxisSpacing: 13,
+          mainAxisExtent: 188,
+        ),
+        itemCount: 6,
+        itemBuilder: (_, __) => DecoratedBox(
+          decoration: BoxDecoration(
+            color: Sf.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Sf.cream200),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: Sf.cream100,
+                    borderRadius:
+                        BorderRadius.vertical(top: Radius.circular(20)),
+                  ),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(12, 11, 12, 13),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Product name'),
+                    SizedBox(height: 8),
+                    Text('₵00'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _EmptyState extends StatelessWidget {
   const _EmptyState();

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 import '../application/storefront_providers.dart';
 import '../data/storefront_models.dart';
@@ -139,6 +140,69 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
 // Welcome (kept, feature-gated)
 // ---------------------------------------------------------------------------
 
+/// Shimmer placeholder for the welcome screen, shown while branding + features
+/// load. Mirrors the real layout (logo, name, status pill, 2×2 action grid) so
+/// swapping to the real content produces no layout jump or card flash.
+class _WelcomeSkeleton extends StatelessWidget {
+  const _WelcomeSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bone({double? w, double h = 140, double r = 20}) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            color: Sf.surface,
+            borderRadius: BorderRadius.circular(r),
+          ),
+        );
+
+    Widget cardRow() => SizedBox(
+          height: 140,
+          child: Row(
+            children: [
+              Expanded(child: bone()),
+              const SizedBox(width: 13),
+              Expanded(child: bone()),
+            ],
+          ),
+        );
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Skeletonizer(
+            enabled: true,
+            effect: const ShimmerEffect(
+              baseColor: Sf.cream200,
+              highlightColor: Sf.cream50,
+              duration: Duration(milliseconds: 1100),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                bone(w: 92, h: 92, r: 26),
+                const SizedBox(height: 18),
+                bone(w: 190, h: 26, r: 9),
+                const SizedBox(height: 12),
+                bone(w: 130, h: 32, r: Sf.radiusPill),
+                const SizedBox(height: 34),
+                cardRow(),
+                const SizedBox(height: 13),
+                cardRow(),
+                const SizedBox(height: 30),
+                bone(w: 120, h: 14, r: 7),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _WelcomeView extends ConsumerWidget {
   const _WelcomeView({
     required this.slug,
@@ -156,11 +220,19 @@ class _WelcomeView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final branding = ref.watch(storeBrandingProvider(slug)).valueOrNull;
-    final features = ref.watch(storeFeaturesProvider(slug)).valueOrNull;
+    final brandingAsync = ref.watch(storeBrandingProvider(slug));
+    final featuresAsync = ref.watch(storeFeaturesProvider(slug));
+
+    // Shimmer skeleton while branding/features load, so the welcome never
+    // flashes a lone default card that then reflows once the data arrives.
+    if (brandingAsync.isLoading || featuresAsync.isLoading) {
+      return const _WelcomeSkeleton();
+    }
+
+    final branding = brandingAsync.valueOrNull;
+    final features = featuresAsync.valueOrNull;
     final brand = BrandScope.of(context);
 
-    // While features load, default to showing ordering (avoids a blank flash).
     final showOrder = features?.ordering ?? true;
     final showGift = features?.giftPackages ?? false;
     final showFeedback = features?.feedback ?? false;
