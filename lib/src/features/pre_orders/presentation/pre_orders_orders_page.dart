@@ -128,6 +128,13 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
 
   final _searchCtrl = TextEditingController();
 
+  // ---- multi-select / bulk actions ----
+  // Ids of selected pre-orders. Scoped to the current dataset (month/date/link);
+  // cleared whenever that query changes (see [_changeDataset]) or after a bulk
+  // run. Soft client-side filters (search/status/payment) keep the selection.
+  final Set<String> _selected = <String>{};
+  bool _bulkRunning = false;
+
   @override
   void dispose() {
     _searchCtrl.dispose();
@@ -151,6 +158,148 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
     } catch (_) {
       // Surfaced by the inline error state; keep the indicator from hanging.
     }
+  }
+
+  // Month / date / link change the fetched dataset, so the selection (which is
+  // scoped to the current dataset) is cleared alongside the filter change.
+  void _changeDataset(VoidCallback apply) {
+    setState(() {
+      apply();
+      _selected.clear();
+    });
+  }
+
+  void _snack(String msg, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: error ? AppColors.danger : null,
+      ),
+    );
+  }
+
+  // ---- selection ----
+  void _toggleOne(String id, bool? selected) {
+    setState(() {
+      if (selected ?? false) {
+        _selected.add(id);
+      } else {
+        _selected.remove(id);
+      }
+    });
+  }
+
+  // Tri-state for a day-group header: all / none / some of the day selected.
+  bool? _dayCheckState(_FilteredDay day) {
+    if (day.orders.isEmpty) return false;
+    var sel = 0;
+    for (final o in day.orders) {
+      if (_selected.contains(o.id)) sel++;
+    }
+    if (sel == 0) return false;
+    if (sel == day.orders.length) return true;
+    return null;
+  }
+
+  // Select the whole day when any are unselected; clear it when all are selected.
+  void _toggleDay(_FilteredDay day) {
+    final ids = day.orders.map((o) => o.id).toList();
+    final allSelected = ids.every(_selected.contains);
+    setState(() {
+      if (allSelected) {
+        _selected.removeAll(ids);
+      } else {
+        _selected.addAll(ids);
+      }
+    });
+  }
+
+  void _clearSelection() => setState(() => _selected.clear());
+
+  // ---- bulk actions ----
+  // Resolve the current selection to order objects from the freshest fetched
+  // data (ids that no longer resolve — e.g. removed by a refetch — are dropped).
+  List<PrivateOrderSummary> _selectedOrders() {
+    final data = ref.read(_ordersProvider(_query)).valueOrNull;
+    if (data == null) return const [];
+    return [
+      for (final d in data.days)
+        for (final o in d.orders)
+          if (_selected.contains(o.id)) o,
+    ];
+  }
+
+  // A bulk "set status" only succeeds where it advances an active order (the
+  // server enforces the same forward-only rule); terminal + same/backwards
+  // targets are skipped client-side so the batch doesn't fail on them.
+  bool _canSetStatus(PrivateOrderSummary o, DeliveryOrderStatus target) {
+    if (o.status == 'CANCELLED' || o.status == 'DELIVERED') return false;
+    final cur = _statusFlow.indexOf(o.status);
+    final tgt = _statusFlow.indexOf(target.wire);
+    return cur >= 0 && tgt > cur;
+  }
+
+  // Pay-later collection: mirrors the per-order "Mark paid" gate.
+  bool _canMarkPaid(PrivateOrderSummary o) =>
+      o.status != 'CANCELLED' && o.paymentStatus == 'PENDING';
+
+  Future<void> _bulkSetStatus(DeliveryOrderStatus status) => _runBulk(
+        verb: 'set to ${status.label}',
+        applicable: (o) => _canSetStatus(o, status),
+        action: (o) =>
+            ref.read(deliveryRepositoryProvider).setStatus(o.id, status),
+      );
+
+  Future<void> _bulkMarkPaid() => _runBulk(
+        verb: 'marked paid',
+        applicable: _canMarkPaid,
+        action: (o) => ref
+            .read(deliveryRepositoryProvider)
+            .recordPayment(o.id, amountPaid: o.total),
+      );
+
+  // Applies [action] to every applicable selected order sequentially, counting
+  // successes/failures without aborting the batch on a single error, then
+  // refetches, clears the selection and reports the outcome.
+  Future<void> _runBulk({
+    required String verb,
+    required bool Function(PrivateOrderSummary) applicable,
+    required Future<void> Function(PrivateOrderSummary) action,
+  }) async {
+    if (_bulkRunning) return;
+    final targets = _selectedOrders();
+    final todo = targets.where(applicable).toList();
+    final skipped = targets.length - todo.length;
+
+    if (todo.isEmpty) {
+      _snack('No selected orders can be $verb.', error: true);
+      return;
+    }
+
+    setState(() => _bulkRunning = true);
+    var ok = 0;
+    var failed = 0;
+    for (final o in todo) {
+      try {
+        await action(o);
+        ok++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (!mounted) return;
+    ref.invalidate(_ordersProvider);
+    setState(() {
+      _bulkRunning = false;
+      _selected.clear();
+    });
+    final parts = <String>[
+      '$ok order${ok == 1 ? '' : 's'} $verb',
+      if (skipped > 0) '$skipped skipped',
+      if (failed > 0) '$failed failed',
+    ];
+    _snack(parts.join(' · '), error: failed > 0);
   }
 
   bool _matchesPayment(PrivateOrderSummary o) {
@@ -225,7 +374,18 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
         : data.days
             .fold<int>(0, (s, d) => s + d.orders.where(_isOverdue).length);
 
+    // Selected orders resolved against the full (unfiltered) dataset, so a
+    // selection kept across a soft client-side filter still drives the bar.
+    final selectedOrders = <PrivateOrderSummary>[
+      if (data != null)
+        for (final d in data.days)
+          for (final o in d.orders)
+            if (_selected.contains(o.id)) o,
+    ];
+
     return Scaffold(
+      bottomNavigationBar:
+          selectedOrders.isEmpty ? null : _bulkBar(selectedOrders),
       body: RefreshIndicator(
         onRefresh: _pullRefresh,
         child: ListView(
@@ -275,7 +435,7 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
         _dateFilterControl(),
         _dropdown<String?>(
           value: linkValue,
-          onChanged: (v) => setState(() => _linkId = v),
+          onChanged: (v) => _changeDataset(() => _linkId = v),
           items: [
             const DropdownMenuItem(value: null, child: Text('All links')),
             for (final l in links)
@@ -352,7 +512,7 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
             children: [
               IconButton(
                 onPressed: () =>
-                    setState(() => _month = _shiftMonth(_month, -1)),
+                    _changeDataset(() => _month = _shiftMonth(_month, -1)),
                 icon: const Icon(Icons.chevron_left_rounded),
                 padding: const EdgeInsets.all(6),
                 constraints: const BoxConstraints(),
@@ -369,7 +529,7 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
               ),
               IconButton(
                 onPressed: () =>
-                    setState(() => _month = _shiftMonth(_month, 1)),
+                    _changeDataset(() => _month = _shiftMonth(_month, 1)),
                 icon: const Icon(Icons.chevron_right_rounded),
                 padding: const EdgeInsets.all(6),
                 constraints: const BoxConstraints(),
@@ -410,7 +570,7 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
             ),
             if (_dateFilter.isNotEmpty)
               IconButton(
-                onPressed: () => setState(() => _dateFilter = ''),
+                onPressed: () => _changeDataset(() => _dateFilter = ''),
                 icon: const Icon(Icons.close_rounded, size: 16),
                 padding: const EdgeInsets.all(6),
                 constraints: const BoxConstraints(),
@@ -432,8 +592,9 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
       lastDate: DateTime(now.year + 2),
     );
     if (picked != null) {
-      setState(() => _dateFilter =
-          '${picked.year.toString().padLeft(4, '0')}-${_pad2(picked.month)}-${_pad2(picked.day)}');
+      final iso =
+          '${picked.year.toString().padLeft(4, '0')}-${_pad2(picked.month)}-${_pad2(picked.day)}';
+      _changeDataset(() => _dateFilter = iso);
     }
   }
 
@@ -495,6 +656,162 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
           ],
         ),
       );
+
+  // ---- bulk-action bar ----
+
+  static const _barBtnText =
+      TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
+
+  // Pinned bottom bar shown while a selection is active. Buttons that can't act
+  // on any selected order are disabled; a fuller target list lives in the
+  // "Set status" menu. Actions reflow (Wrap) so the bar stays usable on phones.
+  Widget _bulkBar(List<PrivateOrderSummary> selected) {
+    final running = _bulkRunning;
+    final anyConfirmable =
+        selected.any((o) => _canSetStatus(o, DeliveryOrderStatus.confirmed));
+    final anyPayable = selected.any(_canMarkPaid);
+
+    return Material(
+      elevation: 8,
+      color: Colors.white,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: AppColors.cream100)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.brand50,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${selected.length} selected',
+                      style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.brand700),
+                    ),
+                  ),
+                  const Spacer(),
+                  if (running)
+                    const Padding(
+                      padding: EdgeInsets.only(right: 4),
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  else
+                    TextButton.icon(
+                      onPressed: _clearSelection,
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      label: const Text('Clear'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.charcoal500,
+                        textStyle: _barBtnText,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    onPressed: (running || !anyConfirmable)
+                        ? null
+                        : () => _bulkSetStatus(DeliveryOrderStatus.confirmed),
+                    icon: const Icon(Icons.check_rounded, size: 16),
+                    label: const Text('Confirm'),
+                    style: FilledButton.styleFrom(
+                      textStyle: _barBtnText,
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+                  _bulkStatusMenu(running),
+                  OutlinedButton.icon(
+                    onPressed: (running || !anyPayable) ? null : _bulkMarkPaid,
+                    icon: const Icon(Icons.payments_outlined, size: 16),
+                    label: const Text('Mark paid'),
+                    style: OutlinedButton.styleFrom(
+                      textStyle: _barBtnText,
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _bulkStatusMenu(bool running) {
+    const options = <DeliveryOrderStatus>[
+      DeliveryOrderStatus.confirmed,
+      DeliveryOrderStatus.preparing,
+      DeliveryOrderStatus.ready,
+      DeliveryOrderStatus.dispatched,
+      DeliveryOrderStatus.delivered,
+    ];
+    return PopupMenuButton<DeliveryOrderStatus>(
+      enabled: !running,
+      tooltip: 'Set status for selected',
+      onSelected: _bulkSetStatus,
+      itemBuilder: (_) => [
+        for (final s in options)
+          PopupMenuItem<DeliveryOrderStatus>(
+            value: s,
+            child: Text('→ ${s.label}'),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: running ? AppColors.charcoal200 : AppColors.charcoal300,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Set status',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: running ? AppColors.charcoal300 : AppColors.charcoal900,
+              ),
+            ),
+            Icon(
+              Icons.arrow_drop_down_rounded,
+              size: 18,
+              color: running ? AppColors.charcoal300 : AppColors.charcoal700,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   // ---- orders section ----
 
@@ -569,6 +886,16 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              SizedBox(
+                width: 28,
+                child: Checkbox(
+                  tristate: true,
+                  value: _dayCheckState(day),
+                  onChanged: _bulkRunning ? null : (_) => _toggleDay(day),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
               Expanded(
                 child: Text(_dayLabel(day.date),
                     style: AppTypography.display(size: 18)),
@@ -606,6 +933,9 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
               key: ValueKey(day.orders[i].id),
               order: day.orders[i],
               onChanged: _refresh,
+              selected: _selected.contains(day.orders[i].id),
+              selectionBusy: _bulkRunning,
+              onSelectChanged: (v) => _toggleOne(day.orders[i].id, v),
             ),
           ],
         ],
@@ -617,10 +947,24 @@ class _PreOrdersOrdersPageState extends ConsumerState<PreOrdersOrdersPage> {
 /// One pre-order line with its inline actions. Stateful so the two-step
 /// "Mark paid" and the cancel/refund panel keep their local UI state.
 class _OrderRow extends ConsumerStatefulWidget {
-  const _OrderRow({super.key, required this.order, required this.onChanged});
+  const _OrderRow({
+    super.key,
+    required this.order,
+    required this.onChanged,
+    required this.selected,
+    required this.selectionBusy,
+    required this.onSelectChanged,
+  });
 
   final PrivateOrderSummary order;
   final VoidCallback onChanged;
+
+  /// Whether this row is part of the current bulk selection.
+  final bool selected;
+
+  /// Locks the checkbox while a bulk run is in flight.
+  final bool selectionBusy;
+  final ValueChanged<bool?> onSelectChanged;
 
   @override
   ConsumerState<_OrderRow> createState() => _OrderRowState();
@@ -792,73 +1136,100 @@ class _OrderRowState extends ConsumerState<_OrderRow> {
     final itemsPart =
         o.items.map((i) => '${i.quantity}× ${i.productName}').join(', ');
 
-    return Padding(
+    return Container(
+      color: widget.selected ? AppColors.brand50 : null,
       padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
+          Padding(
+            padding: const EdgeInsets.only(top: 2, right: 4),
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: Checkbox(
+                value: widget.selected,
+                onChanged:
+                    widget.selectionBusy ? null : widget.onSelectChanged,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(o.orderNumber,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.charcoal900)),
+                          StatusChip(_statusLabel(o.status),
+                              tone: _statusTone(o.status)),
+                          if (overdue) _overduePill(),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    MoneyText(o.total, size: 15),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 8,
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(o.orderNumber,
+                    Text(paymentLabel,
                         style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.charcoal900)),
-                    StatusChip(_statusLabel(o.status),
-                        tone: _statusTone(o.status)),
-                    if (overdue) _overduePill(),
+                            fontSize: 12, color: AppColors.charcoal400)),
+                    if (o.refundStatus == 'REFUND_PENDING')
+                      const StatusChip('Refund pending',
+                          tone: StatusTone.danger),
+                    if (o.refundStatus == 'REFUNDED')
+                      const StatusChip('Refund sent', tone: StatusTone.success),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              MoneyText(o.total, size: 15),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(paymentLabel,
+                const SizedBox(height: 4),
+                Text(
+                  '$customerName$phonePart · $itemsPart',
                   style: const TextStyle(
-                      fontSize: 12, color: AppColors.charcoal400)),
-              if (o.refundStatus == 'REFUND_PENDING')
-                const StatusChip('Refund pending', tone: StatusTone.danger),
-              if (o.refundStatus == 'REFUNDED')
-                const StatusChip('Refund sent', tone: StatusTone.success),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '$customerName$phonePart · $itemsPart',
-            style: const TextStyle(fontSize: 13, color: AppColors.charcoal500),
-          ),
-          if (o.formResponses != null && o.formResponses!.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(
-              o.formResponses!.map(_formResponseLabel).join(' · '),
-              style: const TextStyle(fontSize: 11, color: AppColors.charcoal400),
+                      fontSize: 13, color: AppColors.charcoal500),
+                ),
+                if (o.formResponses != null &&
+                    o.formResponses!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    o.formResponses!.map(_formResponseLabel).join(' · '),
+                    style: const TextStyle(
+                        fontSize: 11, color: AppColors.charcoal400),
+                  ),
+                ],
+                if (o.refundStatus == 'REFUND_PENDING' &&
+                    (o.refundFailReason?.isNotEmpty ?? false)) ...[
+                  const SizedBox(height: 2),
+                  Text(o.refundFailReason!,
+                      style: const TextStyle(
+                          fontSize: 11, color: AppColors.danger)),
+                ],
+                const SizedBox(height: 8),
+                _actions(o, nextWire),
+                if (_confirmCancel) ...[
+                  const SizedBox(height: 8),
+                  _cancelPanel(o, isPaid, refundAmount),
+                ],
+              ],
             ),
-          ],
-          if (o.refundStatus == 'REFUND_PENDING' &&
-              (o.refundFailReason?.isNotEmpty ?? false)) ...[
-            const SizedBox(height: 2),
-            Text(o.refundFailReason!,
-                style: const TextStyle(fontSize: 11, color: AppColors.danger)),
-          ],
-          const SizedBox(height: 8),
-          _actions(o, nextWire),
-          if (_confirmCancel) ...[
-            const SizedBox(height: 8),
-            _cancelPanel(o, isPaid, refundAmount),
-          ],
+          ),
         ],
       ),
     );
