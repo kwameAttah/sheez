@@ -47,6 +47,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
   bool _showCoupon = false;
   String _payMethod = PayMethod.cash;
 
+  /// Chosen delivery zone id (DELIVERY orders, tenants with active zones).
+  String? _selectedZoneId;
+
   CouponValidationResult? _appliedCoupon;
   String? _couponError;
   bool _validatingCoupon = false;
@@ -81,10 +84,30 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
   double get _discount =>
       _appliedCoupon?.valid == true ? (_appliedCoupon!.discountAmount ?? 0) : 0;
 
+  List<DeliveryZone> _zones() =>
+      ref.read(storeDeliveryZonesProvider(widget.slug)).valueOrNull ??
+      const <DeliveryZone>[];
+
+  DeliveryZone? _selectedZoneFrom(List<DeliveryZone> zones) {
+    for (final z in zones) {
+      if (z.id == _selectedZoneId) return z;
+    }
+    return null;
+  }
+
+  double _deliveryFee() => _orderType == StoreOrderType.delivery
+      ? (_selectedZoneFrom(_zones())?.deliveryFee ?? 0)
+      : 0;
+
+  String _symbol() =>
+      ref.read(storeBrandingProvider(widget.slug)).valueOrNull?.currencySymbol ??
+      '₵';
+
   void _setOrderType(StoreOrderType t) {
     setState(() {
       _orderType = t;
       _fieldErrors.remove('address');
+      if (t != StoreOrderType.delivery) _fieldErrors.remove('zone');
     });
     OrderTypePref.save(t);
   }
@@ -96,6 +119,7 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
       _validatingCoupon = true;
       _couponError = null;
     });
+    final fee = _deliveryFee();
     try {
       final res = await ref.read(storefrontRepositoryProvider).validateCoupon(
             widget.slug,
@@ -103,6 +127,7 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
             cartSubtotal: cart.subtotal,
             cartItemCount: cart.itemCount,
             cartProductIds: cart.lines.map((l) => l.product.id).toList(),
+            deliveryFee: fee > 0 ? fee : null,
           );
       if (!mounted) return;
       setState(() {
@@ -138,6 +163,19 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     if (_orderType.needsAddress && _address.text.trim().isEmpty) {
       _fieldErrors['address'] = 'Please enter a delivery address';
     }
+    if (_orderType == StoreOrderType.delivery) {
+      final zones = _zones();
+      if (zones.isNotEmpty) {
+        final zone = _selectedZoneFrom(zones);
+        if (zone == null) {
+          _fieldErrors['zone'] = 'Please choose a delivery zone';
+        } else if (zone.minOrderAmount > 0 &&
+            ref.read(storeCartProvider).subtotal < zone.minOrderAmount) {
+          _fieldErrors['zone'] =
+              'Minimum order for ${zone.name} is ${_money(zone.minOrderAmount, _symbol())}';
+        }
+      }
+    }
     setState(() {});
     return _fieldErrors.isEmpty;
   }
@@ -163,6 +201,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
                 ? (_appliedCoupon!.code ?? _coupon.text.trim())
                 : null,
             sessionId: ref.read(storeSessionIdProvider),
+            deliveryZoneId: _orderType == StoreOrderType.delivery
+                ? _selectedZoneFrom(_zones())?.id
+                : null,
             paymentMethod: _payMethod,
           );
       _createdOrder = order;
@@ -224,7 +265,15 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     final branding = ref.watch(storeBrandingProvider(widget.slug)).valueOrNull;
     final symbol = branding?.currencySymbol ?? '₵';
     final canPayOnline = branding?.canPayOnline ?? false;
-    final total = (cart.subtotal - _discount).clamp(0, double.infinity).toDouble();
+    final zones = ref.watch(storeDeliveryZonesProvider(widget.slug)).valueOrNull ??
+        const <DeliveryZone>[];
+    final showZones = _orderType == StoreOrderType.delivery && zones.isNotEmpty;
+    final selectedZone = _selectedZoneFrom(zones);
+    final deliveryFee = _orderType == StoreOrderType.delivery
+        ? (selectedZone?.deliveryFee ?? 0)
+        : 0.0;
+    final total =
+        (cart.subtotal - _discount).clamp(0, double.infinity).toDouble() + deliveryFee;
 
     if (cart.isEmpty) {
       return _EmptyCheckout(onBack: widget.onBack);
@@ -242,6 +291,10 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               _linesCard(cart, symbol),
               const SizedBox(height: 14),
               _contactCard(),
+              if (showZones) ...[
+                const SizedBox(height: 14),
+                _zoneCard(zones, symbol),
+              ],
               const SizedBox(height: 12),
               _disclosure(
                 icon: Icons.sticky_note_2_outlined,
@@ -265,7 +318,8 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               const SizedBox(height: 14),
               if (canPayOnline) _paymentCard(),
               if (canPayOnline) const SizedBox(height: 14),
-              _summaryCard(cart, symbol, total),
+              _summaryCard(cart, symbol, total, deliveryFee,
+                  _orderType == StoreOrderType.delivery ? selectedZone?.name : null),
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Text(_error!, style: Sf.body(13.5, color: Sf.danger)),
@@ -521,6 +575,96 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     );
   }
 
+  Widget _zoneCard(List<DeliveryZone> zones, String symbol) {
+    final brand = BrandScope.of(context);
+    final error = _fieldErrors['zone'];
+    return SfCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.local_shipping_outlined, size: 18, color: Sf.ink600),
+              const SizedBox(width: 8),
+              Text('DELIVERY ZONE', style: Sf.label(11.5)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < zones.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            _zoneOption(zones[i], symbol, brand),
+          ],
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(error, style: Sf.body(12, color: Sf.danger)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _zoneOption(DeliveryZone zone, String symbol, BrandPalette brand) {
+    final selected = zone.id == _selectedZoneId;
+    final bits = <String>[
+      if (zone.areas.isNotEmpty) zone.areas.join(', '),
+      if (zone.minOrderAmount > 0) 'Min ${_money(zone.minOrderAmount, symbol)}',
+      if (zone.estimatedTime > 0) '~${zone.estimatedTime} min',
+    ];
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => setState(() {
+        _selectedZoneId = zone.id;
+        _fieldErrors.remove('zone');
+      }),
+      child: Container(
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: selected ? brand.brand50 : Sf.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+              color: selected ? brand.brand500 : Sf.cream200,
+              width: selected ? 1.5 : 1),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(zone.name, style: Sf.body(14.5, weight: FontWeight.w600)),
+                  if (bits.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(bits.join(' · '),
+                          style: Sf.body(11.5, color: Sf.ink400)),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(zone.deliveryFee > 0 ? _money(zone.deliveryFee, symbol) : 'Free',
+                style: Sf.body(14, weight: FontWeight.w700, color: brand.brand700)),
+            const SizedBox(width: 10),
+            Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                    color: selected ? brand.brand500 : Sf.cream300, width: 2),
+                color: selected ? brand.brand500 : Colors.transparent,
+              ),
+              child: selected
+                  ? const Icon(Icons.circle, size: 8, color: Colors.white)
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _paymentCard() {
     return Column(
       children: [
@@ -602,13 +746,17 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     );
   }
 
-  Widget _summaryCard(StoreCartState cart, String symbol, double total) {
+  Widget _summaryCard(StoreCartState cart, String symbol, double total,
+      double deliveryFee, String? zoneName) {
     return SfCard(
       child: Column(
         children: [
           _summaryRow('Subtotal', _money(cart.subtotal, symbol)),
           if (_discount > 0)
             _summaryRow('Discount', '−${_money(_discount, symbol)}', color: Sf.sage700),
+          if (deliveryFee > 0)
+            _summaryRow(zoneName != null ? 'Delivery · $zoneName' : 'Delivery',
+                _money(deliveryFee, symbol)),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Divider(height: 1, color: Sf.cream100),

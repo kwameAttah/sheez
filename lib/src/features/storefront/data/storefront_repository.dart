@@ -29,6 +29,19 @@ class StorefrontRepository {
         parse: (d) => MenuResponse.fromJson(d as Map<String, dynamic>),
       );
 
+  /// Active delivery zones for this store (read from `storefront-config`). Empty
+  /// when the tenant has none — the checkout then hides the zone picker.
+  Future<List<DeliveryZone>> deliveryZones(String slug) => _api.get(
+        '${_base(slug)}/storefront-config',
+        parse: (d) {
+          final zones = d is Map<String, dynamic> ? d['deliveryZones'] : null;
+          return (zones as List? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(DeliveryZone.fromJson)
+              .toList();
+        },
+      );
+
   // ---- ordering ----
 
   Future<PublicOrderResponse> createOrder(
@@ -41,12 +54,15 @@ class StorefrontRepository {
     String? notes,
     String? couponCode,
     String? sessionId,
+    String? deliveryZoneId,
     String paymentMethod = PayMethod.cash,
   }) =>
       _api.post(
         '${_base(slug)}/orders',
         body: {
           'orderType': orderType.wire,
+          if (deliveryZoneId != null && deliveryZoneId.isNotEmpty)
+            'deliveryZoneId': deliveryZoneId,
           'customer': {
             'name': name,
             'phone': phone,
@@ -76,11 +92,13 @@ class StorefrontRepository {
     int? cartItemCount,
     List<String>? cartProductIds,
     List<String>? cartCategoryIds,
+    double? deliveryFee,
   }) =>
       _api.post(
         '${_base(slug)}/coupons/validate',
         body: {
           'code': code,
+          if (deliveryFee != null) 'deliveryFee': deliveryFee,
           if (cartSubtotal != null) 'cartSubtotal': cartSubtotal,
           if (cartItemCount != null) 'cartItemCount': cartItemCount,
           if (cartProductIds != null) 'cartProductIds': cartProductIds,

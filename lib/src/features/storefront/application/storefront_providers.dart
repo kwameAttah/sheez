@@ -54,6 +54,13 @@ final storeMenuProvider =
   (ref, slug) => ref.watch(storefrontRepositoryProvider).menu(slug),
 );
 
+/// Active delivery zones (drives the checkout zone picker + delivery fee).
+/// Empty list when the tenant has none.
+final storeDeliveryZonesProvider =
+    FutureProvider.autoDispose.family<List<DeliveryZone>, String>(
+  (ref, slug) => ref.watch(storefrontRepositoryProvider).deliveryZones(slug),
+);
+
 /// Gift packages (full-parity gift flow).
 final storeGiftPackagesProvider =
     FutureProvider.autoDispose.family<List<PublicGiftPackage>, String>(

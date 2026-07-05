@@ -205,6 +205,45 @@ class PublicFeatures {
 }
 
 // ---------------------------------------------------------------------------
+// Delivery zones
+// ---------------------------------------------------------------------------
+
+/// A customer-selectable delivery zone (from the public `storefront-config`).
+/// `deliveryFee` and `minOrderAmount` are **major-currency doubles** (the server
+/// `listActivePublic()` returns them via `fromCents`), NOT cents.
+class DeliveryZone {
+  const DeliveryZone({
+    required this.id,
+    required this.name,
+    required this.deliveryFee,
+    required this.minOrderAmount,
+    this.description,
+    this.areas = const [],
+    this.estimatedTime = 0,
+  });
+
+  final String id;
+  final String name;
+  final double deliveryFee;
+  final double minOrderAmount;
+  final String? description;
+  final List<String> areas;
+  final int estimatedTime;
+
+  factory DeliveryZone.fromJson(Map<String, dynamic> json) => DeliveryZone(
+        id: (json['id'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        deliveryFee: asDouble(json['deliveryFee']),
+        minOrderAmount: asDouble(json['minOrderAmount']),
+        description: asStringOrNull(json['description']),
+        areas: (json['areas'] is List)
+            ? (json['areas'] as List).map((e) => e.toString()).toList()
+            : const [],
+        estimatedTime: asInt(json['estimatedTime']),
+      );
+}
+
+// ---------------------------------------------------------------------------
 // Coupons
 // ---------------------------------------------------------------------------
 
