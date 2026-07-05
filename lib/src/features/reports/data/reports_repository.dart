@@ -32,6 +32,16 @@ class ReportsRepository {
   Future<List<Map<String, dynamic>>> salesByCategory(DateTime s, DateTime e) =>
       _list('/reports/sales/by-category', _range(s, e));
 
+  /// `/reports/pre-orders/revenue` → `{ revenue, collected, outstanding, orders,
+  /// cancelled, avgOrder }`. Pre-order revenue for the period (by delivery date).
+  Future<PreOrderRevenue> preOrderRevenue(DateTime s, DateTime e) =>
+      _api.get<PreOrderRevenue>(
+        '/reports/pre-orders/revenue',
+        query: _range(s, e),
+        parse: (d) => PreOrderRevenue.fromJson(
+            (d as Map<String, dynamic>?) ?? const {}),
+      );
+
   /// `/reports/sales/payment-methods` returns an object `{ summary, trend }`
   /// (unlike the other endpoints, which return flat lists), so it needs its own
   /// parse — feeding it through [_list] would throw a cast error.
@@ -203,6 +213,45 @@ class SalesSummary {
   final double revenue;
   final int orders;
   final double avgOrder;
+}
+
+/// Pre-order (link-only) revenue for the period, from
+/// `/reports/pre-orders/revenue`. These are private delivery orders that never
+/// become POS `sales`, so they're reported separately and added into the P&L.
+class PreOrderRevenue {
+  const PreOrderRevenue({
+    required this.revenue,
+    required this.collected,
+    required this.outstanding,
+    required this.orders,
+    required this.cancelled,
+    required this.avgOrder,
+  });
+
+  final double revenue;
+  final double collected;
+  final double outstanding;
+  final int orders;
+  final int cancelled;
+  final double avgOrder;
+
+  factory PreOrderRevenue.fromJson(Map<String, dynamic> j) => PreOrderRevenue(
+        revenue: asDouble(j['revenue']),
+        collected: asDouble(j['collected']),
+        outstanding: asDouble(j['outstanding']),
+        orders: asInt(j['orders']),
+        cancelled: asInt(j['cancelled']),
+        avgOrder: asDouble(j['avgOrder']),
+      );
+
+  static const empty = PreOrderRevenue(
+    revenue: 0,
+    collected: 0,
+    outstanding: 0,
+    orders: 0,
+    cancelled: 0,
+    avgOrder: 0,
+  );
 }
 
 /// One row in the session picker, from `/reports/staff/session-reconciliation`.
@@ -440,6 +489,14 @@ final salesSummaryProvider =
     orders: orders,
     avgOrder: orders > 0 ? revenue / orders : 0,
   );
+});
+
+/// Pre-order revenue for the selected period — surfaced on the Performance
+/// report so the P&L reflects link-only pre-orders (which never become sales).
+final preOrderRevenueProvider =
+    FutureProvider.autoDispose<PreOrderRevenue>((ref) {
+  final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
+  return ref.watch(reportsRepositoryProvider).preOrderRevenue(r.start, r.end);
 });
 
 /// Month the busiest-days calendar is paged to (null = the last month of the

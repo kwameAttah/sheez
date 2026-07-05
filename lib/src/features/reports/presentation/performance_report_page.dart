@@ -12,6 +12,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/skeletons.dart';
+import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../branches/data/branches_repository.dart';
 import '../data/reports_repository.dart';
 import 'report_widgets.dart';
@@ -26,9 +27,10 @@ class PerformanceReportPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ReportScaffold(
       title: 'Performance',
-      refresh: [salesSummaryProvider, monthHeatmapProvider],
+      refresh: [salesSummaryProvider, preOrderRevenueProvider, monthHeatmapProvider],
       children: [
         const _SummaryHeader(),
+        const _PreOrderSection(),
         const SizedBox(height: 20),
         if (ref.watch(isMultiBranchActiveProvider)) ...[
           InkWell(
@@ -96,6 +98,79 @@ class _SummaryHeader extends ConsumerWidget {
               child: MoneyText(s.avgOrder, size: 18),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Pre-order (link-only) revenue for the period — shown only for tenants with
+/// the Pre-Orders module. Pre-orders never become POS sales, so this is the P&L
+/// line that folds them in (revenue by delivery date + a combined total).
+class _PreOrderSection extends ConsumerWidget {
+  const _PreOrderSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(privateOrderingEntitledProvider)) return const SizedBox.shrink();
+    final po = ref.watch(preOrderRevenueProvider);
+    final salesRevenue = ref.watch(salesSummaryProvider).valueOrNull?.revenue ?? 0;
+    return AsyncValueView<PreOrderRevenue>(
+      value: po,
+      onRetry: () => ref.invalidate(preOrderRevenueProvider),
+      loading: const Padding(
+        padding: EdgeInsets.only(top: 20),
+        child: SizedBox(height: 80, child: SkeletonLines(lines: 2)),
+      ),
+      data: (p) => Padding(
+        padding: const EdgeInsets.only(top: 20),
+        child: AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.event_note_rounded,
+                      size: 18, color: AppColors.brand600),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text('Pre-order revenue',
+                        style: TextStyle(fontWeight: FontWeight.w600)),
+                  ),
+                  Text(
+                    '${Formatters.number(p.orders)} order${p.orders == 1 ? '' : 's'}'
+                    '${p.cancelled > 0 ? ' · ${Formatters.number(p.cancelled)} cancelled' : ''}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Link-only pre-orders, by delivery date — not in the POS sales above.',
+                style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+              ),
+              const Divider(height: 20),
+              Row(
+                children: [
+                  ReportStat(label: 'Revenue', child: MoneyText(p.revenue, size: 18)),
+                  reportStatDivider(),
+                  ReportStat(label: 'Collected', child: MoneyText(p.collected, size: 18)),
+                  reportStatDivider(),
+                  ReportStat(label: 'Outstanding', child: MoneyText(p.outstanding, size: 18)),
+                ],
+              ),
+              const Divider(height: 20),
+              Row(
+                children: [
+                  const Text('Total revenue (POS + pre-orders)',
+                      style: TextStyle(fontSize: 13, color: AppColors.charcoal600)),
+                  const Spacer(),
+                  MoneyText(salesRevenue + p.revenue,
+                      size: 16, weight: FontWeight.w700),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
