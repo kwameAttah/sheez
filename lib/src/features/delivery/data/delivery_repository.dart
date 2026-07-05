@@ -98,8 +98,12 @@ class DeliveryRepository {
   );
 
   // ---- zones ----
+  // activeOnly=true → the admin lists the tenant's live zones. Without it the
+  // server route (`list(activeOnly === 'true')`) defaults to isActive==false and
+  // returns nothing, so the Zones tab looked empty despite zones existing.
   Future<List<DeliveryZone>> listZones() => _api.get<List<DeliveryZone>>(
     '/delivery-zones',
+    query: const {'activeOnly': 'true'},
     parse: (d) => (d as List? ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(DeliveryZone.fromJson)
@@ -120,6 +124,25 @@ class DeliveryRepository {
       'minOrderAmount': minOrderAmount,
       'estimatedTime': estimatedTime,
       'areas': areas,
+    },
+    parse: (d) => DeliveryZone.fromJson(d as Map<String, dynamic>),
+  );
+
+  Future<DeliveryZone> updateZone(
+    String id, {
+    String? name,
+    double? deliveryFee,
+    double? minOrderAmount,
+    int? estimatedTime,
+    List<String>? areas,
+  }) => _api.put<DeliveryZone>(
+    '/delivery-zones/$id',
+    body: {
+      if (name != null) 'name': name,
+      if (deliveryFee != null) 'deliveryFee': deliveryFee,
+      if (minOrderAmount != null) 'minOrderAmount': minOrderAmount,
+      if (estimatedTime != null) 'estimatedTime': estimatedTime,
+      if (areas != null) 'areas': areas,
     },
     parse: (d) => DeliveryZone.fromJson(d as Map<String, dynamic>),
   );

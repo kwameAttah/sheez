@@ -457,7 +457,7 @@ class _ZonesTab extends ConsumerWidget {
     final zones = ref.watch(deliveryZonesProvider);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _create(context, ref),
+        onPressed: () => _openZoneDialog(context, ref),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Zone'),
       ),
@@ -477,6 +477,7 @@ class _ZonesTab extends ConsumerWidget {
           itemBuilder: (_, i) {
             final z = items[i];
             return ListTile(
+              onTap: () => _openZoneDialog(context, ref, existing: z),
               tileColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -523,16 +524,25 @@ class _ZonesTab extends ConsumerWidget {
     );
   }
 
-  Future<void> _create(BuildContext context, WidgetRef ref) async {
-    final name = TextEditingController();
-    final fee = TextEditingController(text: '0');
-    final minOrder = TextEditingController(text: '0');
-    final time = TextEditingController(text: '30');
-    final areas = TextEditingController();
+  Future<void> _openZoneDialog(
+    BuildContext context,
+    WidgetRef ref, {
+    DeliveryZone? existing,
+  }) async {
+    String plain(double n) =>
+        n == n.truncateToDouble() ? n.toInt().toString() : n.toString();
+    final editing = existing != null;
+    final name = TextEditingController(text: existing?.name ?? '');
+    final fee = TextEditingController(
+        text: existing != null ? plain(existing.deliveryFee) : '0');
+    final minOrder = TextEditingController(
+        text: existing != null ? plain(existing.minOrderAmount) : '0');
+    final time = TextEditingController(text: '${existing?.estimatedTime ?? 30}');
+    final areas = TextEditingController(text: existing?.areas.join(', ') ?? '');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('New zone'),
+        title: Text(editing ? 'Edit zone' : 'New zone'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -577,26 +587,37 @@ class _ZonesTab extends ConsumerWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Create'),
+            child: Text(editing ? 'Save' : 'Create'),
           ),
         ],
       ),
     );
     if (ok != true || name.text.trim().isEmpty) return;
+    final repo = ref.read(deliveryRepositoryProvider);
+    final parsedAreas = areas.text
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
     try {
-      await ref
-          .read(deliveryRepositoryProvider)
-          .createZone(
-            name: name.text.trim(),
-            deliveryFee: double.tryParse(fee.text.trim()) ?? 0,
-            minOrderAmount: double.tryParse(minOrder.text.trim()) ?? 0,
-            estimatedTime: int.tryParse(time.text.trim()) ?? 30,
-            areas: areas.text
-                .split(',')
-                .map((s) => s.trim())
-                .where((s) => s.isNotEmpty)
-                .toList(),
-          );
+      if (existing != null) {
+        await repo.updateZone(
+          existing.id,
+          name: name.text.trim(),
+          deliveryFee: double.tryParse(fee.text.trim()) ?? 0,
+          minOrderAmount: double.tryParse(minOrder.text.trim()) ?? 0,
+          estimatedTime: int.tryParse(time.text.trim()) ?? 30,
+          areas: parsedAreas,
+        );
+      } else {
+        await repo.createZone(
+          name: name.text.trim(),
+          deliveryFee: double.tryParse(fee.text.trim()) ?? 0,
+          minOrderAmount: double.tryParse(minOrder.text.trim()) ?? 0,
+          estimatedTime: int.tryParse(time.text.trim()) ?? 30,
+          areas: parsedAreas,
+        );
+      }
       ref.invalidate(deliveryZonesProvider);
     } on ApiException catch (e) {
       if (context.mounted) {
