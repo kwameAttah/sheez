@@ -26,6 +26,7 @@ import '../features/finance/presentation/expenses_page.dart';
 import '../features/finance/presentation/finance_module_gate.dart';
 import '../features/finance/presentation/vendors_page.dart';
 import '../features/gifts/presentation/gifts_page.dart';
+import '../features/private_ordering/presentation/daily_menus_page.dart';
 import '../features/publiclinks/presentation/publiclinks_page.dart';
 import '../features/reports/presentation/customers_report_page.dart';
 import '../features/reports/presentation/kitchen_report_page.dart';
@@ -317,6 +318,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/public-links',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: PublicLinksPage())),
+          GoRoute(
+              path: '/daily-menus',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: DailyMenusPage())),
           GoRoute(
               path: '/roles',
               pageBuilder: (_, __) =>

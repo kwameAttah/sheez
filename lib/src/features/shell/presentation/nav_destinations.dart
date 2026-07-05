@@ -176,6 +176,13 @@ const _publicLinks = NavDestination(
   selectedIcon: Icons.public_rounded,
   permission: 'public_links.view',
 );
+const _dailyMenus = NavDestination(
+  label: 'Daily Menus',
+  path: '/daily-menus',
+  icon: Icons.event_note_outlined,
+  selectedIcon: Icons.event_note_rounded,
+  permission: 'private_orders.manage',
+);
 const _expenses = NavDestination(
   label: 'Expenses',
   path: '/expenses',
@@ -304,7 +311,15 @@ const navGroups = <NavGroup>[
   ),
   NavGroup(
     label: 'Marketing',
-    destinations: [_customers, _coupons, _sms, _gifts, _feedback, _publicLinks],
+    destinations: [
+      _customers,
+      _coupons,
+      _sms,
+      _gifts,
+      _feedback,
+      _publicLinks,
+      _dailyMenus,
+    ],
   ),
   NavGroup(
     label: 'Finance',
