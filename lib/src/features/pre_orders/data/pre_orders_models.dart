@@ -307,6 +307,50 @@ class RefundPolicy {
       );
 }
 
+/// One post-order notification channel (SMS or email). A send still needs the
+/// gateway configured + wallet balance; `template` (null/empty = built-in
+/// default) is the customizable message.
+class NotificationChannel {
+  const NotificationChannel({required this.enabled, required this.template});
+
+  final bool enabled;
+  final String? template;
+
+  factory NotificationChannel.fromJson(Map<String, dynamic> j) => NotificationChannel(
+        enabled: asBool(j['enabled']),
+        template: asStringOrNull(j['template']),
+      );
+
+  Map<String, dynamic> toJson() => {'enabled': enabled, 'template': template};
+
+  NotificationChannel copyWith({bool? enabled, String? template}) => NotificationChannel(
+        enabled: enabled ?? this.enabled,
+        // Empty string clears the custom template back to the default.
+        template: template == null
+            ? this.template
+            : (template.trim().isEmpty ? null : template),
+      );
+}
+
+class NotificationsConfig {
+  const NotificationsConfig({required this.sms, required this.email});
+
+  final NotificationChannel sms;
+  final NotificationChannel email;
+
+  factory NotificationsConfig.fromJson(Map<String, dynamic> j) => NotificationsConfig(
+        sms: NotificationChannel.fromJson(
+            (j['sms'] as Map<String, dynamic>?) ?? const {'enabled': true}),
+        email: NotificationChannel.fromJson(
+            (j['email'] as Map<String, dynamic>?) ?? const {}),
+      );
+
+  Map<String, dynamic> toJson() => {'sms': sms.toJson(), 'email': email.toJson()};
+
+  NotificationsConfig copyWith({NotificationChannel? sms, NotificationChannel? email}) =>
+      NotificationsConfig(sms: sms ?? this.sms, email: email ?? this.email);
+}
+
 class PrivateOrderingConfig {
   const PrivateOrderingConfig({
     required this.enabled,
@@ -314,6 +358,7 @@ class PrivateOrderingConfig {
     required this.onlinePayEnabled,
     required this.refundPolicy,
     required this.checkoutForm,
+    required this.notifications,
   });
 
   final bool enabled;
@@ -321,6 +366,7 @@ class PrivateOrderingConfig {
   final bool onlinePayEnabled;
   final RefundPolicy refundPolicy;
   final CheckoutFormConfig checkoutForm;
+  final NotificationsConfig notifications;
 
   factory PrivateOrderingConfig.fromJson(Map<String, dynamic> j) => PrivateOrderingConfig(
         enabled: asBool(j['enabled']),
@@ -330,6 +376,8 @@ class PrivateOrderingConfig {
             (j['refundPolicy'] as Map<String, dynamic>?) ?? const {}),
         checkoutForm: CheckoutFormConfig.fromJson(
             (j['checkoutForm'] as Map<String, dynamic>?) ?? const {}),
+        notifications: NotificationsConfig.fromJson(
+            (j['notifications'] as Map<String, dynamic>?) ?? const {}),
       );
 
   PrivateOrderingConfig copyWith({
@@ -338,6 +386,7 @@ class PrivateOrderingConfig {
     bool? onlinePayEnabled,
     RefundPolicy? refundPolicy,
     CheckoutFormConfig? checkoutForm,
+    NotificationsConfig? notifications,
   }) =>
       PrivateOrderingConfig(
         enabled: enabled ?? this.enabled,
@@ -345,6 +394,7 @@ class PrivateOrderingConfig {
         onlinePayEnabled: onlinePayEnabled ?? this.onlinePayEnabled,
         refundPolicy: refundPolicy ?? this.refundPolicy,
         checkoutForm: checkoutForm ?? this.checkoutForm,
+        notifications: notifications ?? this.notifications,
       );
 }
 

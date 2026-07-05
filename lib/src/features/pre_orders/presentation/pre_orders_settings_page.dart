@@ -40,6 +40,17 @@ class _SettingsForm extends ConsumerStatefulWidget {
 class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late PrivateOrderingConfig _draft = widget.config;
   bool _saving = false;
+  late final TextEditingController _smsMsg =
+      TextEditingController(text: widget.config.notifications.sms.template ?? '');
+  late final TextEditingController _emailMsg =
+      TextEditingController(text: widget.config.notifications.email.template ?? '');
+
+  @override
+  void dispose() {
+    _smsMsg.dispose();
+    _emailMsg.dispose();
+    super.dispose();
+  }
 
   void _update(PrivateOrderingConfig next) => setState(() => _draft = next);
 
@@ -61,6 +72,12 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
         'onlinePayEnabled': _draft.onlinePayEnabled,
         'refundPolicy': _draft.refundPolicy.toJson(),
         'checkoutForm': _draft.checkoutForm.toJson(),
+        'notifications': _draft.notifications
+            .copyWith(
+              sms: _draft.notifications.sms.copyWith(template: _smsMsg.text),
+              email: _draft.notifications.email.copyWith(template: _emailMsg.text),
+            )
+            .toJson(),
       });
       ref.invalidate(preOrdersConfigProvider);
       if (mounted) {
@@ -185,6 +202,60 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                   value: _draft.checkoutForm,
                   onChanged: (f) => _update(_draft.copyWith(checkoutForm: f)),
                 ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // ── Customer notifications ─────────────────────────────────────
+            _section(
+              'Customer notifications',
+              'Message the customer after they order, with a link to track it. '
+                  'Sends are billed from your messaging wallet and skipped when '
+                  'the balance is too low.',
+              [
+                _switchTile(
+                  title: 'Send SMS confirmation',
+                  subtitle: 'Texts the customer their order number + tracking link.',
+                  value: _draft.notifications.sms.enabled,
+                  onChanged: (v) => _update(_draft.copyWith(
+                    notifications: _draft.notifications
+                        .copyWith(sms: _draft.notifications.sms.copyWith(enabled: v)),
+                  )),
+                ),
+                if (_draft.notifications.sms.enabled) ...[
+                  const SizedBox(height: 6),
+                  _messageField(_smsMsg),
+                  const _VariableHints(),
+                ],
+                const Divider(height: 24),
+                _switchTile(
+                  title: 'Send email confirmation',
+                  subtitle: 'Emails the customer their confirmation + tracking link.',
+                  value: _draft.notifications.email.enabled,
+                  onChanged: (v) => _update(_draft.copyWith(
+                    notifications: _draft.notifications
+                        .copyWith(email: _draft.notifications.email.copyWith(enabled: v)),
+                  )),
+                ),
+                if (_draft.notifications.email.enabled) ...[
+                  const SizedBox(height: 6),
+                  _messageField(_emailMsg),
+                  const _VariableHints(),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'Email sending needs your Resend email keys configured under '
+                      'API settings. Until then, emails are skipped (SMS still works).',
+                      style: TextStyle(fontSize: 12, color: AppColors.charcoal700),
+                    ),
+                  ),
+                ],
               ],
             ),
           ],
@@ -320,6 +391,22 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     );
   }
 
+  /// Multiline editor for a custom confirmation message (blank = default).
+  Widget _messageField(TextEditingController controller) {
+    return TextField(
+      controller: controller,
+      minLines: 3,
+      maxLines: 6,
+      maxLength: 640,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: const InputDecoration(
+        hintText: 'Leave blank to use the default message.',
+        alignLabelWithHint: true,
+        border: OutlineInputBorder(),
+      ),
+    );
+  }
+
   /// A 0–100 refund percentage as a slider with a live readout pill.
   Widget _percentField({
     required String label,
@@ -444,5 +531,43 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     final h = clamp(int.tryParse(parts.isNotEmpty ? parts[0] : '') ?? 18, 23);
     final m = clamp(parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0, 59);
     return TimeOfDay(hour: h, minute: m);
+  }
+}
+
+/// The message variables the tenant can drop into a custom template. These map
+/// to the placeholders resolved server-side (sms-template.service.ts).
+class _VariableHints extends StatelessWidget {
+  const _VariableHints();
+
+  static const _vars = [
+    '{{first_name}}',
+    '{{order_number}}',
+    '{{delivery_date}}',
+    '{{currency}}',
+    '{{total}}',
+    '{{track_url}}',
+    '{{store_name}}',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const Text('Variables:',
+            style: TextStyle(fontSize: 11.5, color: AppColors.charcoal500)),
+        for (final v in _vars)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: AppColors.cream100,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(v, style: AppTypography.mono(size: 11)),
+          ),
+      ],
+    );
   }
 }
