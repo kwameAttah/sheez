@@ -58,6 +58,7 @@ import '../features/settings/presentation/settings_page.dart';
 import '../features/subscription/presentation/subscription_page.dart';
 import '../features/splash/presentation/splash_page.dart';
 import '../features/storefront/presentation/storefront_page.dart';
+import '../features/pre_order/presentation/pre_order_page.dart';
 import '../features/tables/presentation/tables_page.dart';
 import '../features/shell/presentation/app_shell.dart';
 import '../features/offline/presentation/connection_required_screen.dart';
@@ -85,6 +86,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // Public storefront (/order/:slug) is unauthenticated and must render
       // immediately — never gate it behind the splash or login.
       if (loc.startsWith('/order')) return null;
+      // Link-only pre-ordering (/p/:slug/:token) is also public + deep-linkable.
+      // Trailing slash is deliberate so it never matches /products, /pos,
+      // /pre-orders, /public-links, /payments, etc.
+      if (loc.startsWith('/p/')) return null;
       final onRoot = loc == '/';
 
       final auth = ref.read(authControllerProvider);
@@ -126,6 +131,17 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => StorefrontPage(
           slug: state.pathParameters['slug']!,
           trackOrderNumber: state.uri.queryParameters['track'],
+        ),
+      ),
+      // Link-only pre-ordering customer page; no auth, deep-linkable. Supports
+      // ?track=CODE and ?payref=REF (Paystack redirect return).
+      GoRoute(
+        path: '/p/:slug/:token',
+        builder: (_, state) => PreOrderPage(
+          slug: state.pathParameters['slug']!,
+          token: state.pathParameters['token']!,
+          trackCode: state.uri.queryParameters['track'],
+          payRef: state.uri.queryParameters['payref'],
         ),
       ),
       GoRoute(path: '/login', builder: (_, __) => const LoginPage()),

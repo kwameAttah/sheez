@@ -47,6 +47,11 @@ class AppConfig {
   /// The public ordering URL a customer lands on after scanning [slug]'s QR.
   static String publicOrderUrl(String slug) => '$publicSiteBaseUrl/order/$slug';
 
+  /// The link-only pre-ordering URL (`/p/:slug/:token`) — shared with selected
+  /// customers and used as the Paystack return callback for a private order.
+  static String preOrderUrl(String slug, String token) =>
+      '$publicSiteBaseUrl/p/$slug/$token';
+
   /// Base URL for the hirobase-admin portal's tenant API (subscription +
   /// invoices + Paystack). Includes the `/api/v1/tenant` suffix. The portal
   /// verifies the tenant's GoFoodBase Firebase ID token, so the same Firebase

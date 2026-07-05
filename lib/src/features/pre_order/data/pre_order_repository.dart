@@ -1,0 +1,64 @@
+import '../../../core/utils/json_utils.dart';
+import '../../storefront/data/public_api_client.dart';
+import 'pre_order_models.dart';
+
+/// Data access for the customer-facing **link-only pre-ordering** endpoints.
+/// One method per route in `client/src/api/private-order.ts`; every call is
+/// scoped to a store [slug] + unguessable link [token] and goes through
+/// [PublicApiClient] (no auth / no branch header), base-pathed at `/p/:slug/:token`.
+class PreOrderRepository {
+  PreOrderRepository(this._api, this.slug, this.token);
+
+  final PublicApiClient _api;
+  final String slug;
+  final String token;
+
+  String get _base => '/p/$slug/$token';
+
+  Future<PreOrderConfig> getConfig() => _api.get(
+        '$_base/config',
+        parse: (d) => PreOrderConfig.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<List<DayAvailability>> getAvailability(String month) => _api.get(
+        '$_base/availability',
+        query: {'month': month},
+        parse: (d) => asMapList(d).map(DayAvailability.fromJson).toList(),
+      );
+
+  Future<PreOrderDayMenu> getMenu(String date) => _api.get(
+        '$_base/menu',
+        query: {'date': date},
+        parse: (d) => PreOrderDayMenu.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<PreOrderResponse> createOrder(PreOrderInput input) => _api.post(
+        '$_base/orders',
+        body: input.toJson(),
+        parse: (d) => PreOrderResponse.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<PreOrderTracked> trackOrder(String code) => _api.get(
+        '$_base/orders/${Uri.encodeComponent(code)}',
+        parse: (d) => PreOrderTracked.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Customer self-cancel — no request body (the code in the path is the auth).
+  Future<PreOrderCancelResult> cancelOrder(String code) => _api.post(
+        '$_base/orders/${Uri.encodeComponent(code)}/cancel',
+        parse: (d) => PreOrderCancelResult.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<PaymentInitResult> initializePayment(String orderId, num amount) =>
+      _api.post(
+        '$_base/payments/initialize',
+        body: {'orderId': orderId, 'amount': amount},
+        parse: (d) => PaymentInitResult.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<PaymentVerifyResult> verifyPayment(String reference) => _api.post(
+        '$_base/payments/verify',
+        body: {'reference': reference},
+        parse: (d) => PaymentVerifyResult.fromJson(d as Map<String, dynamic>),
+      );
+}
