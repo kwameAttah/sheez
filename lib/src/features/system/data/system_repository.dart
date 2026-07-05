@@ -67,6 +67,33 @@ class EmailConfig {
       );
 }
 
+/// Per-tenant messaging wallet costs (System console → Message costs). SMS has a
+/// central default that an override replaces; `effective` is what a send charges.
+class MessageCosts {
+  const MessageCosts({
+    required this.smsCentral,
+    required this.smsOverride,
+    required this.smsEffective,
+    required this.emailCost,
+  });
+
+  final double smsCentral;
+  final double? smsOverride;
+  final double smsEffective;
+  final double emailCost;
+
+  factory MessageCosts.fromJson(Map<String, dynamic> json) {
+    final sms = (json['sms'] as Map<String, dynamic>?) ?? const {};
+    final email = (json['email'] as Map<String, dynamic>?) ?? const {};
+    return MessageCosts(
+      smsCentral: asDouble(sms['centralResellPrice']),
+      smsOverride: asDoubleOrNull(sms['resellPriceOverride']),
+      smsEffective: asDouble(sms['effectiveResellPrice']),
+      emailCost: asDouble(email['cost']),
+    );
+  }
+}
+
 /// System console API — SYSTEM_ADMIN-only endpoints (the server enforces the
 /// role; the console page additionally refuses to render for anyone else).
 class SystemRepository {
@@ -115,6 +142,26 @@ class SystemRepository {
         },
         parse: (_) {},
       );
+
+  Future<MessageCosts> messageCosts() => _api.get<MessageCosts>(
+        '/system/message-costs',
+        parse: (d) => MessageCosts.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// [smsResellPriceOverride] null clears the SMS override back to the central
+  /// price; a number sets it. Both costs are always sent.
+  Future<MessageCosts> updateMessageCosts({
+    required double? smsResellPriceOverride,
+    required double emailCost,
+  }) =>
+      _api.put<MessageCosts>(
+        '/system/message-costs',
+        body: {
+          'smsResellPriceOverride': smsResellPriceOverride,
+          'emailCost': emailCost,
+        },
+        parse: (d) => MessageCosts.fromJson(d as Map<String, dynamic>),
+      );
 }
 
 final systemRepositoryProvider = Provider<SystemRepository>(
@@ -127,4 +174,8 @@ final managedFeatureFlagsProvider =
 
 final emailConfigProvider = FutureProvider.autoDispose<EmailConfig>(
   (ref) => ref.watch(systemRepositoryProvider).emailConfig(),
+);
+
+final messageCostsProvider = FutureProvider.autoDispose<MessageCosts>(
+  (ref) => ref.watch(systemRepositoryProvider).messageCosts(),
 );

@@ -249,6 +249,8 @@ class _ApiKeysTab extends StatelessWidget {
         _PaystackKeysCard(),
         SizedBox(height: 20),
         _EmailConfigCard(),
+        SizedBox(height: 20),
+        _MessageCostsCard(),
       ],
     );
   }
@@ -718,6 +720,132 @@ class _KeyField extends StatelessWidget {
             isDense: true,
             hintText: hint,
             suffixIcon: trailing,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Per-tenant messaging wallet costs — what one SMS part and one email charge
+/// the store's wallet. SMS has a central default that a blank field keeps.
+class _MessageCostsCard extends ConsumerStatefulWidget {
+  const _MessageCostsCard();
+
+  @override
+  ConsumerState<_MessageCostsCard> createState() => _MessageCostsCardState();
+}
+
+class _MessageCostsCardState extends ConsumerState<_MessageCostsCard> {
+  final _smsCost = TextEditingController();
+  final _emailCost = TextEditingController();
+  bool _saving = false;
+  bool _seeded = false;
+
+  @override
+  void dispose() {
+    _smsCost.dispose();
+    _emailCost.dispose();
+    super.dispose();
+  }
+
+  void _snack(String message, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(message),
+        backgroundColor: danger ? AppColors.danger : null));
+  }
+
+  Future<void> _save() async {
+    final smsText = _smsCost.text.trim();
+    double? smsOverride; // null = clear back to the central price
+    if (smsText.isNotEmpty) {
+      final parsed = double.tryParse(smsText);
+      if (parsed == null || parsed < 0) {
+        _snack('Enter a valid SMS cost (or leave blank for central)', danger: true);
+        return;
+      }
+      smsOverride = parsed;
+    }
+    final emailCost = double.tryParse(_emailCost.text.trim());
+    if (emailCost == null || emailCost < 0) {
+      _snack('Enter a valid email cost', danger: true);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ref.read(systemRepositoryProvider).updateMessageCosts(
+            smsResellPriceOverride: smsOverride,
+            emailCost: emailCost,
+          );
+      ref.invalidate(messageCostsProvider);
+      _snack('Message costs saved');
+    } on ApiException catch (e) {
+      _snack(e.message, danger: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final costs = ref.watch(messageCostsProvider);
+    // Seed the fields once, the first time the costs load.
+    costs.whenData((c) {
+      if (!_seeded) {
+        _seeded = true;
+        _smsCost.text = c.smsOverride?.toString() ?? '';
+        _emailCost.text = c.emailCost.toString();
+      }
+    });
+    final central = costs.valueOrNull?.smsCentral;
+    return _KeySection(
+      title: 'Message costs',
+      description:
+          "What one SMS part and one email charge this store's messaging "
+          'wallet. Leave SMS blank to use the central price.',
+      status: costs.whenOrNull(
+        data: (c) => _SectionStatus(
+          icon: Icons.info_outline_rounded,
+          color: AppColors.charcoal500,
+          label: 'SMS ₵${c.smsEffective.toStringAsFixed(2)}'
+              '${c.smsOverride == null ? ' (central)' : ' (override)'}'
+              ' · Email ₵${c.emailCost.toStringAsFixed(2)}',
+        ),
+      ),
+      saving: _saving,
+      onSave: _save,
+      fields: [
+        _costField(
+          _smsCost,
+          'SMS cost (per part)',
+          central != null ? 'Blank = central (₵${central.toStringAsFixed(2)})' : 'Blank = central',
+        ),
+        const SizedBox(height: 14),
+        _costField(_emailCost, 'Email cost (per email)', 'e.g. 0.05'),
+      ],
+    );
+  }
+
+  Widget _costField(TextEditingController controller, String label, String hint) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: AppTypography.mono(size: 13),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: hint,
+            prefixText: '₵ ',
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
         ),
