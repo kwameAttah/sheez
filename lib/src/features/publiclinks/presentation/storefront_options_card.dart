@@ -62,12 +62,14 @@ class _OptionsEditorState extends ConsumerState<_OptionsEditor> {
   late bool _ordering = widget.options.ordering.show;
   late bool _feedback = widget.options.feedback.show;
   late bool _gift = widget.options.gift.show;
+  late bool _buckets = widget.options.buckets.show;
   bool _saving = false;
 
   bool get _dirty =>
       _ordering != widget.options.ordering.show ||
       _feedback != widget.options.feedback.show ||
-      _gift != widget.options.gift.show;
+      _gift != widget.options.gift.show ||
+      _buckets != widget.options.buckets.show;
 
   Future<void> _save() async {
     setState(() => _saving = true);
@@ -76,6 +78,7 @@ class _OptionsEditorState extends ConsumerState<_OptionsEditor> {
         'publicShowOrdering': _ordering,
         'publicShowFeedback': _feedback,
         'publicShowGift': _gift,
+        'publicShowBuckets': _buckets,
       });
       ref.invalidate(storefrontOptionsProvider);
       ref.invalidate(storeSettingsProvider);
@@ -173,6 +176,15 @@ class _OptionsEditorState extends ConsumerState<_OptionsEditor> {
             value: widget.options.gift.entitled && _gift,
             enabled: canEdit && widget.options.gift.entitled,
             onChanged: (v) => setState(() => _gift = v),
+          ),
+          _OptionSwitch(
+            title: 'Soups & Stew Buckets',
+            subtitle: widget.options.buckets.entitled
+                ? 'Show your Soups & Stew Buckets on your storefront.'
+                : 'Not available on your plan — contact support.',
+            value: widget.options.buckets.entitled && _buckets,
+            enabled: canEdit && widget.options.buckets.entitled,
+            onChanged: (v) => setState(() => _buckets = v),
           ),
 
           const SizedBox(height: 8),

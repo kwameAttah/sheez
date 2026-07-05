@@ -88,6 +88,7 @@ class StoreSettings {
     this.publicShowOrdering = true,
     this.publicShowFeedback = true,
     this.publicShowGift = true,
+    this.publicShowBuckets = false,
     this.publicOrderBranchMode = 'PICKER',
     this.publicOrderFields = kDefaultPublicOrderFields,
   });
@@ -182,11 +183,16 @@ class StoreSettings {
   final bool onlinePayEnabled;
 
   /// Storefront landing options — which action cards the public `/order/:slug`
-  /// page shows. Feedback/gift are additionally gated by platform entitlement at
-  /// serve time; these flags are the store owner's own choice.
+  /// page shows. Feedback/gift/buckets are additionally gated by platform
+  /// entitlement at serve time; these flags are the store owner's own choice.
   final bool publicShowOrdering;
   final bool publicShowFeedback;
   final bool publicShowGift;
+
+  /// Whether the storefront shows the "Soups & Stew Buckets" section. Opt-in
+  /// (default off) and additionally gated by the `soup_buckets` platform
+  /// entitlement at serve time.
+  final bool publicShowBuckets;
 
   /// Public online-ordering config: branch routing mode ('PICKER' | 'PER_LINK')
   /// and per-field show/required for the customer order form.
@@ -243,6 +249,7 @@ class StoreSettings {
         publicShowOrdering: asBool(json['publicShowOrdering'], true),
         publicShowFeedback: asBool(json['publicShowFeedback'], true),
         publicShowGift: asBool(json['publicShowGift'], true),
+        publicShowBuckets: asBool(json['publicShowBuckets']),
         publicOrderBranchMode:
             (json['publicOrderBranchMode'] ?? 'PICKER').toString(),
         publicOrderFields: _parsePublicOrderFields(json['publicOrderFields']),
@@ -255,6 +262,7 @@ class StoreSettings {
     bool? publicShowOrdering,
     bool? publicShowFeedback,
     bool? publicShowGift,
+    bool? publicShowBuckets,
     String? publicOrderBranchMode,
     Map<String, PublicOrderFieldConfig>? publicOrderFields,
   }) =>
@@ -303,6 +311,7 @@ class StoreSettings {
         publicShowOrdering: publicShowOrdering ?? this.publicShowOrdering,
         publicShowFeedback: publicShowFeedback ?? this.publicShowFeedback,
         publicShowGift: publicShowGift ?? this.publicShowGift,
+        publicShowBuckets: publicShowBuckets ?? this.publicShowBuckets,
         publicOrderBranchMode: publicOrderBranchMode ?? this.publicOrderBranchMode,
         publicOrderFields: publicOrderFields ?? this.publicOrderFields,
       );

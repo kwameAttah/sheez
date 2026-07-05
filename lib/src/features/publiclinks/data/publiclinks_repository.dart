@@ -58,7 +58,7 @@ class PublicLinkDashboard {
 
 /// One storefront landing action: whether the store currently shows it (`show`)
 /// and whether the tenant is entitled to it at the platform level (`entitled`).
-/// Ordering is always entitled; feedback/gift depend on platform features.
+/// Ordering is always entitled; feedback/gift/buckets depend on platform features.
 class StorefrontOption {
   const StorefrontOption({required this.show, required this.entitled});
   final bool show;
@@ -76,10 +76,12 @@ class StorefrontOptions {
     required this.ordering,
     required this.feedback,
     required this.gift,
+    required this.buckets,
   });
   final StorefrontOption ordering;
   final StorefrontOption feedback;
   final StorefrontOption gift;
+  final StorefrontOption buckets;
   factory StorefrontOptions.fromJson(Map<String, dynamic> json) =>
       StorefrontOptions(
         ordering:
@@ -87,6 +89,8 @@ class StorefrontOptions {
         feedback:
             StorefrontOption.fromJson(json['feedback'] as Map<String, dynamic>?),
         gift: StorefrontOption.fromJson(json['gift'] as Map<String, dynamic>?),
+        buckets:
+            StorefrontOption.fromJson(json['buckets'] as Map<String, dynamic>?),
       );
 }
 
