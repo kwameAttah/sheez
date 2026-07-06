@@ -20,6 +20,13 @@ class AuthState {
   bool get isAuthenticated => user != null && tenant != null;
   bool get mustChangePassword => user?.mustChangePassword ?? false;
 
+  /// The tenant's password-expiry policy has elapsed for this user. Same forced
+  /// gate as [mustChangePassword], but the reset requires the current password.
+  bool get passwordExpired => user?.passwordExpired ?? false;
+
+  /// Any reason the user must be held on the change-password screen.
+  bool get forcedPasswordChange => mustChangePassword || passwordExpired;
+
   AuthState copyWith({User? user, TenantInfo? tenant, String? firebaseUid}) =>
       AuthState(
         user: user ?? this.user,
@@ -94,6 +101,19 @@ class AuthController extends AsyncNotifier<AuthState> {
     await _repo.forceChangePassword(newPassword);
     final current = state.valueOrNull;
     final user = current?.user?.copyWith(mustChangePassword: false);
+    if (current != null && user != null) {
+      state = AsyncData(current.copyWith(user: user));
+    }
+  }
+
+  /// Reset an EXPIRED password: verify the current password + set a new one,
+  /// then clear the expired flag locally so the router releases the user.
+  Future<void> completeExpiredPasswordChange(
+      String currentPassword, String newPassword) async {
+    await _repo.changePassword(currentPassword, newPassword);
+    final current = state.valueOrNull;
+    final user = current?.user
+        ?.copyWith(passwordExpired: false, mustChangePassword: false);
     if (current != null && user != null) {
       state = AsyncData(current.copyWith(user: user));
     }

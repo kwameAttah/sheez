@@ -4,6 +4,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'network/api_client.dart';
+import '../features/auth/application/auth_controller.dart';
 
 /// Firebase singletons.
 final firebaseAuthProvider = Provider<FirebaseAuth>((ref) => FirebaseAuth.instance);
@@ -28,6 +29,12 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     },
     onPaymentRequired: () {
       // Phase 6 (credits) wires a buy-credits modal here.
+    },
+    onPasswordExpired: () {
+      // Password policy elapsed mid-session: re-fetch /auth/me so the session's
+      // passwordExpired flips true and the router sends the user to the
+      // change-password screen (instead of a hard logout).
+      ref.read(authControllerProvider.notifier).refreshUser();
     },
   );
 });

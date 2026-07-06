@@ -57,6 +57,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late final _symbol = TextEditingController(text: widget.settings.currencySymbol);
   late final _taxRate =
       TextEditingController(text: widget.settings.taxRate.toString());
+  // Password-expiry policy (days; 0 = never). Admin-only.
+  late final _passwordExpiryDays = TextEditingController(
+      text: widget.settings.passwordExpiryDays.toString());
 
   late bool _taxEnabled = widget.settings.taxEnabled;
   // Brand colour for the public storefront ('#RRGGBB', or null = default look).
@@ -128,7 +131,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       _wifiName,
       _wifiPassword,
       _symbol,
-      _taxRate
+      _taxRate,
+      _passwordExpiryDays
     ]) {
       c.dispose();
     }
@@ -162,6 +166,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       'primaryColor': _primaryColor,
       'taxRate': double.tryParse(_taxRate.text.trim()) ?? 0,
       'taxEnabled': _taxEnabled,
+      'passwordExpiryDays': int.tryParse(_passwordExpiryDays.text.trim()) ?? 0,
       'posDefaultOrderType': _defaultOrderType.wire,
       'posDefaultPayment': _defaultPayment.wire,
       'posOnlineOrderSoundName': _soundName,
@@ -466,6 +471,22 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                   ),
                 ),
               ),
+              const SizedBox(height: 16),
+              _section('Security', [
+                _field('Force password reset every N days (0 = never)',
+                    _passwordExpiryDays,
+                    keyboard: TextInputType.number),
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: Text(
+                    'When set, every user must set a new password once theirs is '
+                    'older than this many days — validated with their current '
+                    'password. Applies to all users, including admins.',
+                    style:
+                        TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                  ),
+                ),
+              ]),
             ],
             const SizedBox(height: 16),
             _section('POS & feature toggles', [

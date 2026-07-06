@@ -91,6 +91,7 @@ class StoreSettings {
     this.publicShowBuckets = false,
     this.publicOrderBranchMode = 'PICKER',
     this.publicOrderFields = kDefaultPublicOrderFields,
+    this.passwordExpiryDays = 0,
   });
 
   final String id;
@@ -199,6 +200,10 @@ class StoreSettings {
   final String publicOrderBranchMode;
   final Map<String, PublicOrderFieldConfig> publicOrderFields;
 
+  /// Force a password reset every N days for all users of the tenant. 0 = never
+  /// (the default). Admin-only setting; enforced server-side.
+  final int passwordExpiryDays;
+
   factory StoreSettings.fromJson(Map<String, dynamic> json) => StoreSettings(
         id: (json['id'] ?? '').toString(),
         name: (json['name'] ?? 'goFoodBase').toString(),
@@ -253,6 +258,7 @@ class StoreSettings {
         publicOrderBranchMode:
             (json['publicOrderBranchMode'] ?? 'PICKER').toString(),
         publicOrderFields: _parsePublicOrderFields(json['publicOrderFields']),
+        passwordExpiryDays: asInt(json['passwordExpiryDays']),
       );
 
   /// Used by the receipt settings live preview to swap in the in-progress
@@ -314,5 +320,6 @@ class StoreSettings {
         publicShowBuckets: publicShowBuckets ?? this.publicShowBuckets,
         publicOrderBranchMode: publicOrderBranchMode ?? this.publicOrderBranchMode,
         publicOrderFields: publicOrderFields ?? this.publicOrderFields,
+        passwordExpiryDays: passwordExpiryDays,
       );
 }

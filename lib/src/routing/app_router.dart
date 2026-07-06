@@ -108,7 +108,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
 
       final session = auth.valueOrNull ?? AuthState.empty;
       final loggedIn = session.isAuthenticated;
-      final mustChange = session.mustChangePassword;
+      // Forced onto /change-password by a first-login reset OR an expired password.
+      final mustChange = session.forcedPasswordChange;
 
       final onLogin = loc == '/login';
       final onChange = loc == '/change-password';

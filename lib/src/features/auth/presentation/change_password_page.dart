@@ -7,7 +7,9 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/app_theme.dart';
 import '../application/auth_controller.dart';
 
-/// Shown when the signed-in user has `mustChangePassword == true`.
+/// Shown when the signed-in user is forced onto a reset: either first-login
+/// (`mustChangePassword`, new password only) or an expired password
+/// (`passwordExpired`, which also requires the current password to validate).
 class ChangePasswordPage extends ConsumerStatefulWidget {
   const ChangePasswordPage({super.key});
 
@@ -17,6 +19,7 @@ class ChangePasswordPage extends ConsumerStatefulWidget {
 
 class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
   final _formKey = GlobalKey<FormState>();
+  final _current = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   bool _submitting = false;
@@ -24,6 +27,7 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
 
   @override
   void dispose() {
+    _current.dispose();
     _password.dispose();
     _confirm.dispose();
     super.dispose();
@@ -35,10 +39,17 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
       _submitting = true;
       _error = null;
     });
+    final notifier = ref.read(authControllerProvider.notifier);
+    final expired =
+        ref.read(authControllerProvider).valueOrNull?.passwordExpired ?? false;
     try {
-      await ref
-          .read(authControllerProvider.notifier)
-          .completeForcedPasswordChange(_password.text);
+      if (expired) {
+        // Expired passwords require the current password to re-authenticate.
+        await notifier.completeExpiredPasswordChange(
+            _current.text, _password.text);
+      } else {
+        await notifier.completeForcedPasswordChange(_password.text);
+      }
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } finally {
@@ -48,6 +59,8 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
 
   @override
   Widget build(BuildContext context) {
+    final expired =
+        ref.watch(authControllerProvider).valueOrNull?.passwordExpired ?? false;
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -67,16 +80,31 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Set a new password', style: AppTypography.display(size: 24)),
+                    Text(expired ? 'Your password has expired' : 'Set a new password',
+                        style: AppTypography.display(size: 24)),
                     const SizedBox(height: 6),
-                    const Text(
-                      'For your security, choose a new password before continuing.',
-                      style: TextStyle(color: AppColors.charcoal500),
+                    Text(
+                      expired
+                          ? 'Enter your current password and choose a new one to continue.'
+                          : 'For your security, choose a new password before continuing.',
+                      style: const TextStyle(color: AppColors.charcoal500),
                     ),
                     const SizedBox(height: 24),
                     if (_error != null) ...[
                       Text(_error!, style: const TextStyle(color: AppColors.danger)),
                       const SizedBox(height: 12),
+                    ],
+                    if (expired) ...[
+                      TextFormField(
+                        controller: _current,
+                        obscureText: true,
+                        decoration:
+                            const InputDecoration(labelText: 'Current password'),
+                        validator: (v) => (v == null || v.isEmpty)
+                            ? 'Enter your current password'
+                            : null,
+                      ),
+                      const SizedBox(height: 16),
                     ],
                     TextFormField(
                       controller: _password,

@@ -10,6 +10,7 @@ class User {
     required this.isActive,
     this.phone,
     this.mustChangePassword = false,
+    this.passwordExpired = false,
     this.lastLoginAt,
     this.branchIds = const [],
     this.allBranches = false,
@@ -22,6 +23,11 @@ class User {
   final bool isActive;
   final String? phone;
   final bool mustChangePassword;
+
+  /// True once the tenant's password-expiry policy has elapsed for this user.
+  /// Drives the same forced-reset gate as [mustChangePassword], but the reset
+  /// additionally requires the current password.
+  final bool passwordExpired;
   final DateTime? lastLoginAt;
 
   /// Branch ids this user belongs to (empty for all-branches users).
@@ -38,6 +44,7 @@ class User {
         isActive: asBool(json['isActive'], true),
         phone: asStringOrNull(json['phone']),
         mustChangePassword: asBool(json['mustChangePassword']),
+        passwordExpired: asBool(json['passwordExpired']),
         lastLoginAt: asDateOrNull(json['lastLoginAt']),
         branchIds: (json['branchIds'] as List? ?? const [])
             .map((e) => e.toString())
@@ -56,7 +63,7 @@ class User {
       role == UserRole.systemAdmin;
   bool get isManager => role == UserRole.manager;
 
-  User copyWith({bool? mustChangePassword}) => User(
+  User copyWith({bool? mustChangePassword, bool? passwordExpired}) => User(
         id: id,
         email: email,
         name: name,
@@ -64,6 +71,7 @@ class User {
         isActive: isActive,
         phone: phone,
         mustChangePassword: mustChangePassword ?? this.mustChangePassword,
+        passwordExpired: passwordExpired ?? this.passwordExpired,
         lastLoginAt: lastLoginAt,
         branchIds: branchIds,
         allBranches: allBranches,

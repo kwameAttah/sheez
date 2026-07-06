@@ -22,6 +22,7 @@ class ApiClient {
     Dio? dio,
     this.onUnauthorized,
     this.onPaymentRequired,
+    this.onPasswordExpired,
   })  : _auth = auth ?? FirebaseAuth.instance,
         _dio = dio ??
             Dio(
@@ -77,6 +78,11 @@ class ApiClient {
   /// Invoked on a 402 (empty credit wallet).
   final void Function()? onPaymentRequired;
 
+  /// Invoked on a 403 `PASSWORD_EXPIRED` (outside `/auth/*`) — the tenant's
+  /// password policy elapsed mid-session. Refreshes the session so the router
+  /// redirects to the change-password screen (rather than logging out).
+  final void Function()? onPasswordExpired;
+
   // ---- raw verbs ----
 
   Future<Response<dynamic>> _request(
@@ -107,6 +113,12 @@ class ApiClient {
     }
     if (status == 401 && !path.contains('/auth/')) {
       onUnauthorized?.call();
+    }
+    if (status == 403 && !path.contains('/auth/')) {
+      final body = res.data;
+      if (body is Map<String, dynamic> && body['code'] == 'PASSWORD_EXPIRED') {
+        onPasswordExpired?.call();
+      }
     }
     if (status >= 400) {
       throw _fromErrorBody(res);
@@ -219,9 +231,11 @@ class ApiClient {
   ApiException _fromErrorBody(Response<dynamic> res) {
     final body = res.data;
     String message = 'Request failed (${res.statusCode}).';
+    String? code;
     Map<String, String>? fieldErrors;
     if (body is Map<String, dynamic>) {
       if (body['message'] is String) message = body['message'] as String;
+      if (body['code'] is String) code = body['code'] as String;
       final errs = body['errors'];
       if (errs is List && errs.isNotEmpty) {
         fieldErrors = {
@@ -232,7 +246,7 @@ class ApiClient {
       }
     }
     return ApiException(message,
-        statusCode: res.statusCode, fieldErrors: fieldErrors);
+        statusCode: res.statusCode, code: code, fieldErrors: fieldErrors);
   }
 
   ApiException _toApiException(DioException e) {
