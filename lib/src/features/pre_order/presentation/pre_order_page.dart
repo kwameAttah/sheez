@@ -51,8 +51,11 @@ class _PreOrderPageState extends ConsumerState<PreOrderPage> {
   /// The chosen pre-order day, UTC `YYYY-MM-DD` (null until one is picked).
   String? _selectedDate;
 
-  /// The just-placed order (for the confirmation view) + its payment state.
+  /// The just-placed order/batch (for the confirmation view) + payment state.
+  /// Exactly one of these is set: [_confirmedOrder] for a single day,
+  /// [_confirmedBatch] for a multi-day checkout.
   PreOrderResponse? _confirmedOrder;
+  PreOrderBatchResponse? _confirmedBatch;
   bool _paymentPending = false;
 
   /// The code the tracking view opens with (deep link / Paystack return / a
@@ -86,13 +89,24 @@ class _PreOrderPageState extends ConsumerState<PreOrderPage> {
   Future<void> _handlePayRef(String payRef) async {
     if (_payRefHandled) return;
     _payRefHandled = true;
+    // Multi-day batch reference is `ORDB-{batchId}-{ts}`; single is `ORD-{code}-{ts}`.
+    final isBatch = payRef.startsWith('ORDB-');
+    var code = '';
     try {
-      await ref.read(preOrderRepositoryProvider(_creds)).verifyPayment(payRef);
+      final verify =
+          await ref.read(preOrderRepositoryProvider(_creds)).verifyPayment(payRef);
+      if (isBatch) {
+        final orders = verify.batch?.orders ?? const [];
+        // Open the first order; its siblings show under it on the tracking page.
+        code = orders.isNotEmpty ? orders.first.trackingCode : '';
+      }
     } catch (_) {
       // The webhook reconciles it server-side; still open tracking.
     }
-    final parts = payRef.split('-');
-    final code = parts.length > 1 ? parts[1] : '';
+    if (!isBatch) {
+      final parts = payRef.split('-');
+      code = parts.length > 1 ? parts[1] : '';
+    }
     if (!mounted) return;
     setState(() {
       _trackingCode = code;
@@ -102,11 +116,9 @@ class _PreOrderPageState extends ConsumerState<PreOrderPage> {
 
   void _go(_View v) => setState(() => _view = v);
 
-  /// Picking a (different) day starts a fresh basket — the cart is per-day.
+  /// Picking a day opens its menu; other days' baskets are kept — the cart is
+  /// keyed by date, so a customer can order for several days in one checkout.
   void _selectDate(String date) {
-    if (date != _selectedDate) {
-      ref.read(preOrderCartProvider.notifier).clear();
-    }
     setState(() {
       _selectedDate = date;
       _view = _View.menu;
@@ -180,22 +192,38 @@ class _PreOrderPageState extends ConsumerState<PreOrderPage> {
           onChangeDate: () => _go(_View.calendar),
         );
       case _View.checkout:
-        final date = _selectedDate;
-        if (date == null) return _calendarView();
         return PreOrderCheckoutView(
           creds: _creds,
           config: config,
-          date: date,
           onBack: () => _go(_View.menu),
-          onConfirmed: (order, {required bool paymentPending}) {
+          onAddDay: () => _go(_View.calendar),
+          onConfirmed: (order, batch, {required bool paymentPending}) {
             setState(() {
               _confirmedOrder = order;
+              _confirmedBatch = batch;
               _paymentPending = paymentPending;
               _view = _View.confirmation;
             });
           },
         );
       case _View.confirmation:
+        final batch = _confirmedBatch;
+        if (batch != null) {
+          return PreOrderBatchConfirmationView(
+            batch: batch,
+            symbol: symbol,
+            paymentPending: _paymentPending,
+            onTrack: (code) => setState(() {
+              _trackingCode = code;
+              _view = _View.tracking;
+            }),
+            onOrderAnother: () => setState(() {
+              _confirmedBatch = null;
+              _confirmedOrder = null;
+              _view = _View.calendar;
+            }),
+          );
+        }
         final order = _confirmedOrder;
         if (order == null) return _calendarView();
         return PreOrderConfirmationView(
@@ -208,6 +236,7 @@ class _PreOrderPageState extends ConsumerState<PreOrderPage> {
           }),
           onOrderAnother: () => setState(() {
             _confirmedOrder = null;
+            _confirmedBatch = null;
             _view = _View.calendar;
           }),
         );
@@ -226,6 +255,7 @@ class _PreOrderPageState extends ConsumerState<PreOrderPage> {
         selectedDate: _selectedDate,
         onSelectDate: _selectDate,
         onMonthChange: (m) => setState(() => _month = m),
+        onCheckout: () => _go(_View.checkout),
       );
 }
 
@@ -385,6 +415,7 @@ class _CalendarView extends ConsumerWidget {
     required this.selectedDate,
     required this.onSelectDate,
     required this.onMonthChange,
+    required this.onCheckout,
   });
 
   final PreOrderCreds creds;
@@ -392,11 +423,13 @@ class _CalendarView extends ConsumerWidget {
   final String? selectedDate;
   final ValueChanged<String> onSelectDate;
   final ValueChanged<String> onMonthChange;
+  final VoidCallback onCheckout;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async =
         ref.watch(preOrderAvailabilityProvider((creds: creds, month: month)));
+    final cart = ref.watch(preOrderCartProvider);
     return ColoredBox(
       color: Sf.cream50,
       child: ListView(
@@ -413,8 +446,14 @@ class _CalendarView extends ConsumerWidget {
                       const Icon(Icons.event_note_rounded,
                           size: 18, color: Sf.ink600),
                       const SizedBox(width: 8),
-                      Text('Pick a day to order food for',
-                          style: Sf.body(14, color: Sf.ink600)),
+                      Expanded(
+                        child: Text(
+                          cart.isEmpty
+                              ? 'Pick a day — you can order for several days at once'
+                              : 'Pick another day, or continue to checkout',
+                          style: Sf.body(14, color: Sf.ink600),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -422,15 +461,71 @@ class _CalendarView extends ConsumerWidget {
                     days: async.valueOrNull ?? const [],
                     month: month,
                     selected: _parseYmd(selectedDate),
+                    badges: cart.badges,
                     onSelectDate: onSelectDate,
                     onMonthChange: onMonthChange,
                     isLoading: async.isLoading,
                   ),
+                  if (!cart.isEmpty) ...[
+                    const SizedBox(height: 16),
+                    _CalendarCheckoutButton(
+                      dayCount: cart.orderedDates.length,
+                      itemCount: cart.totalItemCount,
+                      onTap: onCheckout,
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "Continue to checkout" shown under the calendar once the basket has items.
+class _CalendarCheckoutButton extends StatelessWidget {
+  const _CalendarCheckoutButton({
+    required this.dayCount,
+    required this.itemCount,
+    required this.onTap,
+  });
+
+  final int dayCount;
+  final int itemCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: brand.gradient,
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: brand.ctaShadow,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'Continue to checkout · $itemCount item${itemCount == 1 ? '' : 's'}'
+                  '${dayCount > 1 ? ' · $dayCount days' : ''}',
+                  style: Sf.body(14.5, weight: FontWeight.w700, color: Colors.white),
+                ),
+                const SizedBox(width: 6),
+                const Icon(Icons.chevron_right_rounded, size: 22, color: Colors.white),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

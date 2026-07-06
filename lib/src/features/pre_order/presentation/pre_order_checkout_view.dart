@@ -9,10 +9,10 @@ import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../sms/presentation/paystack_checkout_page.dart';
-import '../../storefront/application/storefront_cart_controller.dart';
 import '../../storefront/presentation/paystack_pay.dart';
 import '../../storefront/presentation/storefront_theme.dart';
 import '../../storefront/presentation/storefront_widgets.dart';
+import '../application/pre_order_cart_controller.dart';
 import '../application/pre_order_providers.dart';
 import '../data/pre_order_models.dart';
 import '../data/pre_order_repository.dart';
@@ -26,22 +26,26 @@ class PreOrderCheckoutView extends ConsumerStatefulWidget {
     super.key,
     required this.creds,
     required this.config,
-    required this.date,
     required this.onBack,
+    required this.onAddDay,
     required this.onConfirmed,
   });
 
   final PreOrderCreds creds;
   final PreOrderConfig config;
-
-  /// The selected day, UTC `YYYY-MM-DD`.
-  final String date;
   final VoidCallback onBack;
 
-  /// Called once the order is created. [paymentPending] is true when an online
+  /// "Add another day" — back to the calendar without losing the basket.
+  final VoidCallback onAddDay;
+
+  /// Called once the order(s) are created — exactly one of [order] (single day)
+  /// or [batch] (multi-day) is non-null. [paymentPending] is true when an online
   /// payment is still awaiting completion (Paystack closed / web tab flow).
-  final void Function(PreOrderResponse order, {required bool paymentPending})
-      onConfirmed;
+  final void Function(
+    PreOrderResponse? order,
+    PreOrderBatchResponse? batch, {
+    required bool paymentPending,
+  }) onConfirmed;
 
   @override
   ConsumerState<PreOrderCheckoutView> createState() =>
@@ -121,9 +125,15 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
   bool get _showEmail => _form.email.enabled;
   bool get _showNotes => _form.notes.enabled;
 
+  /// '2026-07-06' → 'Sun 6 Jul' (Ghana runs UTC+0, so the plain date is fine).
+  String _shortDate(String iso) {
+    final d = DateTime.tryParse(iso);
+    return d == null ? iso : DateFormat('EEE d MMM').format(d);
+  }
+
   // ---- validation (mirrors handleSubmitOrder) ----
 
-  String? _validate(StoreCartState cart) {
+  String? _validate(PreOrderCartState cart) {
     final name = _name.text.trim();
     final phone = _phone.text.trim();
     if (name.isEmpty) return 'Please enter your name';
@@ -138,10 +148,14 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
         return 'Please choose a delivery zone';
       }
       final zone = _selectedZone;
-      if (zone != null &&
-          zone.minOrderAmount > 0 &&
-          cart.subtotal < zone.minOrderAmount) {
-        return 'Minimum order for ${zone.name} is ${_money(zone.minOrderAmount)}';
+      if (zone != null && zone.minOrderAmount > 0) {
+        // Each delivery day is its own delivery — the minimum applies per day.
+        for (final d in cart.orderedDates) {
+          if (cart.subtotalFor(d) < zone.minOrderAmount) {
+            return 'Minimum order for ${zone.name} is ${_money(zone.minOrderAmount)}'
+                ' (${_shortDate(d)} is below it)';
+          }
+        }
       }
     }
     if (_showEmail && _form.email.required && _email.text.trim().isEmpty) {
@@ -164,7 +178,7 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
 
   // ---- input building ----
 
-  PreOrderInput _buildInput(String method) {
+  List<({String id, Object value})> _answeredCustomFields() {
     final answered = <({String id, Object value})>[];
     for (final f in _form.customFields) {
       final v = _customAnswers[f.id];
@@ -172,27 +186,58 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
       if (v is String && v.isEmpty) continue;
       answered.add((id: f.id, value: v));
     }
-    final email = _email.text.trim();
-    final notes = _notes.text.trim();
-    return PreOrderInput(
-      date: widget.date,
-      orderType: _orderType,
-      name: _name.text.trim(),
-      phone: _phone.text.trim(),
-      address: _isDelivery ? _address.text.trim() : null,
-      email: _showEmail && email.isNotEmpty ? email : null,
-      items: ref.read(preOrderCartProvider.notifier).toOrderLines(),
-      notes: _showNotes && notes.isNotEmpty ? notes : null,
-      customFields: answered,
-      paymentMethod: method,
-      deliveryZoneId:
-          _isDelivery && _selectedZoneId.isNotEmpty ? _selectedZoneId : null,
-    );
+    return answered;
   }
+
+  String? get _emailOrNull {
+    final email = _email.text.trim();
+    return _showEmail && email.isNotEmpty ? email : null;
+  }
+
+  String? get _notesOrNull {
+    final notes = _notes.text.trim();
+    return _showNotes && notes.isNotEmpty ? notes : null;
+  }
+
+  String? get _zoneOrNull =>
+      _isDelivery && _selectedZoneId.isNotEmpty ? _selectedZoneId : null;
+
+  /// Single-day create input for [date] (its lines from the per-date cart).
+  PreOrderInput _buildSingleInput(PreOrderCartState cart, String date, String method) =>
+      PreOrderInput(
+        date: date,
+        orderType: _orderType,
+        name: _name.text.trim(),
+        phone: _phone.text.trim(),
+        address: _isDelivery ? _address.text.trim() : null,
+        email: _emailOrNull,
+        items: cart.orderLinesFor(date),
+        notes: _notesOrNull,
+        customFields: _answeredCustomFields(),
+        paymentMethod: method,
+        deliveryZoneId: _zoneOrNull,
+      );
+
+  /// Multi-day batch input covering every ordered day.
+  PreOrderBatchInput _buildBatchInput(PreOrderCartState cart, String method) =>
+      PreOrderBatchInput(
+        days: cart.orderedDates
+            .map((d) => PreOrderBatchDayInput(date: d, items: cart.orderLinesFor(d)))
+            .toList(),
+        orderType: _orderType,
+        name: _name.text.trim(),
+        phone: _phone.text.trim(),
+        address: _isDelivery ? _address.text.trim() : null,
+        email: _emailOrNull,
+        notes: _notesOrNull,
+        customFields: _answeredCustomFields(),
+        paymentMethod: method,
+        deliveryZoneId: _zoneOrNull,
+      );
 
   // ---- submit ----
 
-  Future<void> _submit(StoreCartState cart) async {
+  Future<void> _submit(PreOrderCartState cart) async {
     final err = _validate(cart);
     if (err != null) {
       setState(() => _formError = err);
@@ -203,25 +248,40 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
       _formError = null;
     });
     final repo = ref.read(preOrderRepositoryProvider(widget.creds));
+    final usePaystack =
+        _payMethod == PreOrderPayMethod.paystack && _config.canPayOnline;
+    final method =
+        usePaystack ? PreOrderPayMethod.paystack : PreOrderPayMethod.payLater;
+    final dates = cart.orderedDates;
+    // Route to the batch endpoints only for >1 day — a single day stays on the
+    // proven single-order create/pay path with an identical request body.
+    final isBatch = dates.length > 1;
     try {
-      final usePaystack =
-          _payMethod == PreOrderPayMethod.paystack && _config.canPayOnline;
-      if (usePaystack) {
-        final created = await repo.createOrder(_buildInput(PreOrderPayMethod.paystack));
-        // The order now exists; any payment hiccup surfaces it as pending rather
-        // than losing it (mirrors the web page's inner try/catch + onClose).
-        final result = await _runPaystack(repo, created);
+      if (isBatch) {
+        final batch = await repo.createBatch(_buildBatchInput(cart, method));
         if (!mounted) return;
-        // The order is placed — empty the basket so the next day starts fresh
-        // (the web page's resetAfterOrder runs in every confirmation path).
-        ref.read(preOrderCartProvider.notifier).clear();
-        widget.onConfirmed(created,
-            paymentPending: result.status != PaystackStatus.paid);
+        var pending = false;
+        if (usePaystack) {
+          final result = await _runPaystack(repo,
+              () => repo.initializeBatchPayment(batch.batchId, email: _emailOrNull));
+          if (!mounted) return;
+          pending = result.status != PaystackStatus.paid;
+        }
+        ref.read(preOrderCartProvider.notifier).clearAll();
+        widget.onConfirmed(null, batch, paymentPending: pending);
       } else {
-        final created = await repo.createOrder(_buildInput(PreOrderPayMethod.payLater));
+        final date = dates.first;
+        final created = await repo.createOrder(_buildSingleInput(cart, date, method));
         if (!mounted) return;
-        ref.read(preOrderCartProvider.notifier).clear();
-        widget.onConfirmed(created, paymentPending: false);
+        var pending = false;
+        if (usePaystack) {
+          final result = await _runPaystack(
+              repo, () => repo.initializePayment(created.orderId, created.total));
+          if (!mounted) return;
+          pending = result.status != PaystackStatus.paid;
+        }
+        ref.read(preOrderCartProvider.notifier).clearAll();
+        widget.onConfirmed(created, null, paymentPending: pending);
       }
     } on ApiException catch (e) {
       if (mounted) {
@@ -235,13 +295,13 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
     }
   }
 
-  /// Runs Paystack for an already-created pre-order. Never throws — a failure is
-  /// returned as a non-paid [PaystackResult] so the caller lands on the pending
-  /// confirmation with the order intact.
+  /// Runs Paystack for an already-created order/batch. Never throws — a failure
+  /// (including init failure) is returned as a non-paid [PaystackResult] so the
+  /// caller lands on the pending confirmation with the order(s) intact.
   Future<PaystackResult> _runPaystack(
-      PreOrderRepository repo, PreOrderResponse created) async {
+      PreOrderRepository repo, Future<PaymentInitResult> Function() initFn) async {
     try {
-      final init = await repo.initializePayment(created.orderId, created.total);
+      final init = await initFn();
       if (!mounted) return const PaystackResult(PaystackStatus.cancelled);
 
       if (kIsWeb) {
@@ -286,7 +346,9 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
   @override
   Widget build(BuildContext context) {
     final cart = ref.watch(preOrderCartProvider);
-    final total = cart.subtotal + _deliveryFee;
+    // Each delivery day is its own delivery, so the fee is charged per day.
+    final feeDays = _isDelivery ? cart.orderedDates.length : 0;
+    final total = cart.grandSubtotal + _deliveryFee * feeDays;
 
     if (cart.isEmpty) {
       return _EmptyCheckout(onBack: widget.onBack);
@@ -303,7 +365,10 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
                   children: [
-                    _PreOrderForBanner(date: widget.date),
+                    _PreOrderForBanner(
+                      dates: cart.orderedDates,
+                      onAddDay: widget.onAddDay,
+                    ),
                     const SizedBox(height: 14),
                     _linesCard(cart),
                     const SizedBox(height: 14),
@@ -359,14 +424,52 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
 
   // ---- sections ----
 
-  Widget _linesCard(StoreCartState cart) {
+  Widget _linesCard(PreOrderCartState cart) {
+    final dates = cart.orderedDates;
+    final multi = dates.length > 1;
+    return Column(
+      children: [
+        for (final date in dates) ...[
+          _dayCard(cart, date, multi),
+          if (date != dates.last) const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
+  Widget _dayCard(PreOrderCartState cart, String date, bool multi) {
     return SfCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final line in cart.lines)
+          Row(
+            children: [
+              Icon(Icons.event_rounded, size: 15, color: Sf.ink400),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(_shortDate(date),
+                    style: Sf.body(13, weight: FontWeight.w700)),
+              ),
+              if (multi)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 30),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () =>
+                      ref.read(preOrderCartProvider.notifier).removeDay(date),
+                  child: Text('Remove day',
+                      style: Sf.body(12,
+                          weight: FontWeight.w600, color: const Color(0xFFC23B3B))),
+                ),
+            ],
+          ),
+          const Divider(height: 10),
+          for (final line in cart.linesFor(date))
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 11),
+              padding: const EdgeInsets.symmetric(vertical: 9),
               child: Row(
                 children: [
                   Expanded(
@@ -388,10 +491,10 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
                     quantity: line.quantity,
                     onMinus: () => ref
                         .read(preOrderCartProvider.notifier)
-                        .decrementSig(line.signature),
+                        .decrementSig(date, line.signature),
                     onPlus: () => ref
                         .read(preOrderCartProvider.notifier)
-                        .incrementSig(line.signature),
+                        .incrementSig(date, line.signature),
                   ),
                   const SizedBox(width: 12),
                   SizedBox(
@@ -402,6 +505,17 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
                           SfPriceText(line.lineTotal, symbol: _symbol, size: 15),
                     ),
                   ),
+                ],
+              ),
+            ),
+          if (multi)
+            Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text('Day total  ', style: Sf.body(12, color: Sf.ink400)),
+                  SfPriceText(cart.subtotalFor(date), symbol: _symbol, size: 13.5),
                 ],
               ),
             ),
@@ -748,17 +862,19 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
     );
   }
 
-  Widget _summaryCard(StoreCartState cart, double total) {
+  Widget _summaryCard(PreOrderCartState cart, double total) {
+    final feeDays = _isDelivery ? cart.orderedDates.length : 0;
+    final fee = _deliveryFee * feeDays;
+    final multi = cart.orderedDates.length > 1;
     return SfCard(
       child: Column(
         children: [
-          _summaryRow('Subtotal', _money(cart.subtotal)),
-          if (_deliveryFee > 0)
+          _summaryRow('Subtotal', _money(cart.grandSubtotal)),
+          if (fee > 0)
             _summaryRow(
-                _selectedZone != null
-                    ? 'Delivery · ${_selectedZone!.name}'
-                    : 'Delivery',
-                _money(_deliveryFee)),
+                (_selectedZone != null ? 'Delivery · ${_selectedZone!.name}' : 'Delivery') +
+                    (multi ? ' (× $feeDays days)' : ''),
+                _money(fee)),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Divider(height: 1, color: Sf.cream100),
@@ -766,7 +882,8 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Total', style: Sf.body(15, weight: FontWeight.w600)),
+              Text(multi ? 'Total · ${cart.orderedDates.length} days' : 'Total',
+                  style: Sf.body(15, weight: FontWeight.w600)),
               SfPriceText(total, symbol: _symbol, size: 22),
             ],
           ),
@@ -786,7 +903,7 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
         ),
       );
 
-  Widget _ctaBar(StoreCartState cart, double total) {
+  Widget _ctaBar(PreOrderCartState cart, double total) {
     final paying = _payMethod == PreOrderPayMethod.paystack && _config.canPayOnline;
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -817,16 +934,19 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
 // Small private widgets
 // ---------------------------------------------------------------------------
 
-/// "Pre-order for {date}" banner at the top of checkout.
+/// "Pre-order for {date}" (single day) or "Pre-order for {N} days" (multi), with
+/// an "Add day" action back to the calendar.
 class _PreOrderForBanner extends StatelessWidget {
-  const _PreOrderForBanner({required this.date});
+  const _PreOrderForBanner({required this.dates, required this.onAddDay});
 
-  final String date;
+  final List<String> dates;
+  final VoidCallback onAddDay;
 
   @override
   Widget build(BuildContext context) {
+    final multi = dates.length > 1;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
         color: Sf.surface,
         borderRadius: BorderRadius.circular(14),
@@ -838,21 +958,40 @@ class _PreOrderForBanner extends StatelessWidget {
           const Icon(Icons.event_available_rounded, size: 18, color: Sf.ink400),
           const SizedBox(width: 9),
           Expanded(
-            child: Text.rich(
-              TextSpan(
-                text: 'Pre-order for ',
-                style: Sf.body(13.5, color: Sf.ink600),
-                children: [
-                  TextSpan(
-                    text: _formatDeliveryDate(date),
+            child: multi
+                ? Text('Pre-order for ${dates.length} days',
                     style:
                         Sf.body(13.5, weight: FontWeight.w700, color: Sf.ink900),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis)
+                : Text.rich(
+                    TextSpan(
+                      text: 'Pre-order for ',
+                      style: Sf.body(13.5, color: Sf.ink600),
+                      children: [
+                        TextSpan(
+                          text: dates.isEmpty
+                              ? ''
+                              : _formatDeliveryDate(dates.first),
+                          style: Sf.body(13.5,
+                              weight: FontWeight.w700, color: Sf.ink900),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(width: 8),
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
+            onPressed: onAddDay,
+            icon: const Icon(Icons.add_rounded, size: 16),
+            label: Text('Add day', style: Sf.body(12.5, weight: FontWeight.w600)),
           ),
         ],
       ),

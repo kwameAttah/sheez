@@ -38,6 +38,14 @@ class PreOrderRepository {
         parse: (d) => PreOrderResponse.fromJson(d as Map<String, dynamic>),
       );
 
+  /// Multi-day checkout: one submission covering several delivery days, each a
+  /// separate order linked by a shared batchId.
+  Future<PreOrderBatchResponse> createBatch(PreOrderBatchInput input) => _api.post(
+        '$_base/orders/batch',
+        body: input.toJson(),
+        parse: (d) => PreOrderBatchResponse.fromJson(d as Map<String, dynamic>),
+      );
+
   Future<PreOrderTracked> trackOrder(String code) => _api.get(
         '$_base/orders/${Uri.encodeComponent(code)}',
         parse: (d) => PreOrderTracked.fromJson(d as Map<String, dynamic>),
@@ -53,6 +61,17 @@ class PreOrderRepository {
       _api.post(
         '$_base/payments/initialize',
         body: {'orderId': orderId, 'amount': amount},
+        parse: (d) => PaymentInitResult.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// One Paystack charge covering a whole multi-day batch.
+  Future<PaymentInitResult> initializeBatchPayment(String batchId, {String? email}) =>
+      _api.post(
+        '$_base/payments/initialize-batch',
+        body: {
+          'batchId': batchId,
+          if (email != null && email.isNotEmpty) 'email': email,
+        },
         parse: (d) => PaymentInitResult.fromJson(d as Map<String, dynamic>),
       );
 

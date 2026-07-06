@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
-import '../../storefront/application/storefront_cart_controller.dart';
+import '../application/pre_order_cart_controller.dart';
 import '../../storefront/presentation/modifier_sheet.dart';
 import '../../storefront/presentation/storefront_theme.dart';
 import '../../storefront/presentation/storefront_widgets.dart';
@@ -144,7 +144,7 @@ class _MenuBody extends ConsumerWidget {
   final MenuResponse menu;
   final String date;
   final String symbol;
-  final StoreCartState cart;
+  final PreOrderCartState cart;
   final String query;
   final String? categoryId;
   final VoidCallback onChangeDate;
@@ -211,6 +211,7 @@ class _MenuBody extends ConsumerWidget {
                           itemBuilder: (_, i) => _ProductCard(
                             product: products[i],
                             symbol: symbol,
+                            date: date,
                           ),
                         );
                       },
@@ -223,11 +224,19 @@ class _MenuBody extends ConsumerWidget {
             left: 16,
             right: 16,
             bottom: 18,
-            child: _CartBar(
-              count: cart.itemCount,
-              subtotal: cart.subtotal,
-              symbol: symbol,
-              onTap: onCart,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _AddAnotherDayButton(onTap: onChangeDate),
+                const SizedBox(height: 10),
+                _CartBar(
+                  count: cart.totalItemCount,
+                  subtotal: cart.grandSubtotal,
+                  dayCount: cart.orderedDates.length,
+                  symbol: symbol,
+                  onTap: onCart,
+                ),
+              ],
             ),
           ),
       ],
@@ -437,10 +446,11 @@ class _Chip extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _ProductCard extends ConsumerWidget {
-  const _ProductCard({required this.product, required this.symbol});
+  const _ProductCard({required this.product, required this.symbol, required this.date});
 
   final MenuProduct product;
   final String symbol;
+  final String date;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -489,7 +499,7 @@ class _ProductCard extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        _AddControl(product: product, symbol: symbol),
+                        _AddControl(product: product, symbol: symbol, date: date),
                       ],
                     ),
                   ],
@@ -506,10 +516,11 @@ class _ProductCard extends ConsumerWidget {
 /// The add affordance: opens the modifier sheet for products with options,
 /// otherwise a quick `+` that grows into a `− qty +` stepper.
 class _AddControl extends ConsumerWidget {
-  const _AddControl({required this.product, required this.symbol});
+  const _AddControl({required this.product, required this.symbol, required this.date});
 
   final MenuProduct product;
   final String symbol;
+  final String date;
 
   /// Cart line signature for a no-modifier product (empty modifier set).
   String get _sig => '${product.id}#';
@@ -522,29 +533,27 @@ class _AddControl extends ConsumerWidget {
           final result =
               await showModifierSheet(context, product, symbol: symbol);
           if (result != null) {
-            ref.read(preOrderCartProvider.notifier).add(product, modifiers: result);
+            ref.read(preOrderCartProvider.notifier).add(date, product, modifiers: result);
           }
         },
       );
     }
 
     final qty = ref.watch(
-      preOrderCartProvider.select((s) => s.lines
-          .where((l) => l.product.id == product.id)
-          .fold<int>(0, (sum, l) => sum + l.quantity)),
+      preOrderCartProvider.select((s) => s.quantityOfProduct(date, product.id)),
     );
 
     if (qty == 0) {
       return _AddButton(
-        onTap: () => ref.read(preOrderCartProvider.notifier).add(product),
+        onTap: () => ref.read(preOrderCartProvider.notifier).add(date, product),
       );
     }
     return _Stepper(
       quantity: qty,
       onIncrement: () =>
-          ref.read(preOrderCartProvider.notifier).incrementSig(_sig),
+          ref.read(preOrderCartProvider.notifier).incrementSig(date, _sig),
       onDecrement: () =>
-          ref.read(preOrderCartProvider.notifier).decrementSig(_sig),
+          ref.read(preOrderCartProvider.notifier).decrementSig(date, _sig),
     );
   }
 }
@@ -654,12 +663,16 @@ class _CartBar extends StatelessWidget {
     required this.subtotal,
     required this.symbol,
     required this.onTap,
+    this.dayCount = 1,
   });
 
   final int count;
   final double subtotal;
   final String symbol;
   final VoidCallback onTap;
+
+  /// How many days the basket spans — appended to the label when >1.
+  final int dayCount;
 
   @override
   Widget build(BuildContext context) {
@@ -696,7 +709,7 @@ class _CartBar extends StatelessWidget {
                 ),
                 const SizedBox(width: 9),
                 Text(
-                  'View cart',
+                  dayCount > 1 ? 'View cart · $dayCount days' : 'View cart',
                   style: Sf.body(14, weight: FontWeight.w600, color: Colors.white),
                 ),
                 const Spacer(),
@@ -711,6 +724,44 @@ class _CartBar extends StatelessWidget {
                     size: 22, color: Colors.white),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "+ Add another day" — jumps back to the calendar to build another day's
+/// basket without losing the current ones.
+class _AddAnotherDayButton extends StatelessWidget {
+  const _AddAnotherDayButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
+    return Material(
+      color: Sf.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: brand.brand500.withValues(alpha: 0.35)),
+            boxShadow: Sf.warmShadow,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.add_rounded, size: 18, color: brand.brand500),
+              const SizedBox(width: 6),
+              Text('Add another day',
+                  style: Sf.body(13.5, weight: FontWeight.w600, color: brand.brand500)),
+            ],
           ),
         ),
       ),

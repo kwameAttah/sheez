@@ -25,6 +25,7 @@ class MonthAvailabilityCalendar extends StatelessWidget {
     required this.selected,
     required this.onSelectDate,
     required this.onMonthChange,
+    this.badges = const {},
     this.isLoading = false,
   });
 
@@ -43,6 +44,10 @@ class MonthAvailabilityCalendar extends StatelessWidget {
 
   /// Fires the new visible month as a `YYYY-MM` string.
   final ValueChanged<String> onMonthChange;
+
+  /// `YYYY-MM-DD` → item count in that day's basket; shown as a count pill so
+  /// the customer sees which days they've already built (multi-day ordering).
+  final Map<String, int> badges;
 
   final bool isLoading;
 
@@ -138,6 +143,7 @@ class MonthAvailabilityCalendar extends StatelessWidget {
           palette: palette,
           isSelected: day.date == selectedYmd,
           isToday: day.date == todayYmd,
+          badgeCount: badges[day.date] ?? 0,
           onTap: day.orderable ? () => onSelectDate(day.date) : null,
         ),
     ];
@@ -198,6 +204,7 @@ class _DayTile extends StatelessWidget {
     required this.palette,
     required this.isSelected,
     required this.isToday,
+    required this.badgeCount,
     required this.onTap,
   });
 
@@ -205,6 +212,9 @@ class _DayTile extends StatelessWidget {
   final BrandPalette palette;
   final bool isSelected;
   final bool isToday;
+
+  /// Item count in this day's basket (0 = no pill).
+  final int badgeCount;
   final VoidCallback? onTap;
 
   @override
@@ -224,7 +234,7 @@ class _DayTile extends StatelessWidget {
       fg = Sf.ink400;
     }
 
-    return DecoratedBox(
+    final cell = DecoratedBox(
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(14),
@@ -243,6 +253,33 @@ class _DayTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+
+    if (badgeCount <= 0) return cell;
+    return Stack(
+      children: [
+        Positioned.fill(child: cell),
+        Positioned(
+          top: 2,
+          right: 2,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 16),
+            height: 16,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: isSelected ? Colors.white : palette.brand500,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              '$badgeCount',
+              style: Sf.body(9.5,
+                  weight: FontWeight.w700,
+                  color: isSelected ? palette.brand700 : Colors.white),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

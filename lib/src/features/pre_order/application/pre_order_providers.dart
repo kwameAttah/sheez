@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../storefront/application/storefront_cart_controller.dart';
 import '../../storefront/data/public_api_client.dart';
 import '../../storefront/presentation/storefront_theme.dart';
 import '../data/pre_order_models.dart';
 import '../data/pre_order_repository.dart';
+import 'pre_order_cart_controller.dart';
 
 /// The `/p/:slug/:token` credentials that scope every pre-order request.
 /// Value-equal so it works as a Riverpod family key (and inside the record keys
@@ -64,9 +64,10 @@ final preOrderBrandPaletteProvider =
   ),
 );
 
-/// The pre-order cart — a **separate** [StoreCartController] instance from the
-/// storefront's `storeCartProvider` (its own provider object → its own state),
-/// so a pre-order in progress never mixes with a live storefront basket.
+/// The pre-order cart — a per-date basket ([PreOrderCartController]) so a
+/// customer can order for several days in one checkout. Its own provider object
+/// → its own state, so a pre-order in progress never mixes with a live
+/// storefront basket.
 final preOrderCartProvider =
-    NotifierProvider<StoreCartController, StoreCartState>(
-        StoreCartController.new);
+    NotifierProvider<PreOrderCartController, PreOrderCartState>(
+        PreOrderCartController.new);

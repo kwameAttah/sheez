@@ -284,6 +284,130 @@ class PreOrderResponse {
 }
 
 // ---------------------------------------------------------------------------
+// Multi-day batch (POST /orders/batch) — one checkout across several days.
+// ---------------------------------------------------------------------------
+
+/// One day within a multi-day checkout: its delivery date + that day's lines.
+class PreOrderBatchDayInput {
+  const PreOrderBatchDayInput({required this.date, required this.items, this.notes});
+
+  final String date;
+  final List<PublicOrderLine> items;
+  final String? notes;
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'items': items.map((l) => l.toJson()).toList(),
+        if (notes != null && notes!.trim().isNotEmpty) 'notes': notes!.trim(),
+      };
+}
+
+/// The multi-day create request. Shared customer/fulfilment fields apply to
+/// every day; only [days] varies. Mirrors [PreOrderInput.toJson] so the two
+/// builders stay consistent.
+class PreOrderBatchInput {
+  const PreOrderBatchInput({
+    required this.days,
+    required this.orderType,
+    required this.name,
+    required this.phone,
+    this.address,
+    this.email,
+    this.notes,
+    this.customFields = const [],
+    required this.paymentMethod,
+    this.deliveryZoneId,
+  });
+
+  final List<PreOrderBatchDayInput> days;
+  final String orderType;
+  final String name;
+  final String phone;
+  final String? address;
+  final String? email;
+  final String? notes;
+  final List<({String id, Object value})> customFields;
+  final String paymentMethod;
+  final String? deliveryZoneId;
+
+  Map<String, dynamic> toJson() => {
+        'days': days.map((d) => d.toJson()).toList(),
+        'orderType': orderType,
+        'customer': {
+          'name': name.trim(),
+          'phone': phone.trim(),
+          if (address != null && address!.trim().isNotEmpty)
+            'address': address!.trim(),
+          if (email != null && email!.trim().isNotEmpty) 'email': email!.trim(),
+        },
+        if (notes != null && notes!.trim().isNotEmpty) 'notes': notes!.trim(),
+        if (customFields.isNotEmpty)
+          'customFields':
+              customFields.map((f) => {'id': f.id, 'value': f.value}).toList(),
+        'paymentMethod': paymentMethod,
+        if (deliveryZoneId != null && deliveryZoneId!.isNotEmpty)
+          'deliveryZoneId': deliveryZoneId,
+      };
+}
+
+/// One order inside a batch response (one per delivery day).
+class PreOrderBatchOrderSummary {
+  const PreOrderBatchOrderSummary({
+    required this.orderId,
+    required this.orderNumber,
+    required this.trackingCode,
+    required this.deliveryDate,
+    required this.status,
+    required this.total,
+    required this.items,
+  });
+
+  final String orderId;
+  final String orderNumber;
+  final String trackingCode;
+  final String deliveryDate;
+  final String status;
+  final num total;
+  final List<OrderLineSummary> items;
+
+  factory PreOrderBatchOrderSummary.fromJson(Map<String, dynamic> j) =>
+      PreOrderBatchOrderSummary(
+        orderId: (j['orderId'] ?? '').toString(),
+        orderNumber: (j['orderNumber'] ?? '').toString(),
+        trackingCode: (j['trackingCode'] ?? '').toString(),
+        deliveryDate: (j['deliveryDate'] ?? '').toString(),
+        status: (j['status'] ?? 'PENDING').toString(),
+        total: asDouble(j['total']),
+        items: asMapList(j['items']).map(OrderLineSummary.fromJson).toList(),
+      );
+}
+
+/// The multi-day create response.
+class PreOrderBatchResponse {
+  const PreOrderBatchResponse({
+    required this.batchId,
+    required this.dayCount,
+    required this.grandTotal,
+    required this.orders,
+  });
+
+  final String batchId;
+  final int dayCount;
+  final num grandTotal;
+  final List<PreOrderBatchOrderSummary> orders;
+
+  factory PreOrderBatchResponse.fromJson(Map<String, dynamic> j) =>
+      PreOrderBatchResponse(
+        batchId: (j['batchId'] ?? '').toString(),
+        dayCount: asInt(j['dayCount']),
+        grandTotal: asDouble(j['grandTotal']),
+        orders: asMapList(j['orders'])
+            .map(PreOrderBatchOrderSummary.fromJson)
+            .toList(),
+      );
+}
+
+// ---------------------------------------------------------------------------
 // Track order (GET /orders/:code)
 // ---------------------------------------------------------------------------
 

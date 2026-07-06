@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/utils/formatters.dart';
 import '../../storefront/presentation/storefront_theme.dart';
 import '../../storefront/presentation/storefront_widgets.dart';
 import '../data/pre_order_models.dart';
@@ -113,6 +114,154 @@ class PreOrderConfirmationView extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The multi-day (batch) confirmation — one success screen for a whole batch of
+/// per-day orders. Ports the React `batch` confirmation branch: the day count,
+/// grand total, a tappable list of {day · code · total}, and the "any code opens
+/// all your orders" note.
+class PreOrderBatchConfirmationView extends StatelessWidget {
+  const PreOrderBatchConfirmationView({
+    super.key,
+    required this.batch,
+    required this.symbol,
+    required this.paymentPending,
+    required this.onTrack,
+    required this.onOrderAnother,
+  });
+
+  final PreOrderBatchResponse batch;
+  final String symbol;
+  final bool paymentPending;
+  final void Function(String trackingCode) onTrack;
+  final VoidCallback onOrderAnother;
+
+  @override
+  Widget build(BuildContext context) {
+    final orders = batch.orders;
+    return ColoredBox(
+      color: Sf.cream50,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(26, 32, 26, 32),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Center(child: _SuccessBadge()),
+                const SizedBox(height: 24),
+                Text('${batch.dayCount} pre-orders placed!',
+                    textAlign: TextAlign.center, style: Sf.display(27)),
+                const SizedBox(height: 8),
+                Text.rich(
+                  TextSpan(
+                    text: 'Total ',
+                    style: Sf.body(14.5, color: Sf.ink600, height: 1.5),
+                    children: [
+                      TextSpan(
+                        text: Formatters.money(batch.grandTotal, symbol: symbol),
+                        style: Sf.body(14.5,
+                            weight: FontWeight.w700, color: Sf.ink700, height: 1.5),
+                      ),
+                      TextSpan(text: ' across ${batch.dayCount} days.'),
+                    ],
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 22),
+                SfCard(
+                  padding: const EdgeInsets.all(6),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < orders.length; i++) ...[
+                        if (i > 0) const Divider(height: 1, color: Sf.cream100),
+                        _BatchOrderRow(
+                          order: orders[i],
+                          symbol: symbol,
+                          onTap: () => onTrack(orders[i].trackingCode),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (paymentPending) ...[
+                  const SizedBox(height: 14),
+                  _PendingNote(),
+                ],
+                const SizedBox(height: 16),
+                Text(
+                  "We've sent one SMS covering all your orders — any code above "
+                  'opens them all.',
+                  textAlign: TextAlign.center,
+                  style: Sf.body(12.5, color: Sf.ink400, height: 1.5),
+                ),
+                const SizedBox(height: 22),
+                if (orders.isNotEmpty)
+                  SfPrimaryButton(
+                    label: 'Track my orders',
+                    onPressed: () => onTrack(orders.first.trackingCode),
+                  ),
+                const SizedBox(height: 11),
+                _GhostButton(
+                  label: 'Order for more days',
+                  onPressed: onOrderAnother,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BatchOrderRow extends StatelessWidget {
+  const _BatchOrderRow({
+    required this.order,
+    required this.symbol,
+    required this.onTap,
+  });
+
+  final PreOrderBatchOrderSummary order;
+  final String symbol;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final brand = BrandScope.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_formatDeliveryDate(order.deliveryDate),
+                        style: Sf.body(14, weight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text('Code ${order.trackingCode}',
+                        style: Sf.body(11.5,
+                            color: brand.brand600, weight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+              SfPriceText(order.total, symbol: symbol, size: 14),
+              const SizedBox(width: 6),
+              const Icon(Icons.chevron_right_rounded, size: 20, color: Sf.ink400),
+            ],
           ),
         ),
       ),

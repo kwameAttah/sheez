@@ -450,6 +450,7 @@ class PaymentVerifyResult {
     required this.status,
     required this.amount,
     required this.reference,
+    this.batch,
   });
 
   final bool verified;
@@ -457,12 +458,46 @@ class PaymentVerifyResult {
   final double amount;
   final String reference;
 
+  /// Present only when the verified reference was a multi-day batch (`ORDB-…`).
+  final PaymentVerifyBatch? batch;
+
   factory PaymentVerifyResult.fromJson(Map<String, dynamic> json) =>
       PaymentVerifyResult(
         verified: asBool(json['verified']),
         status: (json['status'] ?? '').toString(),
         amount: asDouble(json['amount']),
         reference: (json['reference'] ?? '').toString(),
+        batch: json['batch'] is Map<String, dynamic>
+            ? PaymentVerifyBatch.fromJson(json['batch'] as Map<String, dynamic>)
+            : null,
+      );
+}
+
+/// The batch summary returned by a multi-day payment verification.
+class PaymentVerifyBatch {
+  const PaymentVerifyBatch({required this.batchId, required this.orders});
+
+  final String batchId;
+  final List<PaymentVerifyBatchOrder> orders;
+
+  factory PaymentVerifyBatch.fromJson(Map<String, dynamic> json) => PaymentVerifyBatch(
+        batchId: (json['batchId'] ?? '').toString(),
+        orders: asMapList(json['orders'])
+            .map(PaymentVerifyBatchOrder.fromJson)
+            .toList(),
+      );
+}
+
+class PaymentVerifyBatchOrder {
+  const PaymentVerifyBatchOrder({required this.trackingCode, required this.deliveryDate});
+
+  final String trackingCode;
+  final String deliveryDate;
+
+  factory PaymentVerifyBatchOrder.fromJson(Map<String, dynamic> json) =>
+      PaymentVerifyBatchOrder(
+        trackingCode: (json['trackingCode'] ?? '').toString(),
+        deliveryDate: (json['deliveryDate'] ?? '').toString(),
       );
 }
 
