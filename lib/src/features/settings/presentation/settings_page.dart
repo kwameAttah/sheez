@@ -413,6 +413,38 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                   ),
                 ),
               ),
+              if (ref.watch(payoutsEntitledProvider)) ...[
+                const SizedBox(height: 16),
+                InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => context.go('/settings/payouts'),
+                  child: AppCard(
+                    child: Row(
+                      children: [
+                        const Icon(Icons.account_balance_wallet_rounded,
+                            color: AppColors.brand600),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Automatic payouts',
+                                  style: TextStyle(fontWeight: FontWeight.w600)),
+                              SizedBox(height: 2),
+                              Text(
+                                  'Auto-transfer collected money to your mobile-money account',
+                                  style: TextStyle(
+                                      fontSize: 12, color: AppColors.charcoal500)),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded,
+                            color: AppColors.charcoal400),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               InkWell(
                 borderRadius: BorderRadius.circular(20),

@@ -1,0 +1,211 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/providers.dart';
+
+/// Admin API for Automatic Payouts: collect a tenant's online orders into the
+/// central gateway, then transfer the balance to the owner's mobile-money
+/// account on a schedule. Backed by the server's `/payout/*` routes.
+
+class PayoutMomo {
+  const PayoutMomo({
+    required this.network,
+    required this.phone,
+    required this.accountName,
+    required this.recipientCode,
+  });
+
+  final String network;
+  final String phone;
+  final String accountName;
+  final String recipientCode;
+
+  factory PayoutMomo.fromJson(Map<String, dynamic> j) => PayoutMomo(
+        network: j['network'] as String? ?? '',
+        phone: j['phone'] as String? ?? '',
+        accountName: j['accountName'] as String? ?? '',
+        recipientCode: j['recipientCode'] as String? ?? '',
+      );
+}
+
+class PayoutSchedule {
+  const PayoutSchedule({
+    required this.cadence,
+    required this.everyHours,
+    required this.hourOfDay,
+  });
+
+  /// 'DAILY' | 'EVERY_N_HOURS'
+  final String cadence;
+  final int everyHours;
+  final int hourOfDay;
+
+  factory PayoutSchedule.fromJson(Map<String, dynamic> j) => PayoutSchedule(
+        cadence: j['cadence'] as String? ?? 'DAILY',
+        everyHours: (j['everyHours'] as num?)?.toInt() ?? 6,
+        hourOfDay: (j['hourOfDay'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cadence': cadence,
+        'everyHours': everyHours,
+        'hourOfDay': hourOfDay,
+      };
+
+  PayoutSchedule copyWith({String? cadence, int? everyHours, int? hourOfDay}) =>
+      PayoutSchedule(
+        cadence: cadence ?? this.cadence,
+        everyHours: everyHours ?? this.everyHours,
+        hourOfDay: hourOfDay ?? this.hourOfDay,
+      );
+}
+
+class PayoutConfig {
+  const PayoutConfig({
+    required this.enabled,
+    required this.momo,
+    required this.schedule,
+    required this.platformFeePercent,
+    required this.minPayoutCents,
+    required this.lastSweepAt,
+    required this.nextSweepAt,
+  });
+
+  final bool enabled;
+  final PayoutMomo? momo;
+  final PayoutSchedule schedule;
+  final num platformFeePercent;
+  final int minPayoutCents;
+  final DateTime? lastSweepAt;
+  final DateTime? nextSweepAt;
+
+  factory PayoutConfig.fromJson(Map<String, dynamic> j) => PayoutConfig(
+        enabled: j['enabled'] == true,
+        momo: j['momo'] is Map<String, dynamic>
+            ? PayoutMomo.fromJson(j['momo'] as Map<String, dynamic>)
+            : null,
+        schedule: PayoutSchedule.fromJson(
+            (j['schedule'] as Map<String, dynamic>?) ?? const {}),
+        platformFeePercent: (j['platformFeePercent'] as num?) ?? 0,
+        minPayoutCents: (j['minPayoutCents'] as num?)?.toInt() ?? 0,
+        lastSweepAt: DateTime.tryParse(j['lastSweepAt']?.toString() ?? ''),
+        nextSweepAt: DateTime.tryParse(j['nextSweepAt']?.toString() ?? ''),
+      );
+}
+
+class PayoutBalance {
+  const PayoutBalance({required this.pendingCents, required this.lifetimePaidCents});
+
+  final int pendingCents;
+  final int lifetimePaidCents;
+
+  factory PayoutBalance.fromJson(Map<String, dynamic> j) => PayoutBalance(
+        pendingCents: (j['pendingCents'] as num?)?.toInt() ?? 0,
+        lifetimePaidCents: (j['lifetimePaidCents'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class PayoutStatus {
+  const PayoutStatus({
+    required this.config,
+    required this.balance,
+    required this.collectsCentrally,
+  });
+
+  final PayoutConfig config;
+  final PayoutBalance balance;
+  final bool collectsCentrally;
+
+  factory PayoutStatus.fromJson(Map<String, dynamic> j) => PayoutStatus(
+        config: PayoutConfig.fromJson(j['config'] as Map<String, dynamic>),
+        balance: PayoutBalance.fromJson(j['balance'] as Map<String, dynamic>),
+        collectsCentrally: j['collectsCentrally'] == true,
+      );
+}
+
+class PayoutEntry {
+  const PayoutEntry({
+    required this.id,
+    required this.amountCents,
+    required this.netCents,
+    required this.status,
+    required this.reference,
+    required this.network,
+    required this.phone,
+    required this.failureReason,
+    required this.createdAt,
+    required this.settledAt,
+  });
+
+  final String id;
+  final int amountCents;
+  final int netCents;
+
+  /// 'PENDING' | 'SUCCESS' | 'FAILED' | 'REVERSED'
+  final String status;
+  final String reference;
+  final String network;
+  final String phone;
+  final String? failureReason;
+  final DateTime? createdAt;
+  final DateTime? settledAt;
+
+  factory PayoutEntry.fromJson(Map<String, dynamic> j) => PayoutEntry(
+        id: j['id'] as String? ?? '',
+        amountCents: (j['amountCents'] as num?)?.toInt() ?? 0,
+        netCents: (j['netCents'] as num?)?.toInt() ?? 0,
+        status: j['status'] as String? ?? 'PENDING',
+        reference: j['reference'] as String? ?? '',
+        network: j['network'] as String? ?? '',
+        phone: j['phone'] as String? ?? '',
+        failureReason: j['failureReason'] as String?,
+        createdAt: DateTime.tryParse(j['createdAt']?.toString() ?? ''),
+        settledAt: DateTime.tryParse(j['settledAt']?.toString() ?? ''),
+      );
+}
+
+class PayoutRepository {
+  PayoutRepository(this._api);
+  final ApiClient _api;
+
+  Future<PayoutStatus> getStatus() => _api.get(
+        '/payout/status',
+        parse: (d) => PayoutStatus.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<PayoutConfig> updateConfig(Map<String, dynamic> patch) => _api.put(
+        '/payout/config',
+        body: patch,
+        parse: (d) => PayoutConfig.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<PayoutConfig> registerMomo({
+    required String network,
+    required String phone,
+    required String accountName,
+  }) =>
+      _api.post(
+        '/payout/momo',
+        body: {'network': network, 'phone': phone, 'accountName': accountName},
+        parse: (d) => PayoutConfig.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<List<PayoutEntry>> listPayouts() => _api.get(
+        '/payout/payouts',
+        parse: (d) => ((d as Map<String, dynamic>)['items'] as List? ?? const [])
+            .map((e) => PayoutEntry.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+final payoutRepositoryProvider = Provider<PayoutRepository>(
+  (ref) => PayoutRepository(ref.watch(apiClientProvider)),
+);
+
+final payoutStatusProvider = FutureProvider.autoDispose<PayoutStatus>(
+  (ref) => ref.watch(payoutRepositoryProvider).getStatus(),
+);
+
+final payoutHistoryProvider = FutureProvider.autoDispose<List<PayoutEntry>>(
+  (ref) => ref.watch(payoutRepositoryProvider).listPayouts(),
+);

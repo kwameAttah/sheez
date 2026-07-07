@@ -1,0 +1,529 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/async_value_view.dart';
+import '../data/payout_repository.dart';
+
+/// Tenant admin config for Automatic Payouts. The tenant's online orders are
+/// collected into the central gateway; the balance is then transferred to the
+/// owner's mobile-money account on a schedule. Only works when the tenant
+/// collects centrally (own-Paystack-key tenants keep their own money).
+class PayoutSettingsPage extends ConsumerWidget {
+  const PayoutSettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(payoutStatusProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Automatic payouts')),
+      body: AsyncValueView<PayoutStatus>(
+        value: status,
+        onRetry: () => ref.invalidate(payoutStatusProvider),
+        data: (s) => _Editor(status: s),
+      ),
+    );
+  }
+}
+
+String _money(int cents) => 'GH₵${(cents / 100).toStringAsFixed(2)}';
+
+const _networks = <(String, String)>[
+  ('MTN', 'MTN Mobile Money'),
+  ('VOD', 'Telecel / Vodafone Cash'),
+  ('ATL', 'AirtelTigo Money'),
+];
+
+class _Editor extends ConsumerStatefulWidget {
+  const _Editor({required this.status});
+  final PayoutStatus status;
+
+  @override
+  ConsumerState<_Editor> createState() => _EditorState();
+}
+
+class _EditorState extends ConsumerState<_Editor> {
+  late bool _enabled = widget.status.config.enabled;
+  late String _cadence = widget.status.config.schedule.cadence;
+  late int _hourOfDay = widget.status.config.schedule.hourOfDay;
+  late final _everyHoursCtrl = TextEditingController(
+      text: widget.status.config.schedule.everyHours.toString());
+  late final _feeCtrl = TextEditingController(
+      text: widget.status.config.platformFeePercent.toString());
+  late final _minCtrl = TextEditingController(
+      text: (widget.status.config.minPayoutCents / 100).toStringAsFixed(2));
+
+  bool _saving = false;
+  bool _showMomoForm = false;
+
+  PayoutConfig get _config => widget.status.config;
+  bool get _canUse => widget.status.collectsCentrally;
+  bool get _hasMomo => _config.momo != null;
+
+  @override
+  void dispose() {
+    _everyHoursCtrl.dispose();
+    _feeCtrl.dispose();
+    _minCtrl.dispose();
+    super.dispose();
+  }
+
+  void _toast(String msg, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: error ? AppColors.danger : null,
+    ));
+  }
+
+  Future<void> _save() async {
+    if (_enabled && !_hasMomo) {
+      _toast('Add a mobile-money payout number before turning payouts on', error: true);
+      return;
+    }
+    final everyHours = int.tryParse(_everyHoursCtrl.text.trim()) ?? 6;
+    final fee = num.tryParse(_feeCtrl.text.trim()) ?? 0;
+    final minGhs = num.tryParse(_minCtrl.text.trim()) ?? 0;
+    setState(() => _saving = true);
+    try {
+      await ref.read(payoutRepositoryProvider).updateConfig({
+        'enabled': _enabled,
+        'schedule': {
+          'cadence': _cadence,
+          'everyHours': everyHours,
+          'hourOfDay': _hourOfDay,
+        },
+        'platformFeePercent': fee,
+        'minPayoutCents': (minGhs * 100).round(),
+      });
+      ref.invalidate(payoutStatusProvider);
+      _toast('Payout settings saved');
+    } on ApiException catch (e) {
+      _toast(e.message, error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          children: [
+            if (!_canUse) ...[
+              _banner(
+                icon: Icons.info_outline_rounded,
+                color: AppColors.danger,
+                text:
+                    'Automatic payouts need your online orders to be collected through the '
+                    'central GoFoodBase gateway. This account is using its own Paystack keys, '
+                    'so there is nothing for us to pay out. Contact support to switch.',
+              ),
+              const SizedBox(height: 20),
+            ],
+
+            // Balance
+            AppCard(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _stat('Pending balance',
+                        _money(widget.status.balance.pendingCents)),
+                  ),
+                  Container(width: 1, height: 34, color: AppColors.charcoal200),
+                  Expanded(
+                    child: _stat('Paid out (lifetime)',
+                        _money(widget.status.balance.lifetimePaidCents)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Payout destination
+            Text('Payout account', style: AppTypography.display(size: 18)),
+            const SizedBox(height: 4),
+            const Text(
+              'The mobile-money account your collected money is transferred to.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+            ),
+            const SizedBox(height: 12),
+            if (_hasMomo && !_showMomoForm)
+              AppCard(
+                child: Row(
+                  children: [
+                    const Icon(Icons.account_balance_wallet_rounded,
+                        color: AppColors.brand600),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${_config.momo!.accountName} · ${_config.momo!.network}',
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 2),
+                          Text(_config.momo!.phone,
+                              style: const TextStyle(
+                                  fontSize: 12.5, color: AppColors.charcoal500)),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _showMomoForm = true),
+                      child: const Text('Change'),
+                    ),
+                  ],
+                ),
+              )
+            else if (!_showMomoForm)
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _showMomoForm = true),
+                icon: const Icon(Icons.add),
+                label: const Text('Add payout number'),
+              ),
+            if (_showMomoForm) _MomoForm(onDone: () => setState(() => _showMomoForm = false)),
+            const SizedBox(height: 24),
+
+            // Enable
+            Text('Schedule', style: AppTypography.display(size: 18)),
+            const SizedBox(height: 12),
+            AppCard(
+              child: SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Enable automatic payouts'),
+                subtitle: const Text(
+                  'Off by default. Requires a payout number and central collection.',
+                  style: TextStyle(fontSize: 12),
+                ),
+                value: _enabled,
+                activeThumbColor: AppColors.brand500,
+                onChanged: (_canUse && _hasMomo)
+                    ? (v) => setState(() => _enabled = v)
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Cadence
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('How often to pay out',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: _cadence,
+                    decoration: const InputDecoration(border: OutlineInputBorder()),
+                    items: const [
+                      DropdownMenuItem(value: 'DAILY', child: Text('Once a day')),
+                      DropdownMenuItem(
+                          value: 'EVERY_N_HOURS', child: Text('Every N hours')),
+                    ],
+                    onChanged: (v) => setState(() => _cadence = v ?? 'DAILY'),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_cadence == 'DAILY')
+                    DropdownButtonFormField<int>(
+                      initialValue: _hourOfDay,
+                      decoration: const InputDecoration(
+                        labelText: 'Hour of day (24h, GMT)',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        for (var h = 0; h < 24; h++)
+                          DropdownMenuItem(
+                              value: h, child: Text('${h.toString().padLeft(2, '0')}:00')),
+                      ],
+                      onChanged: (v) => setState(() => _hourOfDay = v ?? 0),
+                    )
+                  else
+                    TextField(
+                      controller: _everyHoursCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Interval in hours (1–168)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Fee + minimum
+            Text('Amounts', style: AppTypography.display(size: 18)),
+            const SizedBox(height: 12),
+            AppCard(
+              child: Column(
+                children: [
+                  TextField(
+                    controller: _feeCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Platform fee kept (%)',
+                      helperText: '0 pays the whole amount to the owner',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _minCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Minimum payout (GH₵)',
+                      helperText: 'Balances below this wait for the next run',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            const _HistorySection(),
+          ],
+        ),
+
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 16,
+          child: SizedBox(
+            height: 50,
+            child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Save changes'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _stat(String label, String value) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label,
+              style: const TextStyle(fontSize: 12, color: AppColors.charcoal500)),
+          const SizedBox(height: 4),
+          Text(value, style: AppTypography.display(size: 20)),
+        ],
+      );
+
+  Widget _banner({required IconData icon, required Color color, required String text}) =>
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(text,
+                  style: TextStyle(
+                      fontSize: 12.5, fontWeight: FontWeight.w600, color: color)),
+            ),
+          ],
+        ),
+      );
+}
+
+class _MomoForm extends ConsumerStatefulWidget {
+  const _MomoForm({required this.onDone});
+  final VoidCallback onDone;
+
+  @override
+  ConsumerState<_MomoForm> createState() => _MomoFormState();
+}
+
+class _MomoFormState extends ConsumerState<_MomoForm> {
+  String _network = _networks.first.$1;
+  final _phoneCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _phoneCtrl.dispose();
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(payoutRepositoryProvider).registerMomo(
+            network: _network,
+            phone: _phoneCtrl.text.trim(),
+            accountName: _nameCtrl.text.trim(),
+          );
+      ref.invalidate(payoutStatusProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Payout account saved')),
+        );
+        widget.onDone();
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: AppColors.danger),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DropdownButtonFormField<String>(
+            initialValue: _network,
+            decoration: const InputDecoration(
+              labelText: 'Network',
+              border: OutlineInputBorder(),
+            ),
+            items: [
+              for (final n in _networks)
+                DropdownMenuItem(value: n.$1, child: Text(n.$2)),
+            ],
+            onChanged: (v) => setState(() => _network = v ?? _networks.first.$1),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _phoneCtrl,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(
+              labelText: 'Mobile-money number',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _nameCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Account name',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              TextButton(onPressed: _saving ? null : widget.onDone, child: const Text('Cancel')),
+              const Spacer(),
+              FilledButton(
+                onPressed: _saving ? null : _submit,
+                child: _saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Text('Verify & save'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistorySection extends ConsumerWidget {
+  const _HistorySection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final history = ref.watch(payoutHistoryProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Recent payouts', style: AppTypography.display(size: 18)),
+        const SizedBox(height: 12),
+        history.when(
+          loading: () => const Center(child: Padding(
+            padding: EdgeInsets.all(16),
+            child: CircularProgressIndicator(),
+          )),
+          error: (_, __) => const Text('Could not load payout history',
+              style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500)),
+          data: (items) {
+            if (items.isEmpty) {
+              return const Text('No payouts yet.',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500));
+            }
+            return Column(
+              children: [
+                for (final p in items) ...[
+                  AppCard(
+                    child: Row(
+                      children: [
+                        _statusDot(p.status),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_money(p.amountCents),
+                                  style: const TextStyle(fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${p.network} · ${p.phone}'
+                                '${p.failureReason != null ? ' · ${p.failureReason}' : ''}',
+                                style: const TextStyle(
+                                    fontSize: 12, color: AppColors.charcoal500),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(p.status,
+                            style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: _statusColor(p.status))),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Color _statusColor(String s) => switch (s) {
+        'SUCCESS' => AppColors.success,
+        'FAILED' || 'REVERSED' => AppColors.danger,
+        _ => AppColors.charcoal500,
+      };
+
+  Widget _statusDot(String s) => Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(color: _statusColor(s), shape: BoxShape.circle),
+      );
+}

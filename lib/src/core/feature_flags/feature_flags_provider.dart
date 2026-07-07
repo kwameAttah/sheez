@@ -56,6 +56,17 @@ final privateOrderingEntitledProvider = Provider<bool>((ref) {
       );
 });
 
+/// Whether this tenant is entitled to Automatic Payouts (central collect →
+/// scheduled momo transfer) — mirrors the server `payouts` platform feature.
+/// Defaults to `false` while flags load / on failure, so the settings entry
+/// stays hidden until entitlement is known (opt-in module).
+final payoutsEntitledProvider = Provider<bool>((ref) {
+  return ref.watch(featureFlagsProvider).maybeWhen(
+        data: (flags) => flags['payouts'] ?? false,
+        orElse: () => false,
+      );
+});
+
 /// Entitlement lookup for the default-ON module flags (gifts, feedback, SMS
 /// marketing, delivery, kitchen, finance). Unlike the opt-in
 /// [privateOrderingEntitledProvider], these default to `true` while the flags

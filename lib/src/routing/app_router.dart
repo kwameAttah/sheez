@@ -56,6 +56,7 @@ import '../features/branches/presentation/branches_settings_page.dart';
 import '../features/settings/presentation/receipt_settings_page.dart';
 import '../features/settings/presentation/online_ordering_settings_page.dart';
 import '../features/settings/presentation/payment_settings_page.dart';
+import '../features/payouts/presentation/payout_settings_page.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/subscription/presentation/subscription_page.dart';
 import '../features/splash/presentation/splash_page.dart';
@@ -212,6 +213,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/settings/payments',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: PaymentSettingsPage())),
+          GoRoute(
+              path: '/settings/payouts',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: PayoutSettingsPage())),
           GoRoute(
               path: '/settings/subscription',
               pageBuilder: (_, __) =>
