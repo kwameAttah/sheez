@@ -82,6 +82,7 @@ class PreOrderConfig {
     required this.paystackPublicKey,
     required this.deliveryZones,
     required this.checkoutForm,
+    this.onlineProcessingFeePercent = 0,
   });
 
   final PreOrderStore store;
@@ -91,6 +92,9 @@ class PreOrderConfig {
   final String? paystackPublicKey;
   final List<DeliveryZone> deliveryZones;
   final CheckoutFormConfig checkoutForm;
+
+  /// Online processing fee (%) added to the total when paying online. 0 = none.
+  final double onlineProcessingFeePercent;
 
   /// Online payment is offered only when enabled AND a public key exists —
   /// mirrors the web page's `onlinePayEnabled && paystackPublicKey`.
@@ -109,6 +113,8 @@ class PreOrderConfig {
             asMapList(j['deliveryZones']).map(DeliveryZone.fromJson).toList(),
         checkoutForm: CheckoutFormConfig.fromJson(
             (j['checkoutForm'] as Map<String, dynamic>?) ?? const {}),
+        onlineProcessingFeePercent:
+            (j['onlineProcessingFeePercent'] as num?)?.toDouble() ?? 0,
       );
 }
 

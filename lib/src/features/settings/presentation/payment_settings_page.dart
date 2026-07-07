@@ -6,29 +6,24 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
-import '../../../models/sms.dart';
-import '../../../models/store_settings.dart';
-import '../../sms/data/sms_repository.dart';
-import '../data/settings_repository.dart';
+import '../data/payment_config_repository.dart';
 
-/// Admin config for accepting online payments (Paystack) on the public
-/// storefront: the per-tenant **enable** switch (`onlinePayEnabled` store
-/// setting) plus a read-only status of the keys that resolve. The Paystack
-/// keys themselves are managed by platform staff in the System console
-/// (SYSTEM_ADMIN-only) — owners see status here, never the keys. The
-/// storefront only offers "Pay now" once payments are enabled AND usable keys
-/// resolve — enforced by the server's `/branding` endpoint.
+/// Admin config for accepting online payments (Paystack):
+///   - the online-pay enable switch,
+///   - the collecting account: the tenant's OWN Paystack keys, or GoFoodBase's
+///     CENTRAL gateway (which enables the automatic-payout sweep),
+///   - the online processing fee (%) added to the customer's charge.
 class PaymentSettingsPage extends ConsumerWidget {
   const PaymentSettingsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(storeSettingsProvider);
+    final status = ref.watch(paymentSettingsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Payments')),
-      body: AsyncValueView<StoreSettings>(
-        value: settings,
-        onRetry: () => ref.invalidate(storeSettingsProvider),
+      body: AsyncValueView<PaymentSettings>(
+        value: status,
+        onRetry: () => ref.invalidate(paymentSettingsProvider),
         data: (s) => _Editor(settings: s),
       ),
     );
@@ -37,7 +32,7 @@ class PaymentSettingsPage extends ConsumerWidget {
 
 class _Editor extends ConsumerStatefulWidget {
   const _Editor({required this.settings});
-  final StoreSettings settings;
+  final PaymentSettings settings;
 
   @override
   ConsumerState<_Editor> createState() => _EditorState();
@@ -45,34 +40,72 @@ class _Editor extends ConsumerStatefulWidget {
 
 class _EditorState extends ConsumerState<_Editor> {
   late bool _enabled = widget.settings.onlinePayEnabled;
+  late String _mode = widget.settings.paystackMode; // 'OWN' | 'CENTRAL'
+  late final _feeCtrl = TextEditingController(
+      text: widget.settings.onlineProcessingFeePercent.toString());
+  final _publicKeyCtrl = TextEditingController();
+  final _secretKeyCtrl = TextEditingController();
   bool _saving = false;
+  bool _savingAccount = false;
+
+  PaymentSettings get _s => widget.settings;
+
+  @override
+  void dispose() {
+    _feeCtrl.dispose();
+    _publicKeyCtrl.dispose();
+    _secretKeyCtrl.dispose();
+    super.dispose();
+  }
+
+  void _toast(String msg, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: error ? AppColors.danger : null,
+    ));
+  }
 
   Future<void> _save() async {
+    final fee = double.tryParse(_feeCtrl.text.trim()) ?? 0;
     setState(() => _saving = true);
     try {
-      await ref
-          .read(settingsRepositoryProvider)
-          .update({'onlinePayEnabled': _enabled});
-      ref.invalidate(storeSettingsProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Payment settings saved')),
-        );
-      }
+      await ref.read(paymentConfigRepositoryProvider).update(
+            onlinePayEnabled: _enabled,
+            onlineProcessingFeePercent: fee,
+          );
+      ref.invalidate(paymentSettingsProvider);
+      _toast('Payment settings saved');
     } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: AppColors.danger),
-        );
-      }
+      _toast(e.message, error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
+  Future<void> _saveAccount() async {
+    setState(() => _savingAccount = true);
+    try {
+      await ref.read(paymentConfigRepositoryProvider).setMode(
+            mode: _mode,
+            paystackPublicKey: _publicKeyCtrl.text.trim(),
+            paystackSecretKey: _secretKeyCtrl.text.trim(),
+          );
+      _publicKeyCtrl.clear();
+      _secretKeyCtrl.clear();
+      ref.invalidate(paymentSettingsProvider);
+      _toast(_mode == 'OWN'
+          ? 'Now collecting into your own Paystack account'
+          : 'Now collecting through the GoFoodBase account');
+    } on ApiException catch (e) {
+      _toast(e.message, error: true);
+    } finally {
+      if (mounted) setState(() => _savingAccount = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final config = ref.watch(smsConfigProvider);
     return Stack(
       children: [
         ListView(
@@ -90,9 +123,11 @@ class _EditorState extends ConsumerState<_Editor> {
               child: SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Enable online payments (Paystack)'),
-                subtitle: const Text(
-                  'Off by default. Requires payment keys (see status below).',
-                  style: TextStyle(fontSize: 12),
+                subtitle: Text(
+                  _s.onlinePaymentsReady
+                      ? 'Payment keys are configured below.'
+                      : 'Set up a payment account below first.',
+                  style: const TextStyle(fontSize: 12),
                 ),
                 value: _enabled,
                 activeThumbColor: AppColors.brand500,
@@ -101,27 +136,105 @@ class _EditorState extends ConsumerState<_Editor> {
             ),
             const SizedBox(height: 24),
 
-            Text('Payment keys', style: AppTypography.display(size: 18)),
+            // ---- Collecting account (own vs central) ----
+            Text('Payment account', style: AppTypography.display(size: 18)),
             const SizedBox(height: 4),
             const Text(
-              'Paystack keys are managed by GoFoodBase support. Contact support '
-              'to set up or change where your money is routed.',
+              'Where your online payments are collected.',
               style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
             ),
             const SizedBox(height: 12),
-            config.when(
-              loading: () => const _StatusChip(
-                icon: Icons.hourglass_empty_rounded,
-                label: 'Checking payment status…',
-                color: AppColors.charcoal500,
+            _modeCard(
+              value: 'CENTRAL',
+              title: "Use GoFoodBase's account",
+              subtitle:
+                  'We collect the payment and automatically transfer it to your mobile-money '
+                  'account on your schedule (see Automatic payouts).',
+            ),
+            const SizedBox(height: 10),
+            _modeCard(
+              value: 'OWN',
+              title: 'Use my own Paystack account',
+              subtitle:
+                  'Money lands directly in your Paystack account. No automatic payout is needed.',
+            ),
+            if (_mode == 'OWN') ...[
+              const SizedBox(height: 12),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_s.hasOwnPaystackKeys)
+                      const Text(
+                        'Your keys are on file. Leave the fields blank to keep them, or paste new '
+                        'keys to replace.',
+                        style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                      )
+                    else
+                      const Text(
+                        'Paste your Paystack public and secret keys (from your Paystack dashboard).',
+                        style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                      ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _publicKeyCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Public key (pk_...)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _secretKeyCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Secret key (sk_...)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              error: (_, __) => const SizedBox.shrink(),
-              data: _statusChip,
+            ],
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 46,
+              child: OutlinedButton(
+                onPressed: _savingAccount ? null : _saveAccount,
+                child: _savingAccount
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Save payment account'),
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // ---- Online processing fee ----
+            Text('Online processing fee', style: AppTypography.display(size: 18)),
+            const SizedBox(height: 4),
+            const Text(
+              'A percentage added on top of the cart total when the customer pays online. '
+              'The customer sees a notice and the fee at checkout.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              child: TextField(
+                controller: _feeCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Processing fee (%)',
+                  helperText: 'e.g. 1 for 1%. Use 0 for no fee.',
+                  border: OutlineInputBorder(),
+                ),
+              ),
             ),
           ],
         ),
 
-        // Save bar.
         Positioned(
           left: 16,
           right: 16,
@@ -134,8 +247,7 @@ class _EditorState extends ConsumerState<_Editor> {
                   ? const SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
                   : const Text('Save changes'),
             ),
@@ -145,56 +257,47 @@ class _EditorState extends ConsumerState<_Editor> {
     );
   }
 
-  Widget _statusChip(SmsConfig config) {
-    if (config.onlinePaymentsReady) {
-      return _StatusChip(
-        icon: Icons.check_circle_rounded,
-        color: AppColors.success,
-        label: config.onlinePaymentsOwnKeys
-            ? 'Configured — using your own Paystack keys'
-            : 'Configured — using the platform gateway',
-      );
-    }
-    return const _StatusChip(
-      icon: Icons.error_outline_rounded,
-      color: AppColors.danger,
-      label: 'No Paystack keys yet — contact support to accept payments',
-    );
-  }
-}
-
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(label,
-                style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: color)),
+  Widget _modeCard({
+    required String value,
+    required String title,
+    required String subtitle,
+  }) {
+    final selected = _mode == value;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => setState(() => _mode = value),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.brand500.withValues(alpha: 0.06) : null,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.brand500 : AppColors.charcoal200,
+            width: selected ? 1.5 : 1,
           ),
-        ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+              color: selected ? AppColors.brand500 : AppColors.charcoal400,
+              size: 20,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text(subtitle,
+                      style: const TextStyle(fontSize: 12, color: AppColors.charcoal500)),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

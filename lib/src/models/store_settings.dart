@@ -85,6 +85,7 @@ class StoreSettings {
     this.customerDisplayEnabled = false,
     this.deliveryStatusSmsEnabled = false,
     this.onlinePayEnabled = false,
+    this.onlineProcessingFeePercent = 0,
     this.publicShowOrdering = true,
     this.publicShowFeedback = true,
     this.publicShowGift = true,
@@ -182,6 +183,7 @@ class StoreSettings {
   /// and the storefront only offers "Pay now" once this is on AND usable keys
   /// resolve (tenant's own or the platform gateway). See the branding endpoint.
   final bool onlinePayEnabled;
+  final double onlineProcessingFeePercent;
 
   /// Storefront landing options — which action cards the public `/order/:slug`
   /// page shows. Feedback/gift/buckets are additionally gated by platform
@@ -251,6 +253,8 @@ class StoreSettings {
         customerDisplayEnabled: asBool(json['customerDisplayEnabled']),
         deliveryStatusSmsEnabled: asBool(json['deliveryStatusSmsEnabled']),
         onlinePayEnabled: asBool(json['onlinePayEnabled']),
+        onlineProcessingFeePercent:
+            (json['onlineProcessingFeePercent'] as num?)?.toDouble() ?? 0,
         publicShowOrdering: asBool(json['publicShowOrdering'], true),
         publicShowFeedback: asBool(json['publicShowFeedback'], true),
         publicShowGift: asBool(json['publicShowGift'], true),
@@ -314,6 +318,7 @@ class StoreSettings {
         customerDisplayEnabled: customerDisplayEnabled,
         deliveryStatusSmsEnabled: deliveryStatusSmsEnabled,
         onlinePayEnabled: onlinePayEnabled,
+        onlineProcessingFeePercent: onlineProcessingFeePercent,
         publicShowOrdering: publicShowOrdering ?? this.publicShowOrdering,
         publicShowFeedback: publicShowFeedback ?? this.publicShowFeedback,
         publicShowGift: publicShowGift ?? this.publicShowGift,

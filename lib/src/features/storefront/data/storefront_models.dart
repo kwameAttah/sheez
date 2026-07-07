@@ -147,12 +147,16 @@ class StoreBranding {
     this.onlinePayEnabled = false,
     this.paystackGatewayEnabled = false,
     this.paystackPublicKey,
+    this.onlineProcessingFeePercent = 0,
   });
 
   final String name;
   final String currencySymbol;
   final String? phone;
   final String? logo;
+
+  /// Online processing fee (%) added to the total when paying online. 0 = none.
+  final double onlineProcessingFeePercent;
 
   /// Tenant brand colour as a `#RRGGBB` hex string (or null → storefront uses
   /// its default terracotta). Kept as a String here to keep this data layer
@@ -177,6 +181,8 @@ class StoreBranding {
         onlinePayEnabled: asBool(json['onlinePayEnabled']),
         paystackGatewayEnabled: asBool(json['paystackGatewayEnabled']),
         paystackPublicKey: asStringOrNull(json['paystackPublicKey']),
+        onlineProcessingFeePercent:
+            (json['onlineProcessingFeePercent'] as num?)?.toDouble() ?? 0,
       );
 }
 

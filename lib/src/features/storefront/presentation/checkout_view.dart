@@ -280,8 +280,14 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     final deliveryFee = _orderType == StoreOrderType.delivery
         ? (selectedZone?.deliveryFee ?? 0)
         : 0.0;
-    final total =
+    final goodsTotal =
         (cart.subtotal - _discount).clamp(0, double.infinity).toDouble() + deliveryFee;
+    // Online processing fee — added only when the customer is paying online.
+    final feePercent = branding?.onlineProcessingFeePercent ?? 0;
+    final payingOnline = _payMethod == PayMethod.paystack;
+    final processingFee =
+        (payingOnline && feePercent > 0) ? goodsTotal * feePercent / 100 : 0.0;
+    final total = goodsTotal + processingFee;
 
     if (cart.isEmpty) {
       return _EmptyCheckout(onBack: widget.onBack);
@@ -327,7 +333,8 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               if (canPayOnline) _paymentCard(),
               if (canPayOnline) const SizedBox(height: 14),
               _summaryCard(cart, symbol, total, deliveryFee,
-                  _orderType == StoreOrderType.delivery ? selectedZone?.name : null),
+                  _orderType == StoreOrderType.delivery ? selectedZone?.name : null,
+                  processingFee, feePercent),
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Text(_error!, style: Sf.body(13.5, color: Sf.danger)),
@@ -807,7 +814,10 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
   }
 
   Widget _summaryCard(StoreCartState cart, String symbol, double total,
-      double deliveryFee, String? zoneName) {
+      double deliveryFee, String? zoneName, double processingFee, double feePercent) {
+    final feeLabel = feePercent > 0
+        ? 'Online processing fee (${_trimPct(feePercent)}%)'
+        : 'Online processing fee';
     return SfCard(
       child: Column(
         children: [
@@ -817,6 +827,7 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
           if (deliveryFee > 0)
             _summaryRow(zoneName != null ? 'Delivery · $zoneName' : 'Delivery',
                 _money(deliveryFee, symbol)),
+          if (processingFee > 0) _summaryRow(feeLabel, _money(processingFee, symbol)),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Divider(height: 1, color: Sf.cream100),
@@ -828,10 +839,21 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               SfPriceText(total, symbol: symbol, size: 22),
             ],
           ),
+          if (processingFee > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              'A ${_trimPct(feePercent)}% online processing fee is added when paying online.',
+              style: Sf.body(11.5, color: Sf.ink600),
+            ),
+          ],
         ],
       ),
     );
   }
+
+  /// Render a percent without a trailing ".0" (1.0 → "1", 1.5 → "1.5").
+  String _trimPct(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
 
   Widget _summaryRow(String label, String value, {Color? color}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),

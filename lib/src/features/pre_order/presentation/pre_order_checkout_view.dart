@@ -348,7 +348,14 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
     final cart = ref.watch(preOrderCartProvider);
     // Each delivery day is its own delivery, so the fee is charged per day.
     final feeDays = _isDelivery ? cart.orderedDates.length : 0;
-    final total = cart.grandSubtotal + _deliveryFee * feeDays;
+    final goodsTotal = cart.grandSubtotal + _deliveryFee * feeDays;
+    // Online processing fee — added only when paying online.
+    final payingOnline =
+        _payMethod == PreOrderPayMethod.paystack && _config.canPayOnline;
+    final feePercent = _config.onlineProcessingFeePercent;
+    final processingFee =
+        (payingOnline && feePercent > 0) ? goodsTotal * feePercent / 100 : 0.0;
+    final total = goodsTotal + processingFee;
 
     if (cart.isEmpty) {
       return _EmptyCheckout(onBack: widget.onBack);
@@ -395,7 +402,7 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
                       _paymentCard(),
                     ],
                     const SizedBox(height: 14),
-                    _summaryCard(cart, total),
+                    _summaryCard(cart, total, processingFee, feePercent),
                     if (_formError != null) ...[
                       const SizedBox(height: 12),
                       Row(
@@ -862,10 +869,14 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
     );
   }
 
-  Widget _summaryCard(PreOrderCartState cart, double total) {
+  Widget _summaryCard(
+      PreOrderCartState cart, double total, double processingFee, double feePercent) {
     final feeDays = _isDelivery ? cart.orderedDates.length : 0;
     final fee = _deliveryFee * feeDays;
     final multi = cart.orderedDates.length > 1;
+    final pctLabel = feePercent == feePercent.roundToDouble()
+        ? feePercent.toStringAsFixed(0)
+        : feePercent.toString();
     return SfCard(
       child: Column(
         children: [
@@ -875,6 +886,8 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
                 (_selectedZone != null ? 'Delivery · ${_selectedZone!.name}' : 'Delivery') +
                     (multi ? ' (× $feeDays days)' : ''),
                 _money(fee)),
+          if (processingFee > 0)
+            _summaryRow('Online processing fee ($pctLabel%)', _money(processingFee)),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Divider(height: 1, color: Sf.cream100),
@@ -887,6 +900,13 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
               SfPriceText(total, symbol: _symbol, size: 22),
             ],
           ),
+          if (processingFee > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              'A $pctLabel% online processing fee is added when paying online.',
+              style: Sf.body(11.5, color: Sf.ink600),
+            ),
+          ],
         ],
       ),
     );
