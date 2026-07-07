@@ -260,6 +260,35 @@ enum IngredientUnit {
       .firstWhere((e) => e.wire == v, orElse: () => IngredientUnit.pcs);
 }
 
+/// Optional grouping bucket for a kitchen ingredient (Proteins, Packaging, …).
+/// Nullable on the model — an ingredient may be uncategorized, so [fromWire]
+/// returns null (not a fallback value) for a missing/unknown wire value.
+enum IngredientCategory {
+  protein('PROTEIN', 'Proteins'),
+  seafood('SEAFOOD', 'Fish & Seafood'),
+  produce('PRODUCE', 'Produce'),
+  staples('STAPLES', 'Grains, Beans & Staples'),
+  dairy('DAIRY', 'Dairy & Eggs'),
+  condiments('CONDIMENTS', 'Condiments & Sauces'),
+  pantry('PANTRY', 'Pantry & Canned'),
+  beverage('BEVERAGE', 'Beverage & Boba'),
+  prepared('PREPARED', 'Prepared Items'),
+  packaging('PACKAGING', 'Packaging'),
+  disposables('DISPOSABLES', 'Disposables');
+
+  const IngredientCategory(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static IngredientCategory? fromWire(String? v) {
+    if (v == null) return null;
+    for (final c in IngredientCategory.values) {
+      if (c.wire == v) return c;
+    }
+    return null;
+  }
+}
+
 enum PrepItemStatus {
   active('ACTIVE', 'Active'),
   depleted('DEPLETED', 'Depleted'),

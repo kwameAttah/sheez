@@ -11,11 +11,19 @@ import '../../../../models/enums.dart';
 import '../../../../models/kitchen.dart';
 import '../../data/kitchen_repository.dart';
 
-class IngredientsTab extends ConsumerWidget {
+class IngredientsTab extends ConsumerStatefulWidget {
   const IngredientsTab({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<IngredientsTab> createState() => _IngredientsTabState();
+}
+
+class _IngredientsTabState extends ConsumerState<IngredientsTab> {
+  // null = show all categories.
+  IngredientCategory? _filter;
+
+  @override
+  Widget build(BuildContext context) {
     final ingredients = ref.watch(ingredientsProvider);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
@@ -32,39 +40,90 @@ class IngredientsTab extends ConsumerWidget {
           message: 'Add the raw ingredients you buy and their unit cost.',
           icon: Icons.egg_alt_outlined,
         ),
-        data: (page) => ListView.separated(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
-          itemCount: page.items.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (_, i) {
-            final ing = page.items[i];
-            return ListTile(
-              tileColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: const BorderSide(color: AppColors.cream100),
-              ),
-              onTap: () => _detail(context, ing),
-              title: Text(ing.name,
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text(
-                  'per ${ing.unit.label} · tap for stock & purchases'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  MoneyText(ing.costPerUnit, size: 14),
-                  IconButton(
-                    icon: const Icon(Icons.edit_outlined, size: 20),
-                    onPressed: () => _edit(context, ref, existing: ing),
+        data: (page) {
+          // Categories actually present, in enum order, for the filter chips.
+          final present = <IngredientCategory>{
+            for (final i in page.items)
+              if (i.category != null) i.category!,
+          };
+          final chips = IngredientCategory.values
+              .where(present.contains)
+              .toList(growable: false);
+          // Reset a filter that no longer matches anything (e.g. after edits).
+          if (_filter != null && !present.contains(_filter)) _filter = null;
+
+          final items = _filter == null
+              ? page.items
+              : page.items.where((i) => i.category == _filter).toList();
+
+          return Column(
+            children: [
+              if (chips.isNotEmpty)
+                SizedBox(
+                  height: 52,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+                    children: [
+                      _catChip('All', _filter == null,
+                          () => setState(() => _filter = null)),
+                      for (final c in chips)
+                        _catChip(c.label, _filter == c,
+                            () => setState(() => _filter = c)),
+                    ],
                   ),
-                ],
+                ),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) {
+                    final ing = items[i];
+                    final cat = ing.category?.label;
+                    return ListTile(
+                      tileColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: const BorderSide(color: AppColors.cream100),
+                      ),
+                      onTap: () => _detail(context, ing),
+                      title: Text(ing.name,
+                          style:
+                              const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(cat == null
+                          ? 'per ${ing.unit.label} · tap for stock & purchases'
+                          : '$cat · per ${ing.unit.label} · tap for stock'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          MoneyText(ing.costPerUnit, size: 14),
+                          IconButton(
+                            icon: const Icon(Icons.edit_outlined, size: 20),
+                            onPressed: () =>
+                                _edit(context, ref, existing: ing),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
-            );
-          },
-        ),
+            ],
+          );
+        },
       ),
     );
   }
+
+  Widget _catChip(String label, bool selected, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          label: Text(label),
+          selected: selected,
+          onSelected: (_) => onTap(),
+        ),
+      );
 
   Future<void> _edit(BuildContext context, WidgetRef ref,
       {Ingredient? existing}) async {
@@ -439,6 +498,7 @@ class _IngredientEditorState extends ConsumerState<_IngredientEditor> {
   late final _cost = TextEditingController(
       text: widget.existing?.costPerUnit.toString() ?? '');
   late IngredientUnit _unit = widget.existing?.unit ?? IngredientUnit.kg;
+  late IngredientCategory? _category = widget.existing?.category;
   bool _saving = false;
   String? _error;
 
@@ -463,10 +523,16 @@ class _IngredientEditorState extends ConsumerState<_IngredientEditor> {
     try {
       if (widget.existing == null) {
         await repo.createIngredient(
-            name: _name.text.trim(), unit: _unit, costPerUnit: cost);
+            name: _name.text.trim(),
+            unit: _unit,
+            costPerUnit: cost,
+            category: _category);
       } else {
         await repo.updateIngredient(widget.existing!.id,
-            name: _name.text.trim(), unit: _unit, costPerUnit: cost);
+            name: _name.text.trim(),
+            unit: _unit,
+            costPerUnit: cost,
+            category: _category);
       }
       ref.invalidate(ingredientsProvider);
       if (mounted) Navigator.pop(context);
@@ -500,6 +566,23 @@ class _IngredientEditorState extends ConsumerState<_IngredientEditor> {
             controller: _name,
             decoration: const InputDecoration(labelText: 'Name'),
             textCapitalization: TextCapitalization.words,
+          ),
+          const SizedBox(height: 14),
+          InputDecorator(
+            decoration: const InputDecoration(labelText: 'Category'),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<IngredientCategory?>(
+                isExpanded: true,
+                value: _category,
+                items: [
+                  const DropdownMenuItem<IngredientCategory?>(
+                      value: null, child: Text('Uncategorized')),
+                  for (final c in IngredientCategory.values)
+                    DropdownMenuItem(value: c, child: Text(c.label)),
+                ],
+                onChanged: (v) => setState(() => _category = v),
+              ),
+            ),
           ),
           const SizedBox(height: 14),
           Row(

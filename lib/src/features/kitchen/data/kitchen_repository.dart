@@ -26,26 +26,47 @@ class KitchenRepository {
       );
 
   // ---- ingredients ----
-  Future<Paginated<Ingredient>> listIngredients({String? search, int page = 1}) =>
+  Future<Paginated<Ingredient>> listIngredients(
+          {String? search,
+          IngredientCategory? category,
+          int page = 1,
+          int limit = 200}) =>
       _api.getPaginated(
         '/ingredients',
-        query: {if (search != null && search.isNotEmpty) 'search': search, 'page': page, 'limit': 50},
+        query: {
+          if (search != null && search.isNotEmpty) 'search': search,
+          if (category != null) 'category': category.wire,
+          'page': page,
+          'limit': limit,
+        },
         parseItem: Ingredient.fromJson,
       );
 
   Future<Ingredient> createIngredient(
-          {required String name, required IngredientUnit unit, required double costPerUnit}) =>
+          {required String name,
+          required IngredientUnit unit,
+          required double costPerUnit,
+          IngredientCategory? category}) =>
       _api.post<Ingredient>('/ingredients',
-          body: {'name': name, 'unit': unit.wire, 'costPerUnit': costPerUnit},
+          body: {
+            'name': name,
+            'unit': unit.wire,
+            'costPerUnit': costPerUnit,
+            if (category != null) 'category': category.wire,
+          },
           parse: (d) => Ingredient.fromJson(d as Map<String, dynamic>));
 
   Future<Ingredient> updateIngredient(String id,
-          {String? name, IngredientUnit? unit, double? costPerUnit}) =>
+          {String? name,
+          IngredientUnit? unit,
+          double? costPerUnit,
+          IngredientCategory? category}) =>
       _api.put<Ingredient>('/ingredients/$id',
           body: {
             if (name != null) 'name': name,
             if (unit != null) 'unit': unit.wire,
             if (costPerUnit != null) 'costPerUnit': costPerUnit,
+            if (category != null) 'category': category.wire,
           },
           parse: (d) => Ingredient.fromJson(d as Map<String, dynamic>));
 

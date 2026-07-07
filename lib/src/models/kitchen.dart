@@ -42,6 +42,7 @@ class Ingredient {
     required this.unit,
     required this.costPerUnit,
     required this.isActive,
+    this.category,
   });
 
   final String id;
@@ -50,12 +51,16 @@ class Ingredient {
   final double costPerUnit;
   final bool isActive;
 
+  /// Optional grouping bucket; null = uncategorized.
+  final IngredientCategory? category;
+
   factory Ingredient.fromJson(Map<String, dynamic> json) => Ingredient(
         id: json['id'].toString(),
         name: (json['name'] ?? '').toString(),
         unit: IngredientUnit.fromWire(json['unit'] as String?),
         costPerUnit: asDouble(json['costPerUnit']),
         isActive: asBool(json['isActive'], true),
+        category: IngredientCategory.fromWire(json['category'] as String?),
       );
 }
 
