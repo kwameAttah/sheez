@@ -27,6 +27,7 @@ class ConfirmationView extends ConsumerStatefulWidget {
     required this.onTrack,
     required this.onOrderAgain,
     this.pendingPaymentReference,
+    this.paidJustNow = false,
   });
 
   final String slug;
@@ -36,6 +37,10 @@ class ConfirmationView extends ConsumerStatefulWidget {
 
   /// Non-null when a web Paystack payment is awaiting verification.
   final String? pendingPaymentReference;
+
+  /// True when the customer just returned from a Paystack checkout — leads the
+  /// success state with "Payment successful!" instead of "Order placed!".
+  final bool paidJustNow;
 
   @override
   ConsumerState<ConfirmationView> createState() => _ConfirmationViewState();
@@ -84,7 +89,9 @@ class _ConfirmationViewState extends ConsumerState<ConfirmationView> {
         );
 
     final pending = _pending;
-    final heading = pending ? 'Payment pending' : 'Order placed!';
+    final heading = pending
+        ? 'Payment pending'
+        : (widget.paidJustNow ? 'Payment successful!' : 'Order placed!');
     final subline = pending
         ? 'Complete your payment, then verify below.'
         : _successSubline(order.orderType);

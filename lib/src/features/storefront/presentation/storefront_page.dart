@@ -41,6 +41,7 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
   String? _pendingPaymentRef;
   String? _trackingNumber;
   bool _payRefHandled = false;
+  bool _paidJustNow = false;
 
   @override
   void initState() {
@@ -58,21 +59,50 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
     }
   }
 
-  /// Verify a Paystack redirect return, then open the order in tracking.
+  /// Verify a Paystack redirect return, fetch the order, and show the
+  /// confirmation ("Payment successful!") with a Track button. Falls back to the
+  /// pending "I've paid — verify" state if the payment isn't confirmed yet
+  /// (webhook lag), or to the tracking view if the order can't be loaded.
   Future<void> _handlePayRef(String payRef) async {
     if (_payRefHandled) return;
     _payRefHandled = true;
+    final repo = ref.read(storefrontRepositoryProvider);
+    final orderNumber = _orderNumberFromRef(payRef);
+
+    bool verified = false;
     try {
-      await ref
-          .read(storefrontRepositoryProvider)
-          .verifyPayment(widget.slug, payRef);
+      final result = await repo.verifyPayment(widget.slug, payRef);
+      verified = result.verified;
     } catch (_) {
-      // The server webhook reconciles it regardless; still open tracking.
+      // The server webhook reconciles it regardless.
     }
+
+    PublicOrderResponse? order;
+    try {
+      final t = await repo.trackOrder(widget.slug, orderNumber);
+      order = PublicOrderResponse(
+        orderId: '',
+        orderNumber: t.orderNumber,
+        status: t.status,
+        orderType: t.orderType,
+        total: t.total,
+        items: t.items,
+      );
+    } catch (_) {
+      // Couldn't load the order — fall back to the tracking view below.
+    }
+
     if (!mounted) return;
     setState(() {
-      _trackingNumber = _orderNumberFromRef(payRef);
-      _view = _View.tracking;
+      if (order != null) {
+        _confirmedOrder = order;
+        _pendingPaymentRef = verified ? null : payRef;
+        _paidJustNow = true;
+        _view = _View.confirmation;
+      } else {
+        _trackingNumber = orderNumber;
+        _view = _View.tracking;
+      }
     });
   }
 
@@ -154,6 +184,7 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
           slug: widget.slug,
           order: _confirmedOrder!,
           pendingPaymentReference: _pendingPaymentRef,
+          paidJustNow: _paidJustNow,
           onTrack: (orderNumber) {
             setState(() {
               _trackingNumber = orderNumber;
