@@ -136,6 +136,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => StorefrontPage(
           slug: state.pathParameters['slug']!,
           trackOrderNumber: state.uri.queryParameters['track'],
+          payRef: state.uri.queryParameters['payref'],
         ),
       ),
       // Link-only pre-ordering customer page; no auth, deep-linkable. Supports

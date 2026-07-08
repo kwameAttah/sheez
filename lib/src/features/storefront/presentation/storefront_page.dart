@@ -19,10 +19,15 @@ import 'tracking_view.dart';
 /// tracking, plus the gift and feedback sub-flows). No auth: the tenant is the
 /// `:slug` in the URL. A `?track=` query deep-links straight to tracking.
 class StorefrontPage extends ConsumerStatefulWidget {
-  const StorefrontPage({super.key, required this.slug, this.trackOrderNumber});
+  const StorefrontPage(
+      {super.key, required this.slug, this.trackOrderNumber, this.payRef});
 
   final String slug;
   final String? trackOrderNumber;
+
+  /// Paystack redirect return (`/order/:slug?payref=REF`). When set, the page
+  /// verifies the payment and opens the order in tracking.
+  final String? payRef;
 
   @override
   ConsumerState<StorefrontPage> createState() => _StorefrontPageState();
@@ -35,6 +40,7 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
   PublicOrderResponse? _confirmedOrder;
   String? _pendingPaymentRef;
   String? _trackingNumber;
+  bool _payRefHandled = false;
 
   @override
   void initState() {
@@ -45,6 +51,41 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
     ref
         .read(storefrontRepositoryProvider)
         .trackEvent(widget.slug, 'PAGE_VIEW', ref.read(storeSessionIdProvider));
+    // Returning from a Paystack web checkout (`?payref=`): verify + open tracking.
+    final payRef = widget.payRef;
+    if (payRef != null && payRef.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _handlePayRef(payRef));
+    }
+  }
+
+  /// Verify a Paystack redirect return, then open the order in tracking.
+  Future<void> _handlePayRef(String payRef) async {
+    if (_payRefHandled) return;
+    _payRefHandled = true;
+    try {
+      await ref
+          .read(storefrontRepositoryProvider)
+          .verifyPayment(widget.slug, payRef);
+    } catch (_) {
+      // The server webhook reconciles it regardless; still open tracking.
+    }
+    if (!mounted) return;
+    setState(() {
+      _trackingNumber = _orderNumberFromRef(payRef);
+      _view = _View.tracking;
+    });
+  }
+
+  /// Recover the order number from a payment reference. The server builds the
+  /// reference as `ORD-${orderNumber.replace('#','')}-${timestamp}`, and order
+  /// numbers are `#`+digits (`generateOrderNumber`), so strip the `ORD-` prefix
+  /// and trailing `-{timestamp}` and re-add the `#` the server removed — tracking
+  /// looks the order up by its exact `#`-prefixed number.
+  static String _orderNumberFromRef(String reference) {
+    final s = reference.startsWith('ORD-') ? reference.substring(4) : reference;
+    final i = s.lastIndexOf('-');
+    final core = i > 0 ? s.substring(0, i) : s;
+    return core.startsWith('#') ? core : '#$core';
   }
 
   void _go(_View v) {
