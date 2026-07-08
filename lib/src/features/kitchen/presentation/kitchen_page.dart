@@ -32,7 +32,7 @@ class KitchenPage extends ConsumerWidget {
                 indicatorColor: AppColors.brand500,
                 unselectedLabelColor: AppColors.charcoal500,
                 tabs: [
-                  Tab(text: 'Ingredients'),
+                  Tab(text: 'Inventory'),
                   Tab(text: 'Recipes'),
                   Tab(text: 'Preparations'),
                   Tab(text: 'Waste'),

@@ -19,6 +19,10 @@ class IngredientsTab extends ConsumerStatefulWidget {
 }
 
 class _IngredientsTabState extends ConsumerState<IngredientsTab> {
+  // Which category sections are expanded. Empty = all collapsed (the default),
+  // so a long inventory opens as a short list of category headers you tap open.
+  final Set<IngredientCategory?> _expanded = <IngredientCategory?>{};
+
   @override
   Widget build(BuildContext context) {
     final ingredients = ref.watch(ingredientsProvider);
@@ -30,15 +34,15 @@ class _IngredientsTabState extends ConsumerState<IngredientsTab> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(context, ref),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Ingredient'),
+        label: const Text('Item'),
       ),
       body: AsyncValueView<Paginated<Ingredient>>(
         value: ingredients,
         onRetry: _refresh,
         isEmpty: (d) => d.items.isEmpty,
         empty: const EmptyState(
-          title: 'No ingredients',
-          message: 'Add the raw ingredients you buy and their unit cost.',
+          title: 'No inventory yet',
+          message: 'Add the items you buy and their unit cost.',
           icon: Icons.egg_alt_outlined,
         ),
         data: (page) {
@@ -59,12 +63,13 @@ class _IngredientsTabState extends ConsumerState<IngredientsTab> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
               children: [
                 for (final cat in orderedCats) ...[
-                  _sectionHeader(cat?.label ?? 'Others', byCat[cat]!.length),
-                  for (final ing in byCat[cat]!)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _ingredientTile(context, ing, stockMap[ing.id]),
-                    ),
+                  _sectionHeader(cat, byCat[cat]!.length),
+                  if (_expanded.contains(cat))
+                    for (final ing in byCat[cat]!)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _ingredientTile(context, ing, stockMap[ing.id]),
+                      ),
                 ],
               ],
             ),
@@ -79,35 +84,71 @@ class _IngredientsTabState extends ConsumerState<IngredientsTab> {
     ref.invalidate(ingredientStockMapProvider);
   }
 
-  Widget _sectionHeader(String label, int count) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-        child: Row(
-          children: [
-            Text(
-              label.toUpperCase(),
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: .8,
-                color: AppColors.brand600,
-              ),
+  /// A tappable, collapsible category header. Collapsed by default (see
+  /// [_expanded]); tapping toggles the section's items open/closed.
+  Widget _sectionHeader(IngredientCategory? cat, int count) {
+    final label = cat?.label ?? 'Others';
+    final expanded = _expanded.contains(cat);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 8),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() {
+            if (expanded) {
+              _expanded.remove(cat);
+            } else {
+              _expanded.add(cat);
+            }
+          }),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.cream100),
             ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: AppColors.cream100,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text('$count',
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            child: Row(
+              children: [
+                Icon(
+                  expanded
+                      ? Icons.keyboard_arrow_down_rounded
+                      : Icons.chevron_right_rounded,
+                  size: 22,
+                  color: AppColors.brand600,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label.toUpperCase(),
                   style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.charcoal500)),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .8,
+                    color: AppColors.brand600,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.cream100,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text('$count',
+                      style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.charcoal500)),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-      );
+      ),
+    );
+  }
 
   Widget _ingredientTile(BuildContext context, Ingredient ing, double? stock) {
     return ListTile(
@@ -732,9 +773,7 @@ class _IngredientEditorState extends ConsumerState<_IngredientEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-                widget.existing == null
-                    ? 'New ingredient'
-                    : 'Edit ingredient',
+                widget.existing == null ? 'New item' : 'Edit item',
                 style: AppTypography.display(size: 22)),
             const SizedBox(height: 18),
             if (_error != null) ...[
