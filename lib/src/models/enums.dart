@@ -267,12 +267,12 @@ enum IngredientCategory {
   protein('PROTEIN', 'Proteins'),
   seafood('SEAFOOD', 'Fish & Seafood'),
   produce('PRODUCE', 'Produce'),
-  staples('STAPLES', 'Grains, Beans & Staples'),
+  staples('STAPLES', 'Starches'),
   dairy('DAIRY', 'Dairy & Eggs'),
-  condiments('CONDIMENTS', 'Condiments & Sauces'),
+  condiments('CONDIMENTS', 'Sauces'),
   pantry('PANTRY', 'Pantry & Canned'),
-  beverage('BEVERAGE', 'Beverage & Boba'),
-  prepared('PREPARED', 'Prepared Items'),
+  beverage('BEVERAGE', 'Drinks'),
+  prepared('PREPARED', 'Prepared'),
   packaging('PACKAGING', 'Packaging'),
   disposables('DISPOSABLES', 'Disposables');
 

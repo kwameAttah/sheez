@@ -64,11 +64,13 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late bool _taxEnabled = widget.settings.taxEnabled;
   // Brand colour for the public storefront ('#RRGGBB', or null = default look).
   late String? _primaryColor = widget.settings.primaryColor;
-  // Kitchen batch deduction on sale. The wire value is a string enum
-  // ('OFF' | 'PREPARATION') so future modes need no migration; the UI is a
-  // simple switch between the two.
-  late bool _ingredientDeductionOn =
-      widget.settings.ingredientDeductionMode == 'PREPARATION';
+  // How sales consume kitchen ingredient stock. Wire enum
+  // 'OFF' | 'PREPARATION' | 'FRACTIONAL'; a legacy/unknown value reads as OFF.
+  late String _deductionMode =
+      (widget.settings.ingredientDeductionMode == 'PREPARATION' ||
+              widget.settings.ingredientDeductionMode == 'FRACTIONAL')
+          ? widget.settings.ingredientDeductionMode
+          : 'OFF';
   late OrderType _defaultOrderType = widget.settings.posDefaultOrderType;
   late PaymentMethod _defaultPayment = widget.settings.posDefaultPayment;
   late String _soundName = widget.settings.posOnlineOrderSoundName;
@@ -170,7 +172,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       'posDefaultOrderType': _defaultOrderType.wire,
       'posDefaultPayment': _defaultPayment.wire,
       'posOnlineOrderSoundName': _soundName,
-      'ingredientDeductionMode': _ingredientDeductionOn ? 'PREPARATION' : 'OFF',
+      'ingredientDeductionMode': _deductionMode,
       ..._toggles,
     };
     try {
@@ -558,22 +560,45 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                     setState(() => _toggles['stockTrackingEnabled'] = v),
               ),
               const Padding(
-                padding: EdgeInsets.only(top: 8, bottom: 4),
+                padding: EdgeInsets.only(top: 8, bottom: 8),
                 child: Text(
-                  'Kitchen batch deduction: when a plate is sold, take it from '
-                  'the product\'s active kitchen batch (recorded under Kitchen → '
-                  'Preparations). The batch already deducted its raw ingredients '
-                  '— e.g. one bag of rice — when it was cooked, so ingredient '
-                  'stock and portions left stay accurate as you sell.',
+                  'How selling a plate affects kitchen ingredient stock.',
                   style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
                 ),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Deduct kitchen batches on sale'),
-                value: _ingredientDeductionOn,
-                activeThumbColor: AppColors.brand500,
-                onChanged: (v) => setState(() => _ingredientDeductionOn = v),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final m in const [
+                    ('OFF', 'Off'),
+                    ('FRACTIONAL', 'Deduct on sale'),
+                    ('PREPARATION', 'Cooked batches'),
+                  ])
+                    ChoiceChip(
+                      label: Text(m.$2),
+                      selected: _deductionMode == m.$1,
+                      selectedColor: AppColors.brand500.withValues(alpha: .15),
+                      onSelected: (_) =>
+                          setState(() => _deductionMode = m.$1),
+                    ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 4),
+                child: Text(
+                  _deductionMode == 'FRACTIONAL'
+                      ? 'Selling a meal subtracts its recipe ingredients straight '
+                          'from stock — no cook-a-batch step. Best for made-to-order.'
+                      : _deductionMode == 'PREPARATION'
+                          ? 'Sales draw from batches you cook in Kitchen → '
+                              'Preparations. The batch deducted its raw ingredients '
+                              '(e.g. a bag of rice) when it was cooked.'
+                          : "Sales don't change kitchen ingredient stock — "
+                              'inventory stays a manual tool.',
+                  style: const TextStyle(
+                      fontSize: 12, color: AppColors.charcoal500),
+                ),
               ),
             ]),
             const SizedBox(height: 16),

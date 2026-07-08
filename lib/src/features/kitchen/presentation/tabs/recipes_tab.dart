@@ -65,7 +65,8 @@ class RecipesTab extends ConsumerWidget {
 /// per cook), and the raw ingredients one cook uses — enough to model
 /// "1 bag of rice → 25 plates" so batches deduct correctly.
 class _RecipeEditor extends ConsumerStatefulWidget {
-  const _RecipeEditor();
+  const _RecipeEditor({this.existing});
+  final Recipe? existing;
 
   @override
   ConsumerState<_RecipeEditor> createState() => _RecipeEditorState();
@@ -78,12 +79,39 @@ class _IngredientLine {
 }
 
 class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
-  final _name = TextEditingController();
-  final _yield = TextEditingController();
+  late final _name = TextEditingController(text: widget.existing?.name ?? '');
+  late final _yield = TextEditingController(
+      text: widget.existing == null ? '' : _numY(widget.existing!.yield_));
   Product? _product;
-  final List<_IngredientLine> _lines = [_IngredientLine()];
+  late final List<_IngredientLine> _lines = _initLines();
   bool _saving = false;
   String? _error;
+
+  static String _numY(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+  /// Prefill ingredient lines from an existing recipe. Sub-recipe lines (no
+  /// ingredientId) aren't editable here and are skipped.
+  List<_IngredientLine> _initLines() {
+    final ex = widget.existing;
+    if (ex == null) return [_IngredientLine()];
+    final lines = <_IngredientLine>[];
+    for (final ri in ex.ingredients) {
+      final iid = ri.ingredientId;
+      if (iid == null) continue;
+      final line = _IngredientLine();
+      line.ingredient = Ingredient(
+        id: iid,
+        name: ri.ingredientName ?? ri.name,
+        unit: ri.unit,
+        costPerUnit: 0,
+        isActive: true,
+      );
+      line.qty.text = _numY(ri.quantity);
+      lines.add(line);
+    }
+    return lines.isEmpty ? [_IngredientLine()] : lines;
+  }
 
   @override
   void dispose() {
@@ -119,19 +147,33 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
       _error = null;
     });
     try {
-      await ref.read(kitchenRepositoryProvider).createRecipe(
-            name: _name.text.trim(),
-            yieldQty: yieldQty,
-            productId: _product?.id,
-            ingredients: [
-              for (final l in lines)
-                (
-                  ingredientId: l.ingredient!.id,
-                  quantity: double.parse(l.qty.text.trim()),
-                  unit: l.ingredient!.unit,
-                ),
-            ],
-          );
+      final ingredients = [
+        for (final l in lines)
+          (
+            ingredientId: l.ingredient!.id,
+            quantity: double.parse(l.qty.text.trim()),
+            unit: l.ingredient!.unit,
+          ),
+      ];
+      final repo = ref.read(kitchenRepositoryProvider);
+      if (widget.existing == null) {
+        await repo.createRecipe(
+          name: _name.text.trim(),
+          yieldQty: yieldQty,
+          productId: _product?.id,
+          ingredients: ingredients,
+        );
+      } else {
+        // Omitting productId (user didn't re-pick) preserves the current one.
+        await repo.updateRecipe(
+          widget.existing!.id,
+          name: _name.text.trim(),
+          yieldQty: yieldQty,
+          productId: _product?.id,
+          ingredients: ingredients,
+        );
+        ref.invalidate(_recipeDetailProvider(widget.existing!.id));
+      }
       ref.invalidate(recipesProvider);
       if (mounted) Navigator.pop(context);
     } on ApiException catch (e) {
@@ -159,7 +201,8 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
             top: 20,
             bottom: MediaQuery.of(context).viewInsets.bottom + 24),
         children: [
-          Text('New recipe', style: AppTypography.display(size: 22)),
+          Text(widget.existing == null ? 'New recipe' : 'Edit recipe',
+              style: AppTypography.display(size: 22)),
           const SizedBox(height: 4),
           const Text(
             'Example: "Jollof rice" · sold as your Jollof plate · 1 bag of '
@@ -179,7 +222,7 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
           const SizedBox(height: 14),
           SearchablePickerField(
             label: 'Sold as (menu product)',
-            value: _product?.name,
+            value: _product?.name ?? widget.existing?.productName,
             hint: 'Choose product',
             onTap: () async {
               final picked = await showSearchablePicker<Product>(
@@ -276,7 +319,9 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
                       width: 22,
                       child: CircularProgressIndicator(
                           strokeWidth: 2.4, color: Colors.white))
-                  : const Text('Create recipe'),
+                  : Text(widget.existing == null
+                      ? 'Create recipe'
+                      : 'Save changes'),
             ),
           ),
         ],
@@ -352,6 +397,19 @@ class _RecipeTile extends ConsumerWidget {
                 const Text('per portion',
                     style: TextStyle(fontSize: 11, color: AppColors.charcoal400)),
               ],
+            ),
+            IconButton(
+              icon: const Icon(Icons.edit_outlined, size: 20),
+              tooltip: 'Edit recipe',
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.white,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                builder: (_) => _RecipeEditor(existing: recipe),
+              ),
             ),
           ],
         ),

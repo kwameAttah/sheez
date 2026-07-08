@@ -8,6 +8,7 @@ class RecipeIngredient {
     required this.unit,
     required this.unitCost,
     required this.totalCost,
+    this.ingredientId,
     this.ingredientName,
     this.subRecipeName,
   });
@@ -17,6 +18,10 @@ class RecipeIngredient {
   final IngredientUnit unit;
   final double unitCost;
   final double totalCost;
+
+  /// The underlying ingredient id (null for sub-recipe lines) — needed to
+  /// prefill the recipe editor.
+  final String? ingredientId;
   final String? ingredientName;
   final String? subRecipeName;
 
@@ -31,6 +36,7 @@ class RecipeIngredient {
       unit: IngredientUnit.fromWire(json['unit'] as String?),
       unitCost: asDouble(json['unitCost']),
       totalCost: asDouble(json['totalCost']),
+      ingredientId: ing?['id']?.toString(),
       ingredientName: ing?['name']?.toString(),
       subRecipeName: sub?['name']?.toString(),
     );

@@ -43,16 +43,37 @@ class Ingredient {
     required this.costPerUnit,
     required this.isActive,
     this.category,
+    this.purchaseUnit,
+    this.unitsPerPurchase,
+    this.intermediateUnit,
+    this.intermediateQtyPerPurchase,
   });
 
   final String id;
   final String name;
+
+  /// The stock / consumption unit — recipes, deduction and waste all use this.
   final IngredientUnit unit;
   final double costPerUnit;
   final bool isActive;
 
   /// Optional grouping bucket; null = uncategorized.
   final IngredientCategory? category;
+
+  /// Optional purchase→stock conversion. [purchaseUnit] is the buying unit label
+  /// (e.g. "Box"); [unitsPerPurchase] is how many [unit] one purchase unit yields
+  /// (e.g. 50 pcs/box). The intermediate tier is informational (e.g. 1 box = 10 kg).
+  final String? purchaseUnit;
+  final double? unitsPerPurchase;
+  final IngredientUnit? intermediateUnit;
+  final double? intermediateQtyPerPurchase;
+
+  /// True when a usable purchase-unit conversion is configured.
+  bool get hasConversion =>
+      purchaseUnit != null &&
+      purchaseUnit!.isNotEmpty &&
+      unitsPerPurchase != null &&
+      unitsPerPurchase! > 0;
 
   factory Ingredient.fromJson(Map<String, dynamic> json) => Ingredient(
         id: json['id'].toString(),
@@ -61,6 +82,16 @@ class Ingredient {
         costPerUnit: asDouble(json['costPerUnit']),
         isActive: asBool(json['isActive'], true),
         category: IngredientCategory.fromWire(json['category'] as String?),
+        purchaseUnit: asStringOrNull(json['purchaseUnit']),
+        unitsPerPurchase: json['unitsPerPurchase'] == null
+            ? null
+            : asDouble(json['unitsPerPurchase']),
+        intermediateUnit: json['intermediateUnit'] == null
+            ? null
+            : IngredientUnit.fromWire(json['intermediateUnit'] as String?),
+        intermediateQtyPerPurchase: json['intermediateQtyPerPurchase'] == null
+            ? null
+            : asDouble(json['intermediateQtyPerPurchase']),
       );
 }
 

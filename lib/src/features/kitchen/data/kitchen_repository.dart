@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/providers.dart';
+import '../../../core/utils/json_utils.dart';
 import '../../../models/enums.dart';
 import '../../../models/kitchen.dart';
 import '../../../models/preparation.dart';
@@ -46,13 +47,25 @@ class KitchenRepository {
           {required String name,
           required IngredientUnit unit,
           required double costPerUnit,
-          IngredientCategory? category}) =>
+          IngredientCategory? category,
+          String? purchaseUnit,
+          double? unitsPerPurchase,
+          IngredientUnit? intermediateUnit,
+          double? intermediateQtyPerPurchase}) =>
       _api.post<Ingredient>('/ingredients',
           body: {
             'name': name,
             'unit': unit.wire,
             'costPerUnit': costPerUnit,
             if (category != null) 'category': category.wire,
+            if (purchaseUnit != null && purchaseUnit.isNotEmpty) ...{
+              'purchaseUnit': purchaseUnit,
+              'unitsPerPurchase': unitsPerPurchase,
+              if (intermediateUnit != null)
+                'intermediateUnit': intermediateUnit.wire,
+              if (intermediateQtyPerPurchase != null)
+                'intermediateQtyPerPurchase': intermediateQtyPerPurchase,
+            },
           },
           parse: (d) => Ingredient.fromJson(d as Map<String, dynamic>));
 
@@ -60,13 +73,24 @@ class KitchenRepository {
           {String? name,
           IngredientUnit? unit,
           double? costPerUnit,
-          IngredientCategory? category}) =>
+          IngredientCategory? category,
+          String? purchaseUnit,
+          double? unitsPerPurchase,
+          IngredientUnit? intermediateUnit,
+          double? intermediateQtyPerPurchase}) =>
       _api.put<Ingredient>('/ingredients/$id',
           body: {
             if (name != null) 'name': name,
             if (unit != null) 'unit': unit.wire,
             if (costPerUnit != null) 'costPerUnit': costPerUnit,
             if (category != null) 'category': category.wire,
+            // Conversion fields move together. Send an empty purchaseUnit to
+            // CLEAR the whole config (survives client null-stripping); the
+            // server re-normalizes whenever any conversion key is present.
+            'purchaseUnit': purchaseUnit ?? '',
+            'unitsPerPurchase': unitsPerPurchase,
+            'intermediateUnit': intermediateUnit?.wire,
+            'intermediateQtyPerPurchase': intermediateQtyPerPurchase,
           },
           parse: (d) => Ingredient.fromJson(d as Map<String, dynamic>));
 
@@ -89,24 +113,74 @@ class KitchenRepository {
             .toList(),
       );
 
-  /// Record a stock delivery — ADDS [quantity] to the kitchen's stock and logs
-  /// the purchase (drives the purchased / consumed / left summary).
+  /// Record a stock delivery — ADDS to the kitchen's stock and logs the purchase
+  /// (drives the purchased / consumed / left summary). Provide exactly one of
+  /// [quantity] (in the ingredient's stock unit) or [purchaseQuantity] (in the
+  /// ingredient's purchase unit; the server converts it via unitsPerPurchase).
+  /// [totalCost] is the whole-delivery price (e.g. ₵400/box); [unitCost] is per
+  /// stock unit.
   Future<void> receiveStock({
     required String kitchenId,
     required String ingredientId,
-    required double quantity,
+    double? quantity,
+    double? purchaseQuantity,
     double? unitCost,
+    double? totalCost,
     String? note,
   }) =>
       _api.post<void>('/ingredients/stock/receive',
           body: {
             'kitchenId': kitchenId,
             'ingredientId': ingredientId,
-            'quantity': quantity,
+            if (quantity != null) 'quantity': quantity,
+            if (purchaseQuantity != null) 'purchaseQuantity': purchaseQuantity,
             if (unitCost != null) 'unitCost': unitCost,
+            if (totalCost != null) 'totalCost': totalCost,
             if (note != null && note.isNotEmpty) 'note': note,
           },
           parse: (_) {});
+
+  /// Set a kitchen's current stock for an ingredient to an ABSOLUTE value
+  /// (unlike receiveStock, which adds). Used for opening counts / corrections;
+  /// re-run safe (idempotent).
+  Future<void> setStock({
+    required String kitchenId,
+    required String ingredientId,
+    double? currentStock,
+    double? minStock,
+  }) =>
+      _api.put<void>('/ingredients/stock',
+          body: {
+            'kitchenId': kitchenId,
+            'ingredientId': ingredientId,
+            if (currentStock != null) 'currentStock': currentStock,
+            if (minStock != null) 'minStock': minStock,
+          },
+          parse: (_) {});
+
+  /// Aggregate current stock per ingredient across all active kitchens, for the
+  /// inventory list's "in stock" readout. One call per kitchen (single-kitchen
+  /// tenants → one call).
+  Future<Map<String, double>> ingredientStockMap() async {
+    final kitchens = await listKitchens();
+    final map = <String, double>{};
+    for (final k in kitchens.where((k) => k.isActive)) {
+      final rows = await _api.get<List<Map<String, dynamic>>>(
+        '/ingredients/kitchen/${k.id}/stock',
+        parse: (d) {
+          final stock = (d as Map<String, dynamic>?)?['stock'] as List? ??
+              const [];
+          return stock.whereType<Map<String, dynamic>>().toList();
+        },
+      );
+      for (final r in rows) {
+        final id = (r['ingredientId'] ?? '').toString();
+        if (id.isEmpty) continue;
+        map[id] = (map[id] ?? 0) + asDouble(r['currentStock']);
+      }
+    }
+    return map;
+  }
 
   // ---- recipes ----
   Future<Paginated<Recipe>> listRecipes({String? search, int page = 1}) =>
@@ -129,6 +203,31 @@ class KitchenRepository {
         ingredients,
   }) =>
       _api.post<Recipe>('/recipes',
+          body: {
+            'name': name,
+            'yield': yieldQty,
+            if (productId != null) 'productId': productId,
+            'ingredients': [
+              for (final i in ingredients)
+                {
+                  'ingredientId': i.ingredientId,
+                  'quantity': i.quantity,
+                  'unit': i.unit.wire,
+                },
+            ],
+          },
+          parse: (d) => Recipe.fromJson(d as Map<String, dynamic>));
+
+  /// Update an existing recipe's name, yield, product and ingredient lines.
+  Future<Recipe> updateRecipe(
+    String id, {
+    required String name,
+    required double yieldQty,
+    String? productId,
+    required List<({String ingredientId, double quantity, IngredientUnit unit})>
+        ingredients,
+  }) =>
+      _api.put<Recipe>('/recipes/$id',
           body: {
             'name': name,
             'yield': yieldQty,
@@ -213,6 +312,14 @@ final ingredientsProvider =
     FutureProvider.autoDispose<Paginated<Ingredient>>(
   (ref) => ref.watch(kitchenRepositoryProvider).listIngredients(),
 );
+
+/// Current stock per ingredient (id → qty in stock unit), summed across active
+/// kitchens — powers the "in stock" readout on the inventory list.
+final ingredientStockMapProvider =
+    FutureProvider.autoDispose<Map<String, double>>((ref) {
+  ref.watch(currentTenantIdProvider); // rebuild on tenant switch
+  return ref.watch(kitchenRepositoryProvider).ingredientStockMap();
+});
 
 /// Detail (per-kitchen stock + purchased/consumed counters) for one ingredient.
 final ingredientDetailProvider =

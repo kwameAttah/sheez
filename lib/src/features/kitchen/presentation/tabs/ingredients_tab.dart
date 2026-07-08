@@ -19,12 +19,13 @@ class IngredientsTab extends ConsumerStatefulWidget {
 }
 
 class _IngredientsTabState extends ConsumerState<IngredientsTab> {
-  // null = show all categories.
-  IngredientCategory? _filter;
-
   @override
   Widget build(BuildContext context) {
     final ingredients = ref.watch(ingredientsProvider);
+    // Current stock per ingredient (best-effort — the list still renders while
+    // this loads or if it errors).
+    final stockMap = ref.watch(ingredientStockMapProvider).valueOrNull ??
+        const <String, double>{};
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(context, ref),
@@ -33,7 +34,7 @@ class _IngredientsTabState extends ConsumerState<IngredientsTab> {
       ),
       body: AsyncValueView<Paginated<Ingredient>>(
         value: ingredients,
-        onRetry: () => ref.invalidate(ingredientsProvider),
+        onRetry: _refresh,
         isEmpty: (d) => d.items.isEmpty,
         empty: const EmptyState(
           title: 'No ingredients',
@@ -41,92 +42,115 @@ class _IngredientsTabState extends ConsumerState<IngredientsTab> {
           icon: Icons.egg_alt_outlined,
         ),
         data: (page) {
-          // Categories actually present, in enum order, for the filter chips.
-          final present = <IngredientCategory>{
-            for (final i in page.items)
-              if (i.category != null) i.category!,
-          };
-          final chips = IngredientCategory.values
-              .where(present.contains)
-              .toList(growable: false);
-          // Reset a filter that no longer matches anything (e.g. after edits).
-          if (_filter != null && !present.contains(_filter)) _filter = null;
-
-          final items = _filter == null
-              ? page.items
-              : page.items.where((i) => i.category == _filter).toList();
-
-          return Column(
-            children: [
-              if (chips.isNotEmpty)
-                SizedBox(
-                  height: 52,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
-                    children: [
-                      _catChip('All', _filter == null,
-                          () => setState(() => _filter = null)),
-                      for (final c in chips)
-                        _catChip(c.label, _filter == c,
-                            () => setState(() => _filter = c)),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
-                  itemCount: items.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (_, i) {
-                    final ing = items[i];
-                    final cat = ing.category?.label;
-                    return ListTile(
-                      tileColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: const BorderSide(color: AppColors.cream100),
-                      ),
-                      onTap: () => _detail(context, ing),
-                      title: Text(ing.name,
-                          style:
-                              const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(cat == null
-                          ? 'per ${ing.unit.label} · tap for stock & purchases'
-                          : '$cat · per ${ing.unit.label} · tap for stock'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          MoneyText(ing.costPerUnit, size: 14),
-                          IconButton(
-                            icon: const Icon(Icons.edit_outlined, size: 20),
-                            onPressed: () =>
-                                _edit(context, ref, existing: ing),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
+          // Group by category — enum order, uncategorized ("Others") last.
+          final byCat = <IngredientCategory?, List<Ingredient>>{};
+          for (final i in page.items) {
+            (byCat[i.category] ??= <Ingredient>[]).add(i);
+          }
+          final orderedCats = <IngredientCategory?>[
+            for (final c in IngredientCategory.values)
+              if (byCat.containsKey(c)) c,
+            if (byCat.containsKey(null)) null,
+          ];
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
+              children: [
+                for (final cat in orderedCats) ...[
+                  _sectionHeader(cat?.label ?? 'Others', byCat[cat]!.length),
+                  for (final ing in byCat[cat]!)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _ingredientTile(context, ing, stockMap[ing.id]),
+                    ),
+                ],
+              ],
+            ),
           );
         },
       ),
     );
   }
 
-  Widget _catChip(String label, bool selected, VoidCallback onTap) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(
-          label: Text(label),
-          selected: selected,
-          onSelected: (_) => onTap(),
+  Future<void> _refresh() async {
+    ref.invalidate(ingredientsProvider);
+    ref.invalidate(ingredientStockMapProvider);
+  }
+
+  Widget _sectionHeader(String label, int count) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+        child: Row(
+          children: [
+            Text(
+              label.toUpperCase(),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: .8,
+                color: AppColors.brand600,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.cream100,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text('$count',
+                  style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.charcoal500)),
+            ),
+          ],
         ),
       );
 
+  Widget _ingredientTile(BuildContext context, Ingredient ing, double? stock) {
+    return ListTile(
+      tileColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppColors.cream100),
+      ),
+      onTap: () => _detail(context, ing),
+      title:
+          Text(ing.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(_subtitle(ing, stock)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MoneyText(ing.costPerUnit, size: 14),
+          IconButton(
+            icon: const Icon(Icons.edit_outlined, size: 20),
+            onPressed: () =>
+                _edit(context, ref, existing: ing, initialStock: stock),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _subtitle(Ingredient ing, double? stock) {
+    final parts = <String>[
+      stock == null
+          ? 'Not stocked yet'
+          : '${_fmtQty(stock)} ${ing.unit.label} in stock',
+    ];
+    parts.add(ing.hasConversion
+        ? 'by ${ing.purchaseUnit} (×${_fmtQty(ing.unitsPerPurchase!)})'
+        : 'per ${ing.unit.label}');
+    return parts.join('  ·  ');
+  }
+
+  static String _fmtQty(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+
   Future<void> _edit(BuildContext context, WidgetRef ref,
-      {Ingredient? existing}) async {
+      {Ingredient? existing, double? initialStock}) async {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -134,7 +158,8 @@ class _IngredientsTabState extends ConsumerState<IngredientsTab> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _IngredientEditor(existing: existing),
+      builder: (_) =>
+          _IngredientEditor(existing: existing, initialStock: initialStock),
     );
   }
 
@@ -342,6 +367,8 @@ class _ReceiveStockSheetState extends ConsumerState<_ReceiveStockSheet> {
   final _cost = TextEditingController();
   final _note = TextEditingController();
   String? _kitchenId;
+  // Default to purchase-unit entry when the ingredient buys in boxes/bags/etc.
+  late bool _byPurchase = widget.ingredient.hasConversion;
   bool _saving = false;
   String? _error;
 
@@ -354,6 +381,8 @@ class _ReceiveStockSheetState extends ConsumerState<_ReceiveStockSheet> {
   }
 
   Future<void> _save() async {
+    final ing = widget.ingredient;
+    final byPurchase = ing.hasConversion && _byPurchase;
     final qty = double.tryParse(_quantity.text.trim()) ?? 0;
     if (qty <= 0) {
       setState(() => _error = 'Enter the quantity received.');
@@ -368,16 +397,22 @@ class _ReceiveStockSheetState extends ConsumerState<_ReceiveStockSheet> {
       _error = null;
     });
     try {
+      final cost = double.tryParse(_cost.text.trim());
       await ref.read(kitchenRepositoryProvider).receiveStock(
             kitchenId: _kitchenId!,
-            ingredientId: widget.ingredient.id,
-            quantity: qty,
-            unitCost: double.tryParse(_cost.text.trim()),
+            ingredientId: ing.id,
+            quantity: byPurchase ? null : qty,
+            purchaseQuantity: byPurchase ? qty : null,
+            unitCost: byPurchase ? null : cost,
+            // In purchase mode the cost field is the price of ONE purchase unit;
+            // the whole-delivery total is price × quantity.
+            totalCost: byPurchase && cost != null ? cost * qty : null,
             note: _note.text.trim(),
           );
-      ref.invalidate(ingredientDetailProvider(widget.ingredient.id));
-      ref.invalidate(ingredientPurchasesProvider(widget.ingredient.id));
+      ref.invalidate(ingredientDetailProvider(ing.id));
+      ref.invalidate(ingredientPurchasesProvider(ing.id));
       ref.invalidate(ingredientsProvider);
+      ref.invalidate(ingredientStockMapProvider);
       if (mounted) Navigator.pop(context);
     } on ApiException catch (e) {
       setState(() => _error = e.message);
@@ -388,11 +423,26 @@ class _ReceiveStockSheetState extends ConsumerState<_ReceiveStockSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final ing = widget.ingredient;
     final kitchens = ref.watch(kitchensProvider).valueOrNull ?? const [];
     final active = kitchens.where((k) => k.isActive).toList();
     // Single-kitchen tenants shouldn't have to pick.
     if (_kitchenId == null && active.length == 1) _kitchenId = active.first.id;
-    final unit = widget.ingredient.unit.label;
+    final unit = ing.unit.label;
+    final byPurchase = ing.hasConversion && _byPurchase;
+    final qtyUnit = byPurchase ? (ing.purchaseUnit ?? 'unit') : unit;
+
+    // Live preview: converted stock + derived cost per stock unit.
+    final enteredQty = double.tryParse(_quantity.text.trim());
+    final enteredCost = double.tryParse(_cost.text.trim());
+    String? preview;
+    if (byPurchase && enteredQty != null && enteredQty > 0) {
+      preview = '= ${_fmt(enteredQty * ing.unitsPerPurchase!)} $unit';
+      if (enteredCost != null && enteredCost > 0) {
+        preview =
+            '$preview  ·  ≈ ₵${(enteredCost / ing.unitsPerPurchase!).toStringAsFixed(2)}/$unit';
+      }
+    }
 
     return Padding(
       padding: EdgeInsets.only(
@@ -404,12 +454,14 @@ class _ReceiveStockSheetState extends ConsumerState<_ReceiveStockSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Receive ${widget.ingredient.name}',
-              style: AppTypography.display(size: 22)),
+          Text('Receive ${ing.name}', style: AppTypography.display(size: 22)),
           const SizedBox(height: 4),
-          const Text(
-            'Adds to current stock and records the purchase.',
-            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          Text(
+            byPurchase
+                ? 'Enter how many ${ing.purchaseUnit}(s) arrived — converted to $unit automatically.'
+                : 'Adds to current stock and records the purchase.',
+            style:
+                const TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
           ),
           const SizedBox(height: 18),
           if (_error != null) ...[
@@ -442,8 +494,11 @@ class _ReceiveStockSheetState extends ConsumerState<_ReceiveStockSheet> {
                   autofocus: true,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                      labelText: 'Quantity', suffixText: unit),
+                      labelText:
+                          byPurchase ? 'Quantity ($qtyUnit)' : 'Quantity',
+                      suffixText: byPurchase ? null : qtyUnit),
                 ),
               ),
               const SizedBox(width: 12),
@@ -452,17 +507,42 @@ class _ReceiveStockSheetState extends ConsumerState<_ReceiveStockSheet> {
                   controller: _cost,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                      labelText: 'Cost / $unit (optional)', prefixText: '₵ '),
+                      labelText: 'Cost / $qtyUnit (optional)',
+                      prefixText: '₵ '),
                 ),
               ),
             ],
           ),
+          if (preview != null) ...[
+            const SizedBox(height: 8),
+            Text(preview,
+                style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.brand600)),
+          ],
+          if (ing.hasConversion) ...[
+            const SizedBox(height: 2),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                onPressed: () => setState(() => _byPurchase = !_byPurchase),
+                child: Text(byPurchase
+                    ? 'Enter in $unit instead'
+                    : 'Enter in ${ing.purchaseUnit} instead'),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           TextField(
             controller: _note,
-            decoration:
-                const InputDecoration(labelText: 'Note (optional)'),
+            decoration: const InputDecoration(labelText: 'Note (optional)'),
             textCapitalization: TextCapitalization.sentences,
           ),
           const SizedBox(height: 22),
@@ -483,11 +563,18 @@ class _ReceiveStockSheetState extends ConsumerState<_ReceiveStockSheet> {
       ),
     );
   }
+
+  static String _fmt(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
 }
 
 class _IngredientEditor extends ConsumerStatefulWidget {
-  const _IngredientEditor({this.existing});
+  const _IngredientEditor({this.existing, this.initialStock});
   final Ingredient? existing;
+
+  /// Current stock (single-kitchen tenants) so the editor can prefill / adjust
+  /// the opening count. Null when unknown or multi-kitchen.
+  final double? initialStock;
 
   @override
   ConsumerState<_IngredientEditor> createState() => _IngredientEditorState();
@@ -496,16 +583,44 @@ class _IngredientEditor extends ConsumerStatefulWidget {
 class _IngredientEditorState extends ConsumerState<_IngredientEditor> {
   late final _name = TextEditingController(text: widget.existing?.name ?? '');
   late final _cost = TextEditingController(
-      text: widget.existing?.costPerUnit.toString() ?? '');
+      text: widget.existing == null ? '' : _num(widget.existing!.costPerUnit));
   late IngredientUnit _unit = widget.existing?.unit ?? IngredientUnit.kg;
   late IngredientCategory? _category = widget.existing?.category;
+
+  // Purchase→stock conversion.
+  late final _purchaseUnit =
+      TextEditingController(text: widget.existing?.purchaseUnit ?? '');
+  late final _upp = TextEditingController(
+      text: widget.existing?.unitsPerPurchase == null
+          ? ''
+          : _num(widget.existing!.unitsPerPurchase!));
+  late IngredientUnit? _intermediateUnit = widget.existing?.intermediateUnit;
+  late final _intermediateQty = TextEditingController(
+      text: widget.existing?.intermediateQtyPerPurchase == null
+          ? ''
+          : _num(widget.existing!.intermediateQtyPerPurchase!));
+
+  // Opening / corrected stock (single-kitchen tenants only).
+  late final _openingStock = TextEditingController(
+      text: widget.initialStock == null ? '' : _num(widget.initialStock!));
+
   bool _saving = false;
   String? _error;
+
+  static String _num(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+  static String _fmtQty(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
 
   @override
   void dispose() {
     _name.dispose();
     _cost.dispose();
+    _purchaseUnit.dispose();
+    _upp.dispose();
+    _intermediateQty.dispose();
+    _openingStock.dispose();
     super.dispose();
   }
 
@@ -515,26 +630,65 @@ class _IngredientEditorState extends ConsumerState<_IngredientEditor> {
       setState(() => _error = 'Name is required.');
       return;
     }
+    final purchaseUnit = _purchaseUnit.text.trim();
+    final upp = double.tryParse(_upp.text.trim());
+    if (purchaseUnit.isNotEmpty && (upp == null || upp <= 0)) {
+      setState(() =>
+          _error = 'Enter how many ${_unit.label} are in one $purchaseUnit.');
+      return;
+    }
+    final hasConv = purchaseUnit.isNotEmpty && upp != null && upp > 0;
+    final interQty = double.tryParse(_intermediateQty.text.trim());
+
     setState(() {
       _saving = true;
       _error = null;
     });
     final repo = ref.read(kitchenRepositoryProvider);
     try {
+      final Ingredient saved;
       if (widget.existing == null) {
-        await repo.createIngredient(
-            name: _name.text.trim(),
-            unit: _unit,
-            costPerUnit: cost,
-            category: _category);
+        saved = await repo.createIngredient(
+          name: _name.text.trim(),
+          unit: _unit,
+          costPerUnit: cost,
+          category: _category,
+          purchaseUnit: hasConv ? purchaseUnit : null,
+          unitsPerPurchase: hasConv ? upp : null,
+          intermediateUnit: hasConv ? _intermediateUnit : null,
+          intermediateQtyPerPurchase: hasConv ? interQty : null,
+        );
       } else {
-        await repo.updateIngredient(widget.existing!.id,
-            name: _name.text.trim(),
-            unit: _unit,
-            costPerUnit: cost,
-            category: _category);
+        saved = await repo.updateIngredient(
+          widget.existing!.id,
+          name: _name.text.trim(),
+          unit: _unit,
+          costPerUnit: cost,
+          category: _category,
+          purchaseUnit: hasConv ? purchaseUnit : null,
+          unitsPerPurchase: hasConv ? upp : null,
+          intermediateUnit: hasConv ? _intermediateUnit : null,
+          intermediateQtyPerPurchase: hasConv ? interQty : null,
+        );
       }
+
+      // Opening / corrected stock — single-kitchen tenants only, absolute set.
+      final opening = double.tryParse(_openingStock.text.trim());
+      final active = (ref.read(kitchensProvider).valueOrNull ?? const [])
+          .where((k) => k.isActive)
+          .toList();
+      if (opening != null &&
+          active.length == 1 &&
+          opening != (widget.initialStock ?? -1)) {
+        await repo.setStock(
+          kitchenId: active.first.id,
+          ingredientId: saved.id,
+          currentStock: opening,
+        );
+      }
+
       ref.invalidate(ingredientsProvider);
+      ref.invalidate(ingredientStockMapProvider);
       if (mounted) Navigator.pop(context);
     } on ApiException catch (e) {
       setState(() => _error = e.message);
@@ -543,93 +697,226 @@ class _IngredientEditorState extends ConsumerState<_IngredientEditor> {
     }
   }
 
+  String? _convHint() {
+    final pu = _purchaseUnit.text.trim();
+    final upp = double.tryParse(_upp.text.trim());
+    if (pu.isEmpty || upp == null || upp <= 0) return null;
+    final iq = double.tryParse(_intermediateQty.text.trim());
+    var s = (_intermediateUnit != null && iq != null && iq > 0)
+        ? '1 $pu = ${_fmtQty(iq)} ${_intermediateUnit!.label} = ${_fmtQty(upp)} ${_unit.label}'
+        : '1 $pu = ${_fmtQty(upp)} ${_unit.label}';
+    final cost = double.tryParse(_cost.text.trim());
+    if (cost != null && cost > 0) {
+      s = '$s  ·  ≈ ₵${(cost * upp).toStringAsFixed(2)}/$pu';
+    }
+    return s;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final active = (ref.watch(kitchensProvider).valueOrNull ?? const [])
+        .where((k) => k.isActive)
+        .toList();
+    final singleKitchen = active.length == 1;
+    final hint = _convHint();
+
     return Padding(
       padding: EdgeInsets.only(
           left: 20,
           right: 20,
           top: 20,
           bottom: MediaQuery.of(context).viewInsets.bottom + 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(widget.existing == null ? 'New ingredient' : 'Edit ingredient',
-              style: AppTypography.display(size: 22)),
-          const SizedBox(height: 18),
-          if (_error != null) ...[
-            Text(_error!, style: const TextStyle(color: AppColors.danger)),
-            const SizedBox(height: 12),
-          ],
-          TextField(
-            controller: _name,
-            decoration: const InputDecoration(labelText: 'Name'),
-            textCapitalization: TextCapitalization.words,
-          ),
-          const SizedBox(height: 14),
-          InputDecorator(
-            decoration: const InputDecoration(labelText: 'Category'),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<IngredientCategory?>(
-                isExpanded: true,
-                value: _category,
-                items: [
-                  const DropdownMenuItem<IngredientCategory?>(
-                      value: null, child: Text('Uncategorized')),
-                  for (final c in IngredientCategory.values)
-                    DropdownMenuItem(value: c, child: Text(c.label)),
-                ],
-                onChanged: (v) => setState(() => _category = v),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+                widget.existing == null
+                    ? 'New ingredient'
+                    : 'Edit ingredient',
+                style: AppTypography.display(size: 22)),
+            const SizedBox(height: 18),
+            if (_error != null) ...[
+              Text(_error!, style: const TextStyle(color: AppColors.danger)),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: 'Name'),
+              textCapitalization: TextCapitalization.words,
+            ),
+            const SizedBox(height: 14),
+            InputDecorator(
+              decoration: const InputDecoration(labelText: 'Category'),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<IngredientCategory?>(
+                  isExpanded: true,
+                  value: _category,
+                  items: [
+                    const DropdownMenuItem<IngredientCategory?>(
+                        value: null, child: Text('Others (uncategorized)')),
+                    for (final c in IngredientCategory.values)
+                      DropdownMenuItem(value: c, child: Text(c.label)),
+                  ],
+                  onChanged: (v) => setState(() => _category = v),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: InputDecorator(
-                  decoration: const InputDecoration(labelText: 'Unit'),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<IngredientUnit>(
-                      isExpanded: true,
-                      value: _unit,
-                      items: [
-                        for (final u in IngredientUnit.values)
-                          DropdownMenuItem(value: u, child: Text(u.label)),
-                      ],
-                      onChanged: (v) => setState(() => _unit = v ?? _unit),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: InputDecorator(
+                    decoration: const InputDecoration(labelText: 'Stock unit'),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<IngredientUnit>(
+                        isExpanded: true,
+                        value: _unit,
+                        items: [
+                          for (final u in IngredientUnit.values)
+                            DropdownMenuItem(value: u, child: Text(u.label)),
+                        ],
+                        onChanged: (v) => setState(() => _unit = v ?? _unit),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: _cost,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                      labelText: 'Cost / unit', prefixText: '₵ '),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _cost,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                        labelText: 'Cost / ${_unit.label}', prefixText: '₵ '),
+                  ),
                 ),
+              ],
+            ),
+            if (singleKitchen) ...[
+              const SizedBox(height: 14),
+              TextField(
+                controller: _openingStock,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                    labelText: 'Current stock (optional)',
+                    suffixText: _unit.label,
+                    helperText: 'Sets the count in ${active.first.name}.'),
               ),
             ],
-          ),
-          const SizedBox(height: 22),
-          SizedBox(
-            height: 50,
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2.4, color: Colors.white))
-                  : const Text('Save'),
+            const SizedBox(height: 20),
+            const Divider(height: 1, color: AppColors.cream100),
+            const SizedBox(height: 12),
+            Text('Purchasing & conversion (optional)',
+                style: AppTypography.display(size: 15)),
+            const SizedBox(height: 4),
+            Text(
+              'If you buy in a bigger pack than you cook with — e.g. a box of '
+              'beef that gives 50 pieces — set it here so receiving 1 box adds '
+              '50 ${_unit.label}.',
+              style:
+                  const TextStyle(fontSize: 12, color: AppColors.charcoal500),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _purchaseUnit,
+                    textCapitalization: TextCapitalization.words,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                        labelText: 'Purchase unit', hintText: 'e.g. Box'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _upp,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                        labelText: '${_unit.label} per unit',
+                        hintText: 'e.g. 50'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                        labelText: 'Weight/measure (optional)'),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<IngredientUnit?>(
+                        isExpanded: true,
+                        value: _intermediateUnit,
+                        items: [
+                          const DropdownMenuItem<IngredientUnit?>(
+                              value: null, child: Text('None')),
+                          for (final u in IngredientUnit.values)
+                            DropdownMenuItem(value: u, child: Text(u.label)),
+                        ],
+                        onChanged: (v) =>
+                            setState(() => _intermediateUnit = v),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _intermediateQty,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                        labelText: _intermediateUnit == null
+                            ? 'Amount'
+                            : '${_intermediateUnit!.label} per unit',
+                        hintText: 'e.g. 10'),
+                  ),
+                ),
+              ],
+            ),
+            if (hint != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.brand500.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(hint,
+                    style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.brand600)),
+              ),
+            ],
+            const SizedBox(height: 22),
+            SizedBox(
+              height: 50,
+              child: FilledButton(
+                onPressed: _saving ? null : _save,
+                child: _saving
+                    ? const SizedBox(
+                        height: 22,
+                        width: 22,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2.4, color: Colors.white))
+                    : const Text('Save'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
