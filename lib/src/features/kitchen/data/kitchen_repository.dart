@@ -195,18 +195,17 @@ class KitchenRepository {
 
   /// Create a recipe: "this product's plate is made from these ingredients,
   /// and one cook yields [yieldQty] portions" (e.g. 1 BAG rice → 25 plates).
+  /// A recipe is just [menu product → ingredients it consumes]. The server
+  /// derives the name from the product and defaults yield to 1, so neither is
+  /// sent from here.
   Future<Recipe> createRecipe({
-    required String name,
-    required double yieldQty,
-    String? productId,
+    required String productId,
     required List<({String ingredientId, double quantity, IngredientUnit unit})>
         ingredients,
   }) =>
       _api.post<Recipe>('/recipes',
           body: {
-            'name': name,
-            'yield': yieldQty,
-            if (productId != null) 'productId': productId,
+            'productId': productId,
             'ingredients': [
               for (final i in ingredients)
                 {
@@ -218,20 +217,16 @@ class KitchenRepository {
           },
           parse: (d) => Recipe.fromJson(d as Map<String, dynamic>));
 
-  /// Update an existing recipe's name, yield, product and ingredient lines.
+  /// Update an existing recipe's product and ingredient lines.
   Future<Recipe> updateRecipe(
     String id, {
-    required String name,
-    required double yieldQty,
-    String? productId,
+    required String productId,
     required List<({String ingredientId, double quantity, IngredientUnit unit})>
         ingredients,
   }) =>
       _api.put<Recipe>('/recipes/$id',
           body: {
-            'name': name,
-            'yield': yieldQty,
-            if (productId != null) 'productId': productId,
+            'productId': productId,
             'ingredients': [
               for (final i in ingredients)
                 {

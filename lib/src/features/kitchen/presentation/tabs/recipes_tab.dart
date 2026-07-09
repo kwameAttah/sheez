@@ -6,7 +6,6 @@ import '../../../../core/network/api_response.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/async_value_view.dart';
-import '../../../../core/widgets/money_text.dart';
 import '../../../../core/widgets/status_chip.dart';
 import '../../../../models/kitchen.dart';
 import '../../../../models/product.dart';
@@ -79,9 +78,6 @@ class _IngredientLine {
 }
 
 class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
-  late final _name = TextEditingController(text: widget.existing?.name ?? '');
-  late final _yield = TextEditingController(
-      text: widget.existing == null ? '' : _numY(widget.existing!.yield_));
   Product? _product;
   late final List<_IngredientLine> _lines = _initLines();
   bool _saving = false;
@@ -115,8 +111,6 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
 
   @override
   void dispose() {
-    _name.dispose();
-    _yield.dispose();
     for (final l in _lines) {
       l.dispose();
     }
@@ -124,18 +118,14 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
   }
 
   Future<void> _save() async {
-    final yieldQty = double.tryParse(_yield.text.trim()) ?? 0;
     final lines = _lines
         .where((l) =>
             l.ingredient != null &&
             (double.tryParse(l.qty.text.trim()) ?? 0) > 0)
         .toList();
-    if (_name.text.trim().isEmpty) {
-      setState(() => _error = 'Name is required.');
-      return;
-    }
-    if (yieldQty <= 0) {
-      setState(() => _error = 'Enter how many portions one cook yields.');
+    final productId = _product?.id ?? widget.existing?.productId;
+    if (productId == null) {
+      setState(() => _error = 'Choose the menu product this recipe is for.');
       return;
     }
     if (lines.isEmpty) {
@@ -158,18 +148,13 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
       final repo = ref.read(kitchenRepositoryProvider);
       if (widget.existing == null) {
         await repo.createRecipe(
-          name: _name.text.trim(),
-          yieldQty: yieldQty,
-          productId: _product?.id,
+          productId: productId,
           ingredients: ingredients,
         );
       } else {
-        // Omitting productId (user didn't re-pick) preserves the current one.
         await repo.updateRecipe(
           widget.existing!.id,
-          name: _name.text.trim(),
-          yieldQty: yieldQty,
-          productId: _product?.id,
+          productId: productId,
           ingredients: ingredients,
         );
         ref.invalidate(_recipeDetailProvider(widget.existing!.id));
@@ -205,8 +190,8 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
               style: AppTypography.display(size: 22)),
           const SizedBox(height: 4),
           const Text(
-            'Example: "Jollof rice" · sold as your Jollof plate · 1 bag of '
-            'rice · yields 25 plates.',
+            'Pick the menu product, then list what one of it uses. Selling it '
+            'takes those ingredients out of inventory.',
             style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
           ),
           const SizedBox(height: 16),
@@ -214,12 +199,6 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
             Text(_error!, style: const TextStyle(color: AppColors.danger)),
             const SizedBox(height: 12),
           ],
-          TextField(
-            controller: _name,
-            decoration: const InputDecoration(labelText: 'Recipe name'),
-            textCapitalization: TextCapitalization.words,
-          ),
-          const SizedBox(height: 14),
           SearchablePickerField(
             label: 'Sold as (menu product)',
             value: _product?.name ?? widget.existing?.productName,
@@ -235,15 +214,6 @@ class _RecipeEditorState extends ConsumerState<_RecipeEditor> {
               );
               if (picked != null) setState(() => _product = picked);
             },
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _yield,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Yield — portions per cook',
-              hintText: 'e.g. 25',
-            ),
           ),
           const SizedBox(height: 18),
           Text('Ingredients used per cook',
@@ -382,21 +352,12 @@ class _RecipeTile extends ConsumerWidget {
                   ]),
                   const SizedBox(height: 3),
                   Text(
-                    'Yields ${recipe.yield_.toStringAsFixed(0)} ${recipe.yieldUnit} · '
                     '${recipe.ingredients.length} ingredients',
                     style: const TextStyle(
                         fontSize: 12, color: AppColors.charcoal500),
                   ),
                 ],
               ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                MoneyText(recipe.costPerPortion, size: 14),
-                const Text('per portion',
-                    style: TextStyle(fontSize: 11, color: AppColors.charcoal400)),
-              ],
             ),
             IconButton(
               icon: const Icon(Icons.edit_outlined, size: 20),
@@ -440,14 +401,6 @@ class _RecipeDetail extends ConsumerWidget {
             if (r.productName != null)
               Text('Sold as ${r.productName}',
                   style: const TextStyle(color: AppColors.charcoal500)),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                _metric('Ingredient cost', r.ingredientCost),
-                const SizedBox(width: 12),
-                _metric('Cost / portion', r.costPerPortion),
-              ],
-            ),
             const Divider(height: 28),
             Text('Ingredients', style: AppTypography.display(size: 16)),
             const SizedBox(height: 8),
@@ -460,8 +413,6 @@ class _RecipeDetail extends ConsumerWidget {
                     Text(
                         '${ing.quantity.toStringAsFixed(ing.quantity % 1 == 0 ? 0 : 2)} ${ing.unit.label}',
                         style: const TextStyle(color: AppColors.charcoal500)),
-                    const SizedBox(width: 12),
-                    MoneyText(ing.totalCost, size: 13, weight: FontWeight.w500),
                   ],
                 ),
               ),
@@ -470,26 +421,6 @@ class _RecipeDetail extends ConsumerWidget {
       ),
     );
   }
-
-  Widget _metric(String label, double value) => Expanded(
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.cream100,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              MoneyText(value, size: 18),
-              const SizedBox(height: 2),
-              Text(label,
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.charcoal500)),
-            ],
-          ),
-        ),
-      );
 }
 
 final _recipeDetailProvider =

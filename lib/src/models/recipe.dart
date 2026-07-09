@@ -55,6 +55,7 @@ class Recipe {
     required this.isActive,
     required this.ingredients,
     this.description,
+    this.productId,
     this.productName,
   });
 
@@ -68,6 +69,10 @@ class Recipe {
   final bool isActive;
   final List<RecipeIngredient> ingredients;
   final String? description;
+
+  /// The menu product this recipe is the blueprint for. Needed to prefill the
+  /// product picker when editing.
+  final String? productId;
   final String? productName;
 
   factory Recipe.fromJson(Map<String, dynamic> json) => Recipe(
@@ -80,6 +85,7 @@ class Recipe {
         isSemiFinished: asBool(json['isSemiFinished']),
         isActive: asBool(json['isActive'], true),
         description: asStringOrNull(json['description']),
+        productId: asStringOrNull(json['productId']),
         productName: (json['product'] as Map<String, dynamic>?)?['name']?.toString(),
         ingredients:
             asMapList(json['ingredients']).map(RecipeIngredient.fromJson).toList(),
