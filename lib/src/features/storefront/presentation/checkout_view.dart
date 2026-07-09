@@ -188,7 +188,7 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     return _fieldErrors.isEmpty;
   }
 
-  Future<void> _placeOrder(StoreCartState cart) async {
+  Future<void> _placeOrder(StoreCartState cart, String payMethod) async {
     if (cart.isEmpty || !_validate()) return;
     setState(() {
       _placing = true;
@@ -212,12 +212,12 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
             deliveryZoneId: _orderType == StoreOrderType.delivery
                 ? _selectedZoneFrom(_zones())?.id
                 : null,
-            paymentMethod: _payMethod,
+            paymentMethod: payMethod,
           );
       _createdOrder = order;
       repo.trackEvent(widget.slug, 'ORDER_PLACED', ref.read(storeSessionIdProvider));
 
-      if (_payMethod == PayMethod.cash) {
+      if (payMethod == PayMethod.cash) {
         ref.read(storeCartProvider.notifier).clear();
         if (mounted) widget.onConfirmed(order);
         return;
@@ -273,6 +273,15 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     final branding = ref.watch(storeBrandingProvider(widget.slug)).valueOrNull;
     final symbol = branding?.currencySymbol ?? '₵';
     final canPayOnline = branding?.canPayOnline ?? false;
+    final canPayCash = branding?.canPayCash ?? true;
+    // A real payment choice is offered only when the tenant enables both methods.
+    final bothAvailable = canPayCash && canPayOnline;
+    // Online-only tenant whose Paystack keys aren't usable yet → nothing to pay with.
+    final noPaymentMethod = !canPayCash && !canPayOnline;
+    // Clamp the user's pick to what's actually offered (no setState in build).
+    final selectedMethod = bothAvailable
+        ? _payMethod
+        : (canPayOnline ? PayMethod.paystack : PayMethod.cash);
     final zones = ref.watch(storeDeliveryZonesProvider(widget.slug)).valueOrNull ??
         const <DeliveryZone>[];
     final showZones = _orderType == StoreOrderType.delivery && zones.isNotEmpty;
@@ -284,7 +293,7 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
         (cart.subtotal - _discount).clamp(0, double.infinity).toDouble() + deliveryFee;
     // Online processing fee — added only when the customer is paying online.
     final feePercent = branding?.onlineProcessingFeePercent ?? 0;
-    final payingOnline = _payMethod == PayMethod.paystack;
+    final payingOnline = selectedMethod == PayMethod.paystack;
     final processingFee =
         (payingOnline && feePercent > 0) ? goodsTotal * feePercent / 100 : 0.0;
     final total = goodsTotal + processingFee;
@@ -330,8 +339,13 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
                 child: _couponField(cart, symbol),
               ),
               const SizedBox(height: 14),
-              if (canPayOnline) _paymentCard(),
-              if (canPayOnline) const SizedBox(height: 14),
+              // Show the picker only when both methods are on (a real choice). With
+              // just one method it's forced (see selectedMethod) and no card shows —
+              // preserving today's "online off → cash, no card" behaviour.
+              if (bothAvailable) _paymentCard(),
+              if (bothAvailable) const SizedBox(height: 14),
+              if (noPaymentMethod) _noPaymentNotice(),
+              if (noPaymentMethod) const SizedBox(height: 14),
               _summaryCard(cart, symbol, total, deliveryFee,
                   _orderType == StoreOrderType.delivery ? selectedZone?.name : null,
                   processingFee, feePercent),
@@ -342,7 +356,7 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
             ],
           ),
         ),
-        _ctaBar(cart, symbol, total),
+        _ctaBar(cart, symbol, total, selectedMethod, !noPaymentMethod),
       ],
     );
   }
@@ -754,6 +768,27 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     );
   }
 
+  /// Shown when the tenant offers no usable payment method (online-only but the
+  /// Paystack keys aren't ready yet). Ordering is blocked via the disabled CTA.
+  Widget _noPaymentNotice() {
+    return SfCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline_rounded, size: 20, color: Sf.ink400),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Online payment is being set up for this store. Please check back '
+              'soon to place your order.',
+              style: Sf.body(13, color: Sf.ink600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _payOption({
     required bool selected,
     required IconData icon,
@@ -866,8 +901,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
         ),
       );
 
-  Widget _ctaBar(StoreCartState cart, String symbol, double total) {
-    final paying = _payMethod == PayMethod.paystack;
+  Widget _ctaBar(StoreCartState cart, String symbol, double total,
+      String payMethod, bool canOrder) {
+    final paying = payMethod == PayMethod.paystack;
     return Container(
       padding: EdgeInsets.fromLTRB(
           18, 12, 18, 12 + MediaQuery.of(context).padding.bottom),
@@ -876,11 +912,13 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
         border: Border(top: BorderSide(color: Sf.cream200)),
       ),
       child: SfPrimaryButton(
-        label: paying
-            ? 'Pay & place order · ${_money(total, symbol)}'
-            : 'Place order · ${_money(total, symbol)}',
+        label: !canOrder
+            ? 'Ordering unavailable'
+            : paying
+                ? 'Pay & place order · ${_money(total, symbol)}'
+                : 'Place order · ${_money(total, symbol)}',
         loading: _placing,
-        onPressed: () => _placeOrder(cart),
+        onPressed: canOrder ? () => _placeOrder(cart, payMethod) : null,
       ),
     );
   }

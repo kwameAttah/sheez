@@ -401,6 +401,10 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
                       const SizedBox(height: 14),
                       _paymentCard(),
                     ],
+                    if (!_config.payLaterEnabled && !_config.canPayOnline) ...[
+                      const SizedBox(height: 14),
+                      _noPaymentNotice(),
+                    ],
                     const SizedBox(height: 14),
                     _summaryCard(cart, total, processingFee, feePercent),
                     if (_formError != null) ...[
@@ -924,6 +928,7 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
       );
 
   Widget _ctaBar(PreOrderCartState cart, double total) {
+    final canOrder = _config.payLaterEnabled || _config.canPayOnline;
     final paying = _payMethod == PreOrderPayMethod.paystack && _config.canPayOnline;
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -936,13 +941,37 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: SfPrimaryButton(
-            label: paying
-                ? 'Pay ${_money(total)} & place pre-order'
-                : 'Place pre-order · ${_money(total)}',
+            label: !canOrder
+                ? 'Ordering unavailable'
+                : paying
+                    ? 'Pay ${_money(total)} & place pre-order'
+                    : 'Place pre-order · ${_money(total)}',
             loading: _submitting,
-            onPressed: _submitting ? null : () => _submit(cart),
+            onPressed:
+                (_submitting || !canOrder) ? null : () => _submit(cart),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Shown when no payment method is usable (pay later off and online not ready).
+  /// The place-order button is disabled so the customer can't dead-end.
+  Widget _noPaymentNotice() {
+    return SfCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline_rounded, size: 20, color: Sf.ink400),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Online payment is being set up for this store. Please check back '
+              'soon to place your pre-order.',
+              style: Sf.body(13, color: Sf.ink600),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -40,6 +40,7 @@ class _Editor extends ConsumerStatefulWidget {
 
 class _EditorState extends ConsumerState<_Editor> {
   late bool _enabled = widget.settings.onlinePayEnabled;
+  late bool _payOnDelivery = widget.settings.payOnDeliveryEnabled;
   late String _mode = widget.settings.paystackMode; // 'OWN' | 'CENTRAL'
   late final _feeCtrl = TextEditingController(
       text: widget.settings.onlineProcessingFeePercent.toString());
@@ -67,12 +68,22 @@ class _EditorState extends ConsumerState<_Editor> {
   }
 
   Future<void> _save() async {
+    // Keep at least one payment method on — mirrors the server invariant so the
+    // admin gets an instant, clear message instead of a 400.
+    if (!_enabled && !_payOnDelivery) {
+      _toast(
+        'Keep at least one payment method on — enable online payments or pay on delivery.',
+        error: true,
+      );
+      return;
+    }
     final fee = double.tryParse(_feeCtrl.text.trim()) ?? 0;
     setState(() => _saving = true);
     try {
       await ref.read(paymentConfigRepositoryProvider).update(
             onlinePayEnabled: _enabled,
             onlineProcessingFeePercent: fee,
+            payOnDeliveryEnabled: _payOnDelivery,
           );
       ref.invalidate(paymentSettingsProvider);
       _toast('Payment settings saved');
@@ -111,11 +122,11 @@ class _EditorState extends ConsumerState<_Editor> {
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           children: [
-            Text('Online payments', style: AppTypography.display(size: 18)),
+            Text('Payment methods', style: AppTypography.display(size: 18)),
             const SizedBox(height: 4),
             const Text(
-              'Let customers pay for online orders with card or mobile money via '
-              'Paystack. When off, the storefront only offers pay-on-collection.',
+              'Choose how customers pay on your storefront. Keep at least one '
+              'method on so customers can always check out.',
               style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
             ),
             const SizedBox(height: 12),
@@ -125,13 +136,29 @@ class _EditorState extends ConsumerState<_Editor> {
                 title: const Text('Enable online payments (Paystack)'),
                 subtitle: Text(
                   _s.onlinePaymentsReady
-                      ? 'Payment keys are configured below.'
-                      : 'Set up a payment account below first.',
+                      ? 'Card / mobile money. Payment keys are configured below.'
+                      : 'Card / mobile money. Set up a payment account below first.',
                   style: const TextStyle(fontSize: 12),
                 ),
                 value: _enabled,
                 activeThumbColor: AppColors.brand500,
                 onChanged: (v) => setState(() => _enabled = v),
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              child: SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Accept pay on delivery / collection'),
+                subtitle: const Text(
+                  'Customers pay with cash or mobile money when they collect '
+                  '(delivery, pickup, or at the counter). Turn off to require '
+                  'online payment.',
+                  style: TextStyle(fontSize: 12),
+                ),
+                value: _payOnDelivery,
+                activeThumbColor: AppColors.brand500,
+                onChanged: (v) => setState(() => _payOnDelivery = v),
               ),
             ),
             const SizedBox(height: 24),

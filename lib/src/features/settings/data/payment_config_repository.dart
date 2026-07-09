@@ -11,6 +11,7 @@ class PaymentSettings {
   const PaymentSettings({
     required this.onlinePayEnabled,
     required this.onlineProcessingFeePercent,
+    required this.payOnDeliveryEnabled,
     required this.paystackMode,
     required this.onlinePaymentsOwnKeys,
     required this.hasOwnPaystackKeys,
@@ -20,6 +21,10 @@ class PaymentSettings {
 
   final bool onlinePayEnabled;
   final double onlineProcessingFeePercent;
+
+  /// Whether the storefront offers pay-on-delivery / collection (cash). Default
+  /// true; legacy tenants keep cash on until an admin turns it off.
+  final bool payOnDeliveryEnabled;
 
   /// 'OWN' | 'CENTRAL'
   final String paystackMode;
@@ -34,6 +39,7 @@ class PaymentSettings {
         onlinePayEnabled: j['onlinePayEnabled'] == true,
         onlineProcessingFeePercent:
             (j['onlineProcessingFeePercent'] as num?)?.toDouble() ?? 0,
+        payOnDeliveryEnabled: j['payOnDeliveryEnabled'] != false,
         paystackMode: (j['paystackMode'] as String?) ?? 'CENTRAL',
         onlinePaymentsOwnKeys: j['onlinePaymentsOwnKeys'] == true,
         hasOwnPaystackKeys: j['hasOwnPaystackKeys'] == true,
@@ -53,13 +59,19 @@ class PaymentConfigRepository {
 
   /// Update the online-pay switch and/or the processing fee. Returns the raw
   /// store settings (caller invalidates the status provider).
-  Future<void> update({bool? onlinePayEnabled, double? onlineProcessingFeePercent}) async {
+  Future<void> update({
+    bool? onlinePayEnabled,
+    double? onlineProcessingFeePercent,
+    bool? payOnDeliveryEnabled,
+  }) async {
     await _api.put<void>(
       '/payment-settings',
       body: {
         if (onlinePayEnabled != null) 'onlinePayEnabled': onlinePayEnabled,
         if (onlineProcessingFeePercent != null)
           'onlineProcessingFeePercent': onlineProcessingFeePercent,
+        if (payOnDeliveryEnabled != null)
+          'payOnDeliveryEnabled': payOnDeliveryEnabled,
       },
       parse: (_) {},
     );

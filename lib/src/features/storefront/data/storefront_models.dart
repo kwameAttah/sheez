@@ -148,6 +148,7 @@ class StoreBranding {
     this.paystackGatewayEnabled = false,
     this.paystackPublicKey,
     this.onlineProcessingFeePercent = 0,
+    this.payOnDeliveryEnabled = true,
   });
 
   final String name;
@@ -166,11 +167,18 @@ class StoreBranding {
   final bool paystackGatewayEnabled;
   final String? paystackPublicKey;
 
+  /// Whether the storefront offers pay-on-delivery / collection (cash). Default
+  /// true; only an explicit admin opt-out disables it.
+  final bool payOnDeliveryEnabled;
+
   /// Online payment is offered only when enabled AND a public key exists —
   /// mirrors the web storefront's `onlinePayEnabled && paystackPublicKey`.
   bool get canPayOnline =>
       onlinePayEnabled &&
       (paystackPublicKey != null && paystackPublicKey!.isNotEmpty);
+
+  /// Whether cash / pay-on-collection is offered at checkout.
+  bool get canPayCash => payOnDeliveryEnabled;
 
   factory StoreBranding.fromJson(Map<String, dynamic> json) => StoreBranding(
         name: (json['name'] ?? 'Store').toString(),
@@ -183,6 +191,7 @@ class StoreBranding {
         paystackPublicKey: asStringOrNull(json['paystackPublicKey']),
         onlineProcessingFeePercent:
             (json['onlineProcessingFeePercent'] as num?)?.toDouble() ?? 0,
+        payOnDeliveryEnabled: json['payOnDeliveryEnabled'] != false,
       );
 }
 

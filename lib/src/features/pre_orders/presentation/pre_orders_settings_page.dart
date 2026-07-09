@@ -64,6 +64,18 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       );
       return;
     }
+    // Keep at least one payment option on — mirrors the server invariant so the
+    // admin gets an instant, clear message instead of a 400.
+    if (!_draft.payLaterEnabled && !_draft.onlinePayEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+              'Keep at least one payment option on — allow pay later or online payment.'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       await ref.read(preOrdersRepositoryProvider).updateConfig({
