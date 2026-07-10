@@ -55,6 +55,7 @@ class StoreSettings {
     this.email,
     this.logo,
     this.primaryColor,
+    this.storefrontBackgroundUrl,
     this.receiptHeader,
     this.receiptFooter,
     this.wifiName,
@@ -109,6 +110,10 @@ class StoreSettings {
   /// Tenant brand colour for the public storefront, stored as a `#RRGGBB` hex
   /// string. Null means the storefront uses its default terracotta palette.
   final String? primaryColor;
+
+  /// Media-library image URL shown full-bleed (behind a readability scrim) on
+  /// the storefront + pre-order landing pages. Null = flat default background.
+  final String? storefrontBackgroundUrl;
   final String? receiptHeader;
   final String? receiptFooter;
 
@@ -218,6 +223,8 @@ class StoreSettings {
         email: asStringOrNull(json['email']),
         logo: asStringOrNull(json['logo']),
         primaryColor: asStringOrNull(json['primaryColor']),
+        storefrontBackgroundUrl:
+            asStringOrNull(json['storefrontBackgroundUrl']),
         receiptHeader: asStringOrNull(json['receiptHeader']),
         receiptFooter: asStringOrNull(json['receiptFooter']),
         wifiName: asStringOrNull(json['wifiName']),
@@ -288,6 +295,7 @@ class StoreSettings {
         email: email,
         logo: logo,
         primaryColor: primaryColor,
+        storefrontBackgroundUrl: storefrontBackgroundUrl,
         receiptHeader: receiptHeader,
         receiptFooter: receiptFooter,
         wifiName: wifiName,

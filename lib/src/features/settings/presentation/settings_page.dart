@@ -14,6 +14,7 @@ import '../../../models/enums.dart';
 import '../../../models/store_settings.dart';
 import '../../../core/audio/sound_player.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../media/presentation/media_picker.dart';
 import '../../pos/application/online_order_sounds.dart';
 import '../../system_update/application/app_update_provider.dart';
 import '../../system_update/presentation/update_flow.dart';
@@ -64,6 +65,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late bool _taxEnabled = widget.settings.taxEnabled;
   // Brand colour for the public storefront ('#RRGGBB', or null = default look).
   late String? _primaryColor = widget.settings.primaryColor;
+  // Landing-page background image URL (or null = flat default background).
+  late String? _bgUrl = widget.settings.storefrontBackgroundUrl;
   // How sales consume kitchen ingredient stock. Wire enum
   // 'OFF' | 'PREPARATION' | 'FRACTIONAL'; a legacy/unknown value reads as OFF.
   late String _deductionMode =
@@ -166,6 +169,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       'wifiPassword': _wifiPassword.text.trim(),
       'currencySymbol': _symbol.text.trim(),
       'primaryColor': _primaryColor,
+      'storefrontBackgroundUrl': _bgUrl,
       'taxRate': double.tryParse(_taxRate.text.trim()) ?? 0,
       'taxEnabled': _taxEnabled,
       'passwordExpiryDays': int.tryParse(_passwordExpiryDays.text.trim()) ?? 0,
@@ -214,6 +218,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               _BrandColorField(
                 initial: _primaryColor,
                 onChanged: (v) => _primaryColor = v,
+              ),
+              const SizedBox(height: 20),
+              _StorefrontBackgroundField(
+                initial: _bgUrl,
+                onChanged: (v) => _bgUrl = v,
               ),
             ]),
             const SizedBox(height: 16),
@@ -892,6 +901,97 @@ class _BrandColorFieldState extends State<_BrandColorField> {
             ? const Icon(Icons.check, color: Colors.white, size: 20)
             : null,
       ),
+    );
+  }
+}
+
+/// Picker for the storefront landing background image. Selects from the media
+/// library (like product images); the value is the image URL, null = none.
+class _StorefrontBackgroundField extends StatefulWidget {
+  const _StorefrontBackgroundField({
+    required this.initial,
+    required this.onChanged,
+  });
+
+  final String? initial;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  State<_StorefrontBackgroundField> createState() =>
+      _StorefrontBackgroundFieldState();
+}
+
+class _StorefrontBackgroundFieldState
+    extends State<_StorefrontBackgroundField> {
+  late String? _url = widget.initial;
+
+  Future<void> _choose() async {
+    final url = await pickMediaUrl(context);
+    if (url == null || !mounted) return;
+    setState(() => _url = url);
+    widget.onChanged(url);
+  }
+
+  void _remove() {
+    setState(() => _url = null);
+    widget.onChanged(null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = _url;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Background image shown behind the welcome screen of your public '
+          'order page and pre-order links. It is dimmed automatically so the '
+          'menu stays easy to read. Leave empty for the standard look.',
+          style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 14),
+        if (url != null && url.isNotEmpty) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.network(
+              url,
+              height: 120,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                height: 120,
+                width: double.infinity,
+                color: AppColors.charcoal100,
+                alignment: Alignment.center,
+                child: const Icon(Icons.broken_image_outlined,
+                    color: AppColors.charcoal500),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _choose,
+                icon: const Icon(Icons.photo_library_outlined, size: 18),
+                label: const Text('Change image'),
+              ),
+              const SizedBox(width: 12),
+              TextButton.icon(
+                onPressed: _remove,
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('Remove'),
+                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+              ),
+            ],
+          ),
+        ] else
+          OutlinedButton.icon(
+            onPressed: _choose,
+            icon: const Icon(Icons.photo_library_outlined, size: 18),
+            label: const Text('Choose from media library'),
+          ),
+      ],
     );
   }
 }

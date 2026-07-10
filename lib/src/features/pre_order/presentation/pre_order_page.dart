@@ -163,12 +163,18 @@ class _PreOrderPageState extends ConsumerState<PreOrderPage> {
               _go(_view == _View.tracking ? _View.calendar : _View.tracking),
         ),
         Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOut,
-            child: KeyedSubtree(
-              key: ValueKey(_view),
-              child: _current(config),
+          // Tenant background image shows through on the calendar landing only:
+          // the menu/checkout/confirmation/tracking subviews all paint their own
+          // opaque cream roots over the backdrop.
+          child: SfBackdrop(
+            imageUrl: config.store.storefrontBackgroundUrl,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOut,
+              child: KeyedSubtree(
+                key: ValueKey(_view),
+                child: _current(config),
+              ),
             ),
           ),
         ),
@@ -430,9 +436,9 @@ class _CalendarView extends ConsumerWidget {
     final async =
         ref.watch(preOrderAvailabilityProvider((creds: creds, month: month)));
     final cart = ref.watch(preOrderCartProvider);
-    return ColoredBox(
-      color: Sf.cream50,
-      child: ListView(
+    // No opaque root: the landing calendar sits directly on the page backdrop
+    // (tenant background image via SfBackdrop, or the plain cream50 Scaffold).
+    return ListView(
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
         children: [
           Center(
@@ -479,8 +485,7 @@ class _CalendarView extends ConsumerWidget {
             ),
           ),
         ],
-      ),
-    );
+      );
   }
 }
 

@@ -312,7 +312,11 @@ class _WelcomeView extends ConsumerWidget {
     final noneAvailable =
         !showOrder && !showGift && !showFeedback && !showBuckets;
 
-    return Center(
+    // Tenant-set background image behind the welcome screen only — every other
+    // view (menu/checkout/…) keeps its own flat opaque background.
+    return SfBackdrop(
+      imageUrl: branding?.storefrontBackgroundUrl,
+      child: Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
         child: ConstrainedBox(
@@ -367,6 +371,7 @@ class _WelcomeView extends ConsumerWidget {
           ],
           ),
         ),
+      ),
       ),
     );
   }

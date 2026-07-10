@@ -144,6 +144,7 @@ class StoreBranding {
     this.phone,
     this.logo,
     this.primaryColor,
+    this.storefrontBackgroundUrl,
     this.onlinePayEnabled = false,
     this.paystackGatewayEnabled = false,
     this.paystackPublicKey,
@@ -163,6 +164,10 @@ class StoreBranding {
   /// its default terracotta). Kept as a String here to keep this data layer
   /// free of a Flutter import; parsed to a `Color` in `storefront_theme.dart`.
   final String? primaryColor;
+
+  /// Tenant-set landing-page background image URL (or null → flat default
+  /// background). Rendered behind a readability scrim by `SfBackdrop`.
+  final String? storefrontBackgroundUrl;
   final bool onlinePayEnabled;
   final bool paystackGatewayEnabled;
   final String? paystackPublicKey;
@@ -186,6 +191,8 @@ class StoreBranding {
         phone: asStringOrNull(json['phone']),
         logo: asStringOrNull(json['logo']),
         primaryColor: asStringOrNull(json['primaryColor']),
+        storefrontBackgroundUrl:
+            asStringOrNull(json['storefrontBackgroundUrl']),
         onlinePayEnabled: asBool(json['onlinePayEnabled']),
         paystackGatewayEnabled: asBool(json['paystackGatewayEnabled']),
         paystackPublicKey: asStringOrNull(json['paystackPublicKey']),

@@ -215,3 +215,38 @@ class BrandScope extends InheritedWidget {
   @override
   bool updateShouldNotify(BrandScope oldWidget) => palette != oldWidget.palette;
 }
+
+/// Tenant-set landing-page backdrop: the store's background image full-bleed
+/// under a warm cream scrim, with [child] on top. The scrim keeps ink-on-cream
+/// text readable and lets the opaque white cards pop whatever the image is.
+///
+/// With no [imageUrl] (tenant set none) this returns [child] unchanged, so the
+/// default flat-[Sf.cream50] look is byte-identical. A failed image load
+/// degrades to the scrim alone (≈ the default look), never an error box.
+class SfBackdrop extends StatelessWidget {
+  const SfBackdrop({super.key, this.imageUrl, required this.child});
+
+  final String? imageUrl;
+  final Widget child;
+
+  /// [Sf.cream50] at 80% alpha — the image reads as a ~20% watermark.
+  static const _scrim = Color(0xCCFBF6EE);
+
+  @override
+  Widget build(BuildContext context) {
+    final url = imageUrl;
+    if (url == null || url.isEmpty) return child;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.network(
+          url,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+        ),
+        const ColoredBox(color: _scrim),
+        child,
+      ],
+    );
+  }
+}

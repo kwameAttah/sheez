@@ -48,6 +48,7 @@ class PreOrderStore {
     required this.name,
     required this.currencySymbol,
     this.primaryColor,
+    this.storefrontBackgroundUrl,
     this.logo,
     this.phone,
   });
@@ -58,6 +59,10 @@ class PreOrderStore {
   /// Tenant brand colour as `#RRGGBB` (or null → default terracotta). Kept as a
   /// String; resolved to a [BrandPalette] by `preOrderBrandPaletteProvider`.
   final String? primaryColor;
+
+  /// Tenant-set landing-page background image URL (or null → flat default
+  /// background). Rendered behind a readability scrim by `SfBackdrop`.
+  final String? storefrontBackgroundUrl;
   final String? logo;
   final String? phone;
 
@@ -66,6 +71,8 @@ class PreOrderStore {
         // Mirrors the React page's `config?.store.currencySymbol || 'GH₵'`.
         currencySymbol: (j['currencySymbol'] ?? 'GH₵').toString(),
         primaryColor: asStringOrNull(j['primaryColor']),
+        storefrontBackgroundUrl:
+            asStringOrNull(j['storefrontBackgroundUrl']),
         logo: asStringOrNull(j['logo']),
         phone: asStringOrNull(j['phone']),
       );
