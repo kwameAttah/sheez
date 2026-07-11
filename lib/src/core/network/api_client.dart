@@ -93,16 +93,53 @@ class ApiClient {
     Map<String, dynamic>? headers,
   }) async {
     try {
-      final res = await _dio.request<dynamic>(
+      var res = await _dio.request<dynamic>(
         path,
         data: data,
         queryParameters: query,
         options: Options(method: method, headers: headers),
       );
+
+      // A 401 is usually NOT a dead session — it's a stale Firebase ID token.
+      // They expire hourly, and `getIdToken()` hands back its cached copy, which
+      // can be a moment past expiry by the time the server checks it. We used to
+      // treat that as fatal and call signOut(), which dumped the user on the home
+      // page mid-task and left pollers hammering the API with no token at all.
+      //
+      // Force-refresh and replay the request ONCE. The onRequest interceptor picks
+      // up the freshly-cached token automatically. Only if the retry ALSO 401s do
+      // we conclude the session is genuinely gone and let _maybeHandleStatus sign
+      // the user out.
+      if ((res.statusCode ?? 0) == 401 &&
+          !path.contains('/auth/') &&
+          _auth.currentUser != null) {
+        final refreshed = await _forceRefreshToken();
+        if (refreshed) {
+          res = await _dio.request<dynamic>(
+            path,
+            data: data,
+            queryParameters: query,
+            options: Options(method: method, headers: headers),
+          );
+        }
+      }
+
       _maybeHandleStatus(res, path);
       return res;
     } on DioException catch (e) {
       throw _toApiException(e);
+    }
+  }
+
+  /// Force Firebase to mint a new ID token. Returns false when there's nothing to
+  /// refresh (signed out) or the refresh itself fails — in which case the caller
+  /// leaves the original 401 to be handled as a real sign-out.
+  Future<bool> _forceRefreshToken() async {
+    try {
+      final token = await _auth.currentUser?.getIdToken(true);
+      return token != null && token.isNotEmpty;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -182,11 +219,25 @@ class ApiClient {
   /// envelope; used for binary responses like the import template.
   Future<Uint8List> getBytes(String path, {Map<String, dynamic>? query}) async {
     try {
-      final res = await _dio.request<List<int>>(
+      var res = await _dio.request<List<int>>(
         path,
         queryParameters: query,
         options: Options(method: 'GET', responseType: ResponseType.bytes),
       );
+
+      // Same stale-token retry as _request(): refresh once before treating a 401
+      // as a dead session, so a download can't log the user out either.
+      if ((res.statusCode ?? 0) == 401 &&
+          !path.contains('/auth/') &&
+          _auth.currentUser != null &&
+          await _forceRefreshToken()) {
+        res = await _dio.request<List<int>>(
+          path,
+          queryParameters: query,
+          options: Options(method: 'GET', responseType: ResponseType.bytes),
+        );
+      }
+
       final status = res.statusCode ?? 0;
       if (status == 401 && !path.contains('/auth/')) onUnauthorized?.call();
       if (status >= 400) {
