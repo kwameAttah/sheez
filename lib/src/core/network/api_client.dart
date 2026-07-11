@@ -16,6 +16,10 @@ import 'api_response.dart';
 ///    401 (sign-out) / 402 (credits) hooks.
 ///  - Helpers that unwrap the `{ success, data }` envelope centrally so call
 ///    sites work with plain decoded JSON.
+/// Marks (in Dio's `extra`) whether a request actually carried an Authorization
+/// header, so a 401 can be told apart from "we fired before auth finished loading".
+const _sentTokenKey = '__sentToken';
+
 class ApiClient {
   ApiClient({
     FirebaseAuth? auth,
@@ -39,16 +43,23 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final user = _auth.currentUser;
+          final user = await _resolvedUser();
+          // Record whether this request actually carried credentials. A 401 on a
+          // request that sent NO token says nothing about whether the session is
+          // valid — see _maybeHandleStatus, where signing out on one of those was
+          // destroying the very session Firebase was busy restoring.
+          options.extra[_sentTokenKey] = false;
           if (user != null) {
             try {
               final token = await user.getIdToken();
-              if (token != null) {
+              if (token != null && token.isNotEmpty) {
                 options.headers['Authorization'] = 'Bearer $token';
+                options.extra[_sentTokenKey] = true;
               }
             } catch (_) {
-              // Token retrieval failed (network/revoked). Let the request go;
-              // the 401 handler will redirect to login.
+              // Token retrieval failed (network/revoked). Let the request go; with
+              // no token attached the 401 below is treated as "too early", not as a
+              // dead session.
             }
           }
           // Active branch (multi-branch). Mirrors the web client: sent ONLY when
@@ -131,6 +142,41 @@ class ApiClient {
     }
   }
 
+  /// Whether Firebase has reported its initial auth state at least once.
+  bool _authResolved = false;
+
+  /// The signed-in user, WAITING for the persisted session to be restored if that
+  /// hasn't happened yet.
+  ///
+  /// Firebase restores a session from storage asynchronously, so `currentUser` is
+  /// null for a few hundred ms after boot. Every provider that fired in that window
+  /// sent an untokenized request and got a 401 — the app then looked signed out even
+  /// though it wasn't. Awaiting the first `authStateChanges()` emission makes those
+  /// boot requests carry the token instead of failing.
+  ///
+  /// For a genuinely signed-out visitor (the public storefront) the stream emits
+  /// `null` immediately, so this costs nothing. The timeout only guards the
+  /// pathological case where Firebase never reports at all.
+  Future<User?> _resolvedUser() async {
+    final current = _auth.currentUser;
+    if (current != null) {
+      _authResolved = true;
+      return current;
+    }
+    if (_authResolved) return null; // genuinely signed out — don't wait again
+    try {
+      final first = await _auth
+          .authStateChanges()
+          .first
+          .timeout(const Duration(seconds: 5), onTimeout: () => null);
+      return first ?? _auth.currentUser;
+    } catch (_) {
+      return _auth.currentUser;
+    } finally {
+      _authResolved = true;
+    }
+  }
+
   /// Force Firebase to mint a new ID token. Returns false when there's nothing to
   /// refresh (signed out) or the refresh itself fails — in which case the caller
   /// leaves the original 401 to be handled as a real sign-out.
@@ -143,12 +189,25 @@ class ApiClient {
     }
   }
 
+  /// Did the request that produced [res] actually carry an Authorization header?
+  ///
+  /// Firebase restores a persisted session ASYNCHRONOUSLY, so `currentUser` is null
+  /// for a few hundred ms at boot. Providers that fire in that window send requests
+  /// with no token and get a 401 — and we used to answer that by calling signOut(),
+  /// which destroyed the very session Firebase was in the middle of restoring. Every
+  /// page load logged the user out.
+  ///
+  /// A 401 on a request that sent NO credentials means "we asked too early", not
+  /// "the session is dead". Only a rejected *token* is evidence of a dead session.
+  static bool _sentToken(Response<dynamic> res) =>
+      res.requestOptions.extra[_sentTokenKey] == true;
+
   void _maybeHandleStatus(Response<dynamic> res, String path) {
     final status = res.statusCode ?? 0;
     if (status == 402 && !path.contains('/credits/')) {
       onPaymentRequired?.call();
     }
-    if (status == 401 && !path.contains('/auth/')) {
+    if (status == 401 && !path.contains('/auth/') && _sentToken(res)) {
       onUnauthorized?.call();
     }
     if (status == 403 && !path.contains('/auth/')) {
@@ -239,7 +298,9 @@ class ApiClient {
       }
 
       final status = res.statusCode ?? 0;
-      if (status == 401 && !path.contains('/auth/')) onUnauthorized?.call();
+      if (status == 401 && !path.contains('/auth/') && _sentToken(res)) {
+        onUnauthorized?.call();
+      }
       if (status >= 400) {
         throw ApiException('Download failed ($status).', statusCode: status);
       }
