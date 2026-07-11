@@ -44,6 +44,36 @@ class _PreOrdersDishesPageState extends ConsumerState<PreOrdersDishesPage> {
     return null;
   }
 
+  /// Human reading order (the wire order is SUN-first).
+  static const _dayOrder = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+
+  /// Which weekday(s) each dish is served on, derived from the links' Daily
+  /// Menus (`availability.<DAY>.menuProductIds`).
+  ///
+  /// This is what makes two same-named dishes tell-apart-able: a rota can serve
+  /// the same dish on two days (e.g. Waakye on Tue AND Sat), which are separate
+  /// dish records and legitimately both appear in this catalog.
+  ///
+  /// A day whose `menuProductIds` is null offers the *whole* menu, so it says
+  /// nothing about a specific dish — skip it rather than tag every dish with it.
+  Map<String, List<String>> _daysByDish(List<PrivateLink>? links) {
+    if (links == null) return const {};
+    final acc = <String, Set<String>>{};
+    for (final link in links) {
+      link.availability.forEach((day, rule) {
+        final ids = rule.menuProductIds;
+        if (ids == null) return; // unrestricted day — not a per-dish assignment
+        for (final id in ids) {
+          (acc[id] ??= <String>{}).add(day);
+        }
+      });
+    }
+    return {
+      for (final e in acc.entries)
+        e.key: _dayOrder.where(e.value.contains).toList(),
+    };
+  }
+
   void _snack(String message, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -81,6 +111,9 @@ class _PreOrdersDishesPageState extends ConsumerState<PreOrdersDishesPage> {
   @override
   Widget build(BuildContext context) {
     final dishesAsync = ref.watch(dailyDishesProvider);
+    // Day badges come from the links' Daily Menus. Absent/failed is fine — the
+    // list just renders without badges rather than blocking on it.
+    final days = _daysByDish(ref.watch(preOrdersLinksProvider).valueOrNull);
 
     return Scaffold(
       body: dishesAsync.when(
@@ -91,7 +124,7 @@ class _PreOrdersDishesPageState extends ConsumerState<PreOrdersDishesPage> {
               : "We couldn't load your daily dishes.",
           onRetry: () => ref.invalidate(dailyDishesProvider),
         ),
-        data: _body,
+        data: (dishes) => _body(dishes, days),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openEditor(all: dishesAsync.valueOrNull ?? const []),
@@ -101,7 +134,7 @@ class _PreOrdersDishesPageState extends ConsumerState<PreOrdersDishesPage> {
     );
   }
 
-  Widget _body(List<DailyDish> dishes) {
+  Widget _body(List<DailyDish> dishes, Map<String, List<String>> daysByDish) {
     final q = _search.text.trim().toLowerCase();
     final archivedCount = dishes.where((d) => !d.isActive).length;
     var visible = dishes.where((d) {
@@ -178,6 +211,7 @@ class _PreOrdersDishesPageState extends ConsumerState<PreOrdersDishesPage> {
           for (final dish in visible) ...[
             _DishCard(
               dish: dish,
+              days: daysByDish[dish.id] ?? const [],
               onEdit: () => _openEditor(dish: dish, all: dishes),
               onToggleArchived: () => _toggleArchived(dish),
             ),
@@ -191,11 +225,18 @@ class _PreOrdersDishesPageState extends ConsumerState<PreOrdersDishesPage> {
 class _DishCard extends StatelessWidget {
   const _DishCard({
     required this.dish,
+    required this.days,
     required this.onEdit,
     required this.onToggleArchived,
   });
 
   final DailyDish dish;
+
+  /// Weekdays this dish is served on (from Daily Menus). Empty when no day
+  /// restricts its menu — then every dish is offered every day and a badge
+  /// would be noise.
+  final List<String> days;
+
   final VoidCallback onEdit;
   final VoidCallback onToggleArchived;
 
@@ -246,26 +287,41 @@ class _DishCard extends StatelessWidget {
                   ],
                   const SizedBox(height: 6),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      if (!dish.isActive)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.charcoal100,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'Archived',
-                            style: TextStyle(fontSize: 11, color: AppColors.charcoal600),
-                          ),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (!dish.isActive)
+                              const _Pill(
+                                label: 'Archived',
+                                bg: AppColors.charcoal100,
+                                fg: AppColors.charcoal600,
+                              ),
+                            // The day(s) this dish is served. On a weekly rota the
+                            // same dish can legitimately exist twice (e.g. Waakye
+                            // on Tue AND Sat) — the day is what tells them apart.
+                            for (final day in days)
+                              _Pill(
+                                label: day,
+                                bg: AppColors.brand50,
+                                fg: AppColors.brand700,
+                                mono: true,
+                              ),
+                          ],
                         ),
-                      const Spacer(),
-                      if (dish.sku != null && dish.sku!.isNotEmpty)
+                      ),
+                      if (dish.sku != null && dish.sku!.isNotEmpty) ...[
+                        const SizedBox(width: 8),
                         Text(
                           dish.sku!,
                           style: AppTypography.mono(size: 11)
                               .copyWith(color: AppColors.charcoal400),
                         ),
+                      ],
                     ],
                   ),
                 ],
@@ -274,6 +330,39 @@ class _DishCard extends StatelessWidget {
             _DishMenu(dish: dish, onEdit: onEdit, onToggleArchived: onToggleArchived),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Small rounded label used for the "Archived" state and the weekday badges.
+class _Pill extends StatelessWidget {
+  const _Pill({
+    required this.label,
+    required this.bg,
+    required this.fg,
+    this.mono = false,
+  });
+
+  final String label;
+  final Color bg;
+  final Color fg;
+  final bool mono;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: mono
+            ? AppTypography.mono(size: 10, weight: FontWeight.w700)
+                .copyWith(color: fg)
+            : TextStyle(fontSize: 11, color: fg),
       ),
     );
   }
