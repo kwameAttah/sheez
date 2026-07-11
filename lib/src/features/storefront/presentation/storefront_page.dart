@@ -159,7 +159,13 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
           onBuckets: () => _go(_View.buckets),
         );
       case _View.menu:
-        return MenuView(slug: widget.slug, onViewCart: () => _go(_View.checkout));
+        return MenuView(
+          slug: widget.slug,
+          onViewCart: () => _go(_View.checkout),
+          // Back arrow in the menu header → return to the welcome/landing screen
+          // (mirrors the buckets section). Cart state persists across the hop.
+          onBack: () => _go(_View.welcome),
+        );
       case _View.buckets:
         return MenuView(
           slug: widget.slug,

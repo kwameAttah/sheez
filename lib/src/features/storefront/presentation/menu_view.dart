@@ -74,6 +74,7 @@ class _MenuViewState extends ConsumerState<MenuView> {
             onCart: widget.onViewCart,
             onSearch: _onSearch,
             searchController: _searchController,
+            onBack: widget.onBack,
             body: const _MenuSkeleton(),
           ),
           error: (_, __) => _Frame(
@@ -84,6 +85,7 @@ class _MenuViewState extends ConsumerState<MenuView> {
             onCart: widget.onViewCart,
             onSearch: _onSearch,
             searchController: _searchController,
+            onBack: widget.onBack,
             body: _ErrorState(
               onRetry: () => ref.invalidate(storeMenuProvider(widget.slug)),
             ),
@@ -123,6 +125,7 @@ class _Frame extends StatelessWidget {
     required this.onSearch,
     required this.searchController,
     required this.body,
+    this.onBack,
   });
 
   final String storeName;
@@ -133,6 +136,7 @@ class _Frame extends StatelessWidget {
   final ValueChanged<String> onSearch;
   final TextEditingController searchController;
   final Widget body;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -143,6 +147,7 @@ class _Frame extends StatelessWidget {
           logoUrl: logoUrl,
           cartCount: cart.itemCount,
           onCart: onCart,
+          onBack: onBack,
         ),
         _SearchField(controller: searchController, onChanged: onSearch),
         const SizedBox(height: 12),
