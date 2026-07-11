@@ -283,7 +283,7 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
             setState(() {
               _placing = false;
               _submitError =
-                  'Payment was cancelled. Your gift order is reserved — you can pay to confirm it.';
+                  'Payment was cancelled. Your gift order is held for 30 minutes — pay to confirm it.';
             });
           case PaystackStatus.failed:
             setState(() {

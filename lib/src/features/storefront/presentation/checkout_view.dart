@@ -242,8 +242,11 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
       } else if (res.status == PaystackStatus.cancelled) {
         setState(() {
           _placing = false;
+          // Don't promise "pay on collection" any more: an unpaid online order
+          // is held for 30 minutes and never reaches the shop, so there is no
+          // counter to pay at. Paying here is the only way to confirm it.
           _error =
-              'Payment was cancelled. Your order is saved — tap to pay again, or pay on collection.';
+              'Payment was cancelled. Your order is held for 30 minutes — tap to pay again to confirm it.';
         });
       } else {
         setState(() {

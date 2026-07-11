@@ -271,6 +271,10 @@ class _BatchOrderRow extends StatelessWidget {
 
 /// Amber "payment still pending" callout, shown when a Paystack order was left
 /// unpaid. Mirrors the web page's amber line under the tracking code.
+///
+/// An unpaid pay-online pre-order is NOT sent to the kitchen and is cancelled if
+/// it's still unpaid after 30 minutes, so the copy has to say so — "pay later"
+/// would read as a promise we don't keep.
 class _PendingNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -288,8 +292,8 @@ class _PendingNote extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Payment is still pending — you can complete it from the tracking '
-              'page or pay later.',
+              'Payment is still pending — complete it from the tracking page to '
+              'confirm your order. It is held for 30 minutes.',
               style: Sf.body(12.5, color: const Color(0xFF7A5300), height: 1.45),
             ),
           ),
