@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
@@ -47,7 +48,6 @@ class _EditorState extends ConsumerState<_Editor> {
   final _publicKeyCtrl = TextEditingController();
   final _secretKeyCtrl = TextEditingController();
   bool _saving = false;
-  bool _savingAccount = false;
 
   PaymentSettings get _s => widget.settings;
 
@@ -67,6 +67,15 @@ class _EditorState extends ConsumerState<_Editor> {
     ));
   }
 
+  /// ONE save for the whole page.
+  ///
+  /// This used to be two buttons: a prominent bottom "Save changes" that sent only
+  /// the online-pay/fee/pay-on-delivery settings, and a smaller "Save payment
+  /// account" that was the ONLY thing that persisted the collecting mode. Picking
+  /// "Use GoFoodBase's account" and then hitting the obvious bottom button showed a
+  /// "saved" toast, silently discarded the mode, refetched, and snapped the radio
+  /// back — which read as "it keeps reverting to my own Paystack". Saving everything
+  /// from one button makes that impossible.
   Future<void> _save() async {
     // Keep at least one payment method on — mirrors the server invariant so the
     // admin gets an instant, clear message instead of a 400.
@@ -78,40 +87,40 @@ class _EditorState extends ConsumerState<_Editor> {
       return;
     }
     final fee = double.tryParse(_feeCtrl.text.trim()) ?? 0;
+    final modeChanged = _mode != _s.paystackMode;
+    final keysEntered =
+        _publicKeyCtrl.text.trim().isNotEmpty || _secretKeyCtrl.text.trim().isNotEmpty;
+
     setState(() => _saving = true);
     try {
+      // The account (mode + own keys) first: switching to OWN without keys is
+      // rejected server-side, and we'd rather fail before touching anything else.
+      if (modeChanged || keysEntered) {
+        await ref.read(paymentConfigRepositoryProvider).setMode(
+              mode: _mode,
+              paystackPublicKey: _publicKeyCtrl.text.trim(),
+              paystackSecretKey: _secretKeyCtrl.text.trim(),
+            );
+        _publicKeyCtrl.clear();
+        _secretKeyCtrl.clear();
+      }
+
       await ref.read(paymentConfigRepositoryProvider).update(
             onlinePayEnabled: _enabled,
             onlineProcessingFeePercent: fee,
             payOnDeliveryEnabled: _payOnDelivery,
           );
+
       ref.invalidate(paymentSettingsProvider);
-      _toast('Payment settings saved');
+      _toast(modeChanged
+          ? (_mode == 'OWN'
+              ? 'Saved — now collecting into your own Paystack account'
+              : 'Saved — now collecting through the GoFoodBase account')
+          : 'Payment settings saved');
     } on ApiException catch (e) {
       _toast(e.message, error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _saveAccount() async {
-    setState(() => _savingAccount = true);
-    try {
-      await ref.read(paymentConfigRepositoryProvider).setMode(
-            mode: _mode,
-            paystackPublicKey: _publicKeyCtrl.text.trim(),
-            paystackSecretKey: _secretKeyCtrl.text.trim(),
-          );
-      _publicKeyCtrl.clear();
-      _secretKeyCtrl.clear();
-      ref.invalidate(paymentSettingsProvider);
-      _toast(_mode == 'OWN'
-          ? 'Now collecting into your own Paystack account'
-          : 'Now collecting through the GoFoodBase account');
-    } on ApiException catch (e) {
-      _toast(e.message, error: true);
-    } finally {
-      if (mounted) setState(() => _savingAccount = false);
     }
   }
 
@@ -223,20 +232,20 @@ class _EditorState extends ConsumerState<_Editor> {
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 46,
-              child: OutlinedButton(
-                onPressed: _savingAccount ? null : _saveAccount,
-                child: _savingAccount
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Save payment account'),
+            // Choosing the central account is what makes Automatic payouts possible,
+            // so give people a way to actually get there — this used to name the
+            // screen in plain text with no way to reach it.
+            if (_mode == 'CENTRAL') ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => context.go('/settings/payouts'),
+                  icon: const Icon(Icons.account_balance_wallet_rounded, size: 18),
+                  label: const Text('Set up automatic payouts'),
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 24),
 
             // ---- Online processing fee ----

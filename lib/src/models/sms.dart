@@ -79,6 +79,7 @@ class SmsConfig {
     required this.onlinePaymentsOwnKeys,
     required this.minTopUpAmount,
     required this.isEnabled,
+    this.hasOwnPaystackKeys = false,
     this.tenantSmsEnabled = false,
     this.platformSmsEnabled = false,
     this.hubtelSenderId,
@@ -104,6 +105,13 @@ class SmsConfig {
   /// True when order payments would use the tenant's OWN Paystack keys (vs. the
   /// platform's central gateway). Used to explain where money is routed.
   final bool onlinePaymentsOwnKeys;
+
+  /// Whether own keys are on file AT ALL, independent of the active mode. A tenant
+  /// that collects centrally legitimately keeps its keys stored, so this is what
+  /// separates "keys saved but unused" from "no keys at all" — without it the
+  /// System Console reports "No Paystack keys resolve yet" at a store whose keys
+  /// are sitting right there.
+  final bool hasOwnPaystackKeys;
 
   /// Minimum allowed top-up amount, in GHS.
   final double minTopUpAmount;
@@ -143,6 +151,7 @@ class SmsConfig {
         hasPaystackCredentials: asBool(json['hasPaystackCredentials']),
         onlinePaymentsReady: asBool(json['onlinePaymentsReady']),
         onlinePaymentsOwnKeys: asBool(json['onlinePaymentsOwnKeys']),
+        hasOwnPaystackKeys: asBool(json['hasOwnPaystackKeys']),
         minTopUpAmount: asDouble(json['minTopUpAmount'], 10),
         isEnabled: asBool(json['isEnabled']),
         tenantSmsEnabled: asBool(json['tenantSmsEnabled']),

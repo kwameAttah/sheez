@@ -455,18 +455,38 @@ class _PaystackKeysCardState extends ConsumerState<_PaystackKeysCard> {
       description:
           'This store\'s own Paystack keys for storefront order payments. '
           'Leave blank to route through the platform gateway.',
+      // Keys and mode are separate. A store that chose the platform gateway keeps
+      // its own keys on file legitimately — reporting "No Paystack keys resolve
+      // yet" there is just wrong, and used to push people into re-saving keys,
+      // which is the action that reverted their mode. Say which of the two is
+      // actually missing.
       status: config.whenOrNull(
-        data: (c) => c.onlinePaymentsReady
-            ? _SectionStatus(
-                icon: Icons.check_circle_rounded,
-                color: AppColors.success,
-                label: c.onlinePaymentsOwnKeys
-                    ? 'Configured — using this store\'s own Paystack keys'
-                    : 'Configured — using the platform gateway')
-            : const _SectionStatus(
-                icon: Icons.error_outline_rounded,
-                color: AppColors.danger,
-                label: 'No Paystack keys resolve yet'),
+        data: (c) {
+          if (c.onlinePaymentsReady) {
+            return _SectionStatus(
+              icon: Icons.check_circle_rounded,
+              color: AppColors.success,
+              label: c.onlinePaymentsOwnKeys
+                  ? 'Configured — using this store\'s own Paystack keys'
+                  : 'Configured — using the platform gateway',
+            );
+          }
+          if (c.hasOwnPaystackKeys) {
+            // Keys are saved but the store collects centrally, and the central
+            // gateway itself isn't configured — that's the thing to fix.
+            return const _SectionStatus(
+              icon: Icons.info_outline_rounded,
+              color: AppColors.warning,
+              label: 'Keys saved but unused — this store collects through the '
+                  'platform gateway, which has no keys yet',
+            );
+          }
+          return const _SectionStatus(
+            icon: Icons.error_outline_rounded,
+            color: AppColors.danger,
+            label: 'No Paystack keys resolve yet',
+          );
+        },
       ),
       saving: _saving,
       onTest: _test,

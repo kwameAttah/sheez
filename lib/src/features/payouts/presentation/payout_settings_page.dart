@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
@@ -115,6 +116,9 @@ class _EditorState extends ConsumerState<_Editor> {
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           children: [
+            // Switching the collecting account is fully self-service (it lives one
+            // screen away on Payments), so send them there instead of telling them
+            // to contact support for something they can do themselves.
             if (!_canUse) ...[
               _banner(
                 icon: Icons.info_outline_rounded,
@@ -122,7 +126,16 @@ class _EditorState extends ConsumerState<_Editor> {
                 text:
                     'Automatic payouts need your online orders to be collected through the '
                     'central GoFoodBase gateway. This account is using its own Paystack keys, '
-                    'so there is nothing for us to pay out. Contact support to switch.',
+                    'so the money already lands with you and there is nothing for us to pay out.',
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => context.go('/settings/payments'),
+                  icon: const Icon(Icons.credit_card_rounded, size: 18),
+                  label: const Text("Switch to GoFoodBase's account"),
+                ),
               ),
               const SizedBox(height: 20),
             ],
