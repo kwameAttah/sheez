@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/providers.dart';
 import '../../../models/enums.dart';
+import '../../../models/provider_test_result.dart';
 import '../../../models/sms.dart';
 
 /// Port of `../client/src/api/sms.ts`.
@@ -67,6 +68,23 @@ class SmsRepository {
           if (clientSecret != null) 'hubtelClientSecret': clientSecret,
         },
         parse: (_) {},
+      );
+
+  /// Validates this tenant's resolved Paystack keys against Paystack (the server
+  /// calls the authenticated GET /balance). No money moves.
+  Future<ProviderTestResult> testPaystackKeys() =>
+      _api.post<ProviderTestResult>(
+        '/sms/config/paystack/test',
+        parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Sends a REAL test SMS to [to] through the resolved Hubtel account. A
+  /// success means Hubtel accepted it — delivery still needs an approved sender.
+  Future<ProviderTestResult> testHubtelKeys(String to) =>
+      _api.post<ProviderTestResult>(
+        '/sms/config/hubtel/test',
+        body: {'to': to},
+        parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
       );
 
   /// Starts a Paystack top-up. Returns the hosted-checkout handoff to open.

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/providers.dart';
 import '../../../core/utils/json_utils.dart';
+import '../../../models/provider_test_result.dart';
 
 /// One platform feature as seen by the System console: the catalog entry plus
 /// this tenant's resolved state. `id` is the catalog doc id (what the toggle
@@ -141,6 +142,15 @@ class SystemRepository {
           if (fromName != null) 'fromName': fromName,
         },
         parse: (_) {},
+      );
+
+  /// Sends a REAL test email to [to] through the stored provider credentials
+  /// (Resend today). Returns the provider's accept/reject result.
+  Future<ProviderTestResult> testEmailConfig(String to) =>
+      _api.post<ProviderTestResult>(
+        '/system/email-config/test',
+        body: {'to': to},
+        parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
       );
 
   Future<MessageCosts> messageCosts() => _api.get<MessageCosts>(

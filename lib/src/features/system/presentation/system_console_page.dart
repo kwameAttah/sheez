@@ -10,6 +10,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/skeletons.dart';
 import '../../../models/enums.dart';
+import '../../../models/provider_test_result.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../sms/data/sms_repository.dart';
 import '../data/system_repository.dart';
@@ -270,6 +271,8 @@ class _HubtelKeysCardState extends ConsumerState<_HubtelKeysCard> {
   final _clientSecret = TextEditingController();
   bool _obscure = true;
   bool _saving = false;
+  bool _testing = false;
+  _SectionStatus? _testResult;
 
   @override
   void dispose() {
@@ -293,9 +296,30 @@ class _HubtelKeysCardState extends ConsumerState<_HubtelKeysCard> {
       _clientSecret.clear();
       _snack('Hubtel credentials saved');
     } on ApiException catch (e) {
-      _snack(e.message, danger: true);
+      _snack(e.detailedMessage, danger: true);
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _test() async {
+    final to = await _promptRecipient(context,
+        title: 'Send test SMS',
+        label: 'Phone number',
+        hint: '0244123456',
+        keyboardType: TextInputType.phone);
+    if (to == null || to.trim().isEmpty) return;
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    try {
+      final r = await ref.read(smsRepositoryProvider).testHubtelKeys(to.trim());
+      if (mounted) setState(() => _testResult = _testStatus(r));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
+    } finally {
+      if (mounted) setState(() => _testing = false);
     }
   }
 
@@ -332,6 +356,9 @@ class _HubtelKeysCardState extends ConsumerState<_HubtelKeysCard> {
                     label: 'No Hubtel credentials resolve yet'),
       ),
       saving: _saving,
+      onTest: _test,
+      testing: _testing,
+      testResult: _testResult,
       onSave: _save,
       fields: [
         _KeyField(
@@ -367,6 +394,8 @@ class _PaystackKeysCardState extends ConsumerState<_PaystackKeysCard> {
   final _secretKey = TextEditingController();
   bool _obscure = true;
   bool _saving = false;
+  bool _testing = false;
+  _SectionStatus? _testResult;
 
   @override
   void dispose() {
@@ -390,9 +419,24 @@ class _PaystackKeysCardState extends ConsumerState<_PaystackKeysCard> {
       _secretKey.clear();
       _snack('Paystack keys saved');
     } on ApiException catch (e) {
-      _snack(e.message, danger: true);
+      _snack(e.detailedMessage, danger: true);
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _test() async {
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    try {
+      final r = await ref.read(smsRepositoryProvider).testPaystackKeys();
+      if (mounted) setState(() => _testResult = _testStatus(r));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
+    } finally {
+      if (mounted) setState(() => _testing = false);
     }
   }
 
@@ -425,6 +469,9 @@ class _PaystackKeysCardState extends ConsumerState<_PaystackKeysCard> {
                 label: 'No Paystack keys resolve yet'),
       ),
       saving: _saving,
+      onTest: _test,
+      testing: _testing,
+      testResult: _testResult,
       onSave: _save,
       fields: [
         _KeyField(
@@ -466,6 +513,8 @@ class _EmailConfigCardState extends ConsumerState<_EmailConfigCard> {
   final _fromName = TextEditingController();
   bool _obscure = true;
   bool _saving = false;
+  bool _testing = false;
+  _SectionStatus? _testResult;
 
   @override
   void dispose() {
@@ -497,9 +546,31 @@ class _EmailConfigCardState extends ConsumerState<_EmailConfigCard> {
       _apiKey.clear();
       _snack('Email configuration saved');
     } on ApiException catch (e) {
-      _snack(e.message, danger: true);
+      _snack(e.detailedMessage, danger: true);
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _test() async {
+    final to = await _promptRecipient(context,
+        title: 'Send test email',
+        label: 'Email address',
+        hint: 'you@example.com',
+        keyboardType: TextInputType.emailAddress);
+    if (to == null || to.trim().isEmpty) return;
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    try {
+      final r =
+          await ref.read(systemRepositoryProvider).testEmailConfig(to.trim());
+      if (mounted) setState(() => _testResult = _testStatus(r));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
+    } finally {
+      if (mounted) setState(() => _testing = false);
     }
   }
 
@@ -535,6 +606,9 @@ class _EmailConfigCardState extends ConsumerState<_EmailConfigCard> {
                 label: 'No email credentials saved yet'),
       ),
       saving: _saving,
+      onTest: _test,
+      testing: _testing,
+      testResult: _testResult,
       onSave: _save,
       fields: [
         const Text('Provider',
@@ -598,6 +672,82 @@ class _SectionStatus {
   final String label;
 }
 
+/// The colored status/result pill shared by the section header and the
+/// per-test result line.
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.status});
+  final _SectionStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: status.color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: status.color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(status.icon, size: 18, color: status.color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(status.label,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: status.color)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+_SectionStatus _testStatus(ProviderTestResult r) => _SectionStatus(
+      icon: r.ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+      color: r.ok ? AppColors.success : AppColors.danger,
+      label: r.message,
+    );
+
+_SectionStatus _testError(String message) => _SectionStatus(
+      icon: Icons.error_outline_rounded,
+      color: AppColors.danger,
+      label: message,
+    );
+
+/// Small dialog to collect a recipient (phone/email) for a real test send.
+Future<String?> _promptRecipient(
+  BuildContext context, {
+  required String title,
+  required String label,
+  required String hint,
+  TextInputType? keyboardType,
+}) {
+  final ctrl = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: ctrl,
+        autofocus: true,
+        keyboardType: keyboardType,
+        decoration: InputDecoration(labelText: label, hintText: hint),
+        onSubmitted: (v) => Navigator.pop(ctx, v),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            child: const Text('Send test')),
+      ],
+    ),
+  );
+}
+
 class _KeySection extends StatelessWidget {
   const _KeySection({
     required this.title,
@@ -606,6 +756,9 @@ class _KeySection extends StatelessWidget {
     required this.saving,
     required this.onSave,
     this.status,
+    this.onTest,
+    this.testing = false,
+    this.testResult,
   });
 
   final String title;
@@ -614,6 +767,13 @@ class _KeySection extends StatelessWidget {
   final bool saving;
   final VoidCallback onSave;
   final _SectionStatus? status;
+
+  /// Optional "Test connection" action. When null, no Test button is shown.
+  final VoidCallback? onTest;
+  final bool testing;
+
+  /// Result of the last test, rendered as a colored line above the buttons.
+  final _SectionStatus? testResult;
 
   @override
   Widget build(BuildContext context) {
@@ -627,27 +787,7 @@ class _KeySection extends StatelessWidget {
                 const TextStyle(fontSize: 12.5, color: AppColors.charcoal500)),
         const SizedBox(height: 12),
         if (status != null) ...[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: status!.color.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: status!.color.withValues(alpha: 0.35)),
-            ),
-            child: Row(
-              children: [
-                Icon(status!.icon, size: 18, color: status!.color),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(status!.label,
-                      style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: status!.color)),
-                ),
-              ],
-            ),
-          ),
+          _StatusPill(status: status!),
           const SizedBox(height: 12),
         ],
         AppCard(
@@ -661,20 +801,40 @@ class _KeySection extends StatelessWidget {
                 style:
                     TextStyle(fontSize: 11.5, color: AppColors.charcoal400),
               ),
+              if (testResult != null) ...[
+                const SizedBox(height: 12),
+                _StatusPill(status: testResult!),
+              ],
               const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton(
-                  onPressed: saving ? null : onSave,
-                  child: saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : const Text('Save'),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (onTest != null) ...[
+                    OutlinedButton(
+                      onPressed: (testing || saving) ? null : onTest,
+                      child: testing
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child:
+                                  CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Test'),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  FilledButton(
+                    onPressed: saving ? null : onSave,
+                    child: saving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Text('Save'),
+                  ),
+                ],
               ),
             ],
           ),

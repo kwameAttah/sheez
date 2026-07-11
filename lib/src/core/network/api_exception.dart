@@ -31,6 +31,16 @@ class ApiException implements Exception {
   /// 401 Unauthorized — token missing/expired/revoked.
   bool get isUnauthorized => statusCode == 401;
 
+  /// The message plus any per-field validation detail. A bare "Validation
+  /// error" is unhelpful on its own; this appends e.g. "fromEmail: Invalid
+  /// email" so the user can see exactly which field to fix.
+  String get detailedMessage {
+    final fe = fieldErrors;
+    if (fe == null || fe.isEmpty) return message;
+    final details = fe.entries.map((e) => '${e.key}: ${e.value}').join('\n');
+    return '$message\n$details';
+  }
+
   @override
   String toString() => message;
 }
