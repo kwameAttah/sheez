@@ -147,6 +147,7 @@ class PreOrdersRepository {
     String? description,
     required double sellingPrice,
     String? categoryId,
+    String? image,
   }) =>
       _api.post(
         '/products',
@@ -156,6 +157,7 @@ class PreOrdersRepository {
           if (description != null && description.trim().isNotEmpty)
             'description': description.trim(),
           if (categoryId != null) 'categoryId': categoryId,
+          if (image != null && image.isNotEmpty) 'image': image,
           'privateOnly': true,
           // Made-to-order — never blocked at qty 0, kept out of low-stock.
           'trackStock': false,

@@ -10,6 +10,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/skeletons.dart';
+import '../../media/presentation/media_picker.dart';
 import '../data/pre_orders_models.dart';
 import '../data/pre_orders_repository.dart';
 
@@ -374,6 +375,7 @@ class _DishEditorSheetState extends ConsumerState<_DishEditorSheet> {
       TextEditingController(text: widget.dish?.description ?? '');
   late final TextEditingController _price =
       TextEditingController(text: _fmtPrice(widget.dish?.sellingPrice));
+  late String? _imageUrl = widget.dish?.image;
   bool _saving = false;
   String? _error;
 
@@ -388,6 +390,13 @@ class _DishEditorSheetState extends ConsumerState<_DishEditorSheet> {
     _desc.dispose();
     _price.dispose();
     super.dispose();
+  }
+
+  /// Dish photo — chosen from the media library, same as the Products editor
+  /// (new files are uploaded under Media, not inline here).
+  Future<void> _pickImage() async {
+    final url = await pickMediaUrl(context);
+    if (url != null && mounted) setState(() => _imageUrl = url);
   }
 
   Future<void> _save() async {
@@ -414,12 +423,15 @@ class _DishEditorSheetState extends ConsumerState<_DishEditorSheet> {
           description: _desc.text,
           sellingPrice: price,
           categoryId: widget.inheritCategoryId,
+          image: _imageUrl,
         );
       } else {
         await repo.updateDish(widget.dish!.id, {
           'name': name,
           'description': _desc.text.trim(),
           'sellingPrice': price,
+          // null clears the photo (the server's update schema is nullable).
+          'image': (_imageUrl != null && _imageUrl!.isNotEmpty) ? _imageUrl : null,
         });
       }
       if (!mounted) return;
@@ -463,6 +475,51 @@ class _DishEditorSheetState extends ConsumerState<_DishEditorSheet> {
               ],
             ),
             const SizedBox(height: 8),
+            // Dish photo — chosen from the media library (no inline upload).
+            Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 56,
+                    height: 56,
+                    color: AppColors.cream100,
+                    child: (_imageUrl != null && _imageUrl!.isNotEmpty)
+                        ? CachedNetworkImage(
+                            imageUrl: _imageUrl!,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => const Icon(
+                                Icons.broken_image_rounded,
+                                color: AppColors.cream700),
+                          )
+                        : const Icon(Icons.ramen_dining_outlined,
+                            color: AppColors.cream700),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    (_imageUrl != null && _imageUrl!.isNotEmpty)
+                        ? 'Photo selected'
+                        : 'No photo',
+                    style: const TextStyle(color: AppColors.charcoal500),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _pickImage,
+                  child: Text((_imageUrl != null && _imageUrl!.isNotEmpty)
+                      ? 'Change'
+                      : 'Choose from media'),
+                ),
+                if (_imageUrl != null && _imageUrl!.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Remove photo',
+                    onPressed: () => setState(() => _imageUrl = null),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
             TextField(
               controller: _name,
               textCapitalization: TextCapitalization.words,
