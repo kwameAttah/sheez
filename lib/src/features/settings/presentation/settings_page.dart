@@ -198,11 +198,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(authControllerProvider).valueOrNull?.user;
-    final isAdmin = user?.isAdmin ?? false;
-    // Narrower than isAdmin — the shop OWNER is excluded on purpose. Branch setup
-    // is provisioning, not a shop setting (see User.canSetupBranches).
-    final canSetupBranches = user?.canSetupBranches ?? false;
+    final isAdmin =
+        ref.watch(authControllerProvider).valueOrNull?.user?.isAdmin ?? false;
     return Stack(
       children: [
         ListView(
@@ -338,41 +335,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               ),
             ),
             if (isAdmin) ...[
-              // Branch setup is the one tile in this block the shop OWNER does
-              // NOT get — it's provisioning, not a shop setting.
-              if (canSetupBranches) ...[
-                const SizedBox(height: 16),
-                InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => context.go('/settings/branches'),
-                  child: AppCard(
-                    child: Row(
-                      children: [
-                        const Icon(Icons.storefront_rounded,
-                            color: AppColors.brand600),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Branches & locations',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.w600)),
-                              SizedBox(height: 2),
-                              Text('Multi-branch mode, stock & branch settings',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.charcoal500)),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right_rounded,
-                            color: AppColors.charcoal400),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              // No "Branches & locations" tile here on purpose. Branch setup is
+              // provisioning, not a shop setting — it lives in the System console
+              // (platform staff only). See branches_settings_page.dart.
               const SizedBox(height: 16),
               InkWell(
                 borderRadius: BorderRadius.circular(20),

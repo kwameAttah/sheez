@@ -1,7 +1,7 @@
 /// Plain-language, per-page help content shown by the "?" guide button.
 ///
 /// Content is keyed by route path and resolved with a LONGEST-prefix match, so
-/// sub-routes (`/settings/branches`) inherit their parent's guide and specific
+/// sub-routes (`/settings/payouts`) inherit their parent's guide and specific
 /// keys (`/reports/kitchen`) win over shorter ones (`/reports`).
 library;
 

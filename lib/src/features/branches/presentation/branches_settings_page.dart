@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
@@ -13,18 +12,17 @@ import '../data/branches_repository.dart';
 /// Branch setup: enable multi-branch, pick the stock / receipt-identity mode,
 /// and create / edit / deactivate locations.
 ///
-/// Technical-admin surface, hidden from the shop OWNER. Multi-branch rewires the
-/// POS money path — a flip to PER_BRANCH stock re-seeds stock and changes every
-/// sale's decrement — so it is provisioned FOR a tenant rather than left as a
-/// switch in Settings that a shop can trip on itself. Owners and managers still
-/// USE branches (switcher, branch reports, stock transfers) via `branches.view`,
-/// which they keep.
+/// Platform-staff surface. It has exactly ONE home — the System console's
+/// "Branches" tab — and deliberately no route under /settings: multi-branch
+/// rewires the POS money path (a flip to PER_BRANCH stock re-seeds stock and
+/// changes every sale's decrement), so it is provisioned FOR a shop, never left
+/// as a switch the shop can trip on itself. There is no page wrapper and no
+/// /settings/branches route, so there is nothing for a stale bookmark to reach.
 ///
-/// [BranchesSettingsView] is the body, so the System console can host it as a
-/// tab; [BranchesSettingsPage] wraps it for the deep-linkable /settings/branches
-/// route, which is how a tenant's own ADMIN reaches it — they cannot enter the
-/// console, which holds platform keys. Both gates are UX: the server role-gates
-/// every write (see `branches.routes.ts`).
+/// A body widget (no Scaffold) because the console hosts it as a tab. Everyone
+/// still USES branches — the switcher, branch reports and stock transfers all
+/// run on `branches.view`, which every shop role keeps. The server role-gates
+/// every write (see `branches.routes.ts`); this is UX, not the boundary.
 class BranchesSettingsView extends ConsumerWidget {
   const BranchesSettingsView({super.key});
 
@@ -82,43 +80,6 @@ class BranchesSettingsView extends ConsumerWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// /settings/branches — where the tenant's own technical admin sets branches up.
-/// The OWNER has the Settings tile hidden AND is refused here, so a bookmark or
-/// a stale link can't walk in behind the hidden tile.
-class BranchesSettingsPage extends ConsumerWidget {
-  const BranchesSettingsPage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final canSetup =
-        ref.watch(authControllerProvider).valueOrNull?.user?.canSetupBranches ??
-            false;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Branches'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.go('/settings'),
-        ),
-      ),
-      body: canSetup
-          ? const BranchesSettingsView()
-          : EmptyState(
-              title: 'Restricted',
-              message:
-                  'Branches are set up for your shop by your GoFoodBase admin.',
-              icon: Icons.storefront_outlined,
-              action: FilledButton.icon(
-                onPressed: () => context.go('/settings'),
-                icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                label: const Text('Back to Settings'),
-              ),
-            ),
     );
   }
 }
