@@ -68,6 +68,44 @@ class EmailConfig {
       );
 }
 
+/// The PLATFORM (central) Paystack gateway — `platform_config/singleton`.
+///
+/// This is the account GoFoodBase collects into when a store is set to "Use
+/// GoFoodBase's account", and the one Automatic Payouts sweeps out of. It is
+/// platform-wide and is NOT the same thing as a single store's own Paystack keys
+/// (that's the "Payments — Paystack" card). Keys come back masked.
+class PaystackGateway {
+  const PaystackGateway({
+    required this.isEnabled,
+    required this.hasCredentials,
+    this.publicKey,
+    this.secretKey,
+    this.webhookSecret,
+  });
+
+  final bool isEnabled;
+
+  /// Both a public AND a secret key are on file — the gateway can transact.
+  final bool hasCredentials;
+
+  final String? publicKey;
+  final String? secretKey;
+  final String? webhookSecret;
+
+  /// The gateway can actually collect money. Until this is true, no store can be
+  /// switched to "Use GoFoodBase's account" (the server refuses it), and
+  /// Automatic Payouts cannot run.
+  bool get isUsable => isEnabled && hasCredentials;
+
+  factory PaystackGateway.fromJson(Map<String, dynamic> json) => PaystackGateway(
+        isEnabled: json['isEnabled'] == true,
+        hasCredentials: json['hasCredentials'] == true,
+        publicKey: asStringOrNull(json['publicKey']),
+        secretKey: asStringOrNull(json['secretKey']),
+        webhookSecret: asStringOrNull(json['webhookSecret']),
+      );
+}
+
 /// Per-tenant messaging wallet costs (System console → Message costs). SMS has a
 /// central default that an override replaces; `effective` is what a send charges.
 class MessageCosts {
@@ -153,6 +191,40 @@ class SystemRepository {
         parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
       );
 
+  /// The PLATFORM (central) Paystack gateway — the account GoFoodBase collects
+  /// into for stores set to "Use GoFoodBase's account", and the account Automatic
+  /// Payouts sweeps out of. Platform-wide, NOT a single store's own keys.
+  Future<PaystackGateway> paystackGateway() => _api.get<PaystackGateway>(
+        '/system/paystack-gateway',
+        parse: (d) => PaystackGateway.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Blank-keeps-existing: an absent field means "keep", an empty string clears.
+  Future<void> updatePaystackGateway({
+    bool? isEnabled,
+    String? publicKey,
+    String? secretKey,
+    String? webhookSecret,
+  }) =>
+      _api.put<void>(
+        '/system/paystack-gateway',
+        body: {
+          if (isEnabled != null) 'isEnabled': isEnabled,
+          if (publicKey != null) 'publicKey': publicKey,
+          if (secretKey != null) 'secretKey': secretKey,
+          if (webhookSecret != null) 'webhookSecret': webhookSecret,
+        },
+        parse: (_) {},
+      );
+
+  /// Side-effect-free credential check (Paystack GET /balance).
+  Future<ProviderTestResult> testPaystackGateway() =>
+      _api.post<ProviderTestResult>(
+        '/system/paystack-gateway/test',
+        body: const {},
+        parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
+      );
+
   Future<MessageCosts> messageCosts() => _api.get<MessageCosts>(
         '/system/message-costs',
         parse: (d) => MessageCosts.fromJson(d as Map<String, dynamic>),
@@ -184,6 +256,10 @@ final managedFeatureFlagsProvider =
 
 final emailConfigProvider = FutureProvider.autoDispose<EmailConfig>(
   (ref) => ref.watch(systemRepositoryProvider).emailConfig(),
+);
+
+final paystackGatewayProvider = FutureProvider.autoDispose<PaystackGateway>(
+  (ref) => ref.watch(systemRepositoryProvider).paystackGateway(),
 );
 
 final messageCostsProvider = FutureProvider.autoDispose<MessageCosts>(

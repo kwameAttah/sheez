@@ -12,6 +12,7 @@ import '../../../core/widgets/skeletons.dart';
 import '../../../models/enums.dart';
 import '../../../models/provider_test_result.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../settings/data/payment_config_repository.dart';
 import '../../sms/data/sms_repository.dart';
 import '../data/system_repository.dart';
 
@@ -248,6 +249,13 @@ class _ApiKeysTab extends StatelessWidget {
         _HubtelKeysCard(),
         SizedBox(height: 20),
         _PaystackKeysCard(),
+        SizedBox(height: 20),
+        // Where this store's money goes — moved off the owner's Settings page.
+        _PaymentAccountCard(),
+        SizedBox(height: 20),
+        // GoFoodBase's own Paystack account. Must be live before any store can be
+        // switched to "Use GoFoodBase's account".
+        _PlatformPaystackCard(),
         SizedBox(height: 20),
         _EmailConfigCard(),
         SizedBox(height: 20),
@@ -511,6 +519,349 @@ class _PaystackKeysCardState extends ConsumerState<_PaystackKeysCard> {
             onPressed: () => setState(() => _obscure = !_obscure),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// WHERE THIS STORE'S MONEY IS COLLECTED — its own Paystack account, or
+/// GoFoodBase's central gateway (which is what makes Automatic Payouts possible).
+///
+/// This used to live on the shop owner's Settings → Payments page. It moved here
+/// because it decides whose bank account the takings land in, and choosing CENTRAL
+/// while the platform gateway has no keys takes the store's checkout down entirely.
+/// `PUT /api/payment-settings/keys` is SYSTEM_ADMIN-gated to match, so this is a
+/// real restriction and not just a hidden button.
+class _PaymentAccountCard extends ConsumerStatefulWidget {
+  const _PaymentAccountCard();
+
+  @override
+  ConsumerState<_PaymentAccountCard> createState() => _PaymentAccountCardState();
+}
+
+class _PaymentAccountCardState extends ConsumerState<_PaymentAccountCard> {
+  String? _mode; // null = follow the server
+  bool _saving = false;
+
+  void _snack(String msg, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: danger ? AppColors.danger : null,
+    ));
+  }
+
+  Future<void> _save(String mode) async {
+    setState(() => _saving = true);
+    try {
+      // Keys are omitted — this only moves the store between accounts; its own
+      // keys (if any) stay on file untouched.
+      await ref.read(paymentConfigRepositoryProvider).setMode(mode: mode);
+      ref.invalidate(smsConfigProvider);
+      ref.invalidate(paymentSettingsProvider);
+      setState(() => _mode = null);
+      _snack(mode == 'CENTRAL'
+          ? "Now collecting through GoFoodBase's account"
+          : "Now collecting into the store's own Paystack account");
+    } on ApiException catch (e) {
+      // The server refuses CENTRAL when the platform gateway can't collect —
+      // surface exactly why rather than a generic failure.
+      _snack(e.detailedMessage, danger: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = ref.watch(smsConfigProvider);
+    final gateway = ref.watch(paystackGatewayProvider);
+    final serverMode =
+        (cfg.valueOrNull?.onlinePaymentsOwnKeys ?? false) ? 'OWN' : 'CENTRAL';
+    final mode = _mode ?? serverMode;
+    final gatewayUsable = gateway.valueOrNull?.isUsable ?? false;
+    final hasOwnKeys = cfg.valueOrNull?.hasOwnPaystackKeys ?? false;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Payment account', style: AppTypography.display(size: 17)),
+          const SizedBox(height: 4),
+          const Text(
+            "Where this store's online payments are collected. Shop owners cannot "
+            'change this.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
+          const SizedBox(height: 12),
+          _AccountOption(
+            value: 'CENTRAL',
+            selected: mode == 'CENTRAL',
+            enabled: gatewayUsable,
+            title: "Use GoFoodBase's account",
+            subtitle: gatewayUsable
+                ? 'We collect the money and pay it out to the shop’s mobile-money '
+                    'account on a schedule (Automatic payouts).'
+                : 'Unavailable — set up the Platform Paystack gateway below first. '
+                    'Switching now would stop this store taking online payments.',
+            onTap: () => setState(() => _mode = 'CENTRAL'),
+          ),
+          const SizedBox(height: 10),
+          _AccountOption(
+            value: 'OWN',
+            selected: mode == 'OWN',
+            enabled: hasOwnKeys,
+            title: "Use the store's own Paystack account",
+            subtitle: hasOwnKeys
+                ? 'Money lands directly in the shop’s Paystack account. No payout needed.'
+                : 'Unavailable — no Paystack keys on file for this store (add them above).',
+            onTap: () => setState(() => _mode = 'OWN'),
+          ),
+          const SizedBox(height: 14),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              onPressed: (_saving || mode == serverMode) ? null : () => _save(mode),
+              child: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Save payment account'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountOption extends StatelessWidget {
+  const _AccountOption({
+    required this.value,
+    required this.selected,
+    required this.enabled,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final String value;
+  final bool selected;
+  final bool enabled;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: enabled ? 1 : 0.55,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: enabled ? onTap : null,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.brand500.withValues(alpha: 0.06) : null,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? AppColors.brand500 : AppColors.charcoal200,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                color: selected ? AppColors.brand500 : AppColors.charcoal400,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(subtitle,
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.charcoal500)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The PLATFORM (central) Paystack gateway — `platform_config/singleton`.
+///
+/// The account GoFoodBase collects into for stores set to "Use GoFoodBase's
+/// account", and the one Automatic Payouts sweeps out of. Platform-wide, and NOT
+/// the same thing as the store's own keys above.
+///
+/// This had no in-app surface at all until now (only the separate hirobase-admin
+/// portal), which meant the guard that refuses to switch a store to CENTRAL with
+/// no central keys was impossible to clear from inside the app.
+class _PlatformPaystackCard extends ConsumerStatefulWidget {
+  const _PlatformPaystackCard();
+
+  @override
+  ConsumerState<_PlatformPaystackCard> createState() =>
+      _PlatformPaystackCardState();
+}
+
+class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
+  final _publicKey = TextEditingController();
+  final _secretKey = TextEditingController();
+  final _webhookSecret = TextEditingController();
+  bool _obscure = true;
+  bool _saving = false;
+  bool _testing = false;
+  bool? _enabledOverride;
+  _SectionStatus? _testResult;
+
+  @override
+  void dispose() {
+    _publicKey.dispose();
+    _secretKey.dispose();
+    _webhookSecret.dispose();
+    super.dispose();
+  }
+
+  void _snack(String msg, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: danger ? AppColors.danger : null,
+    ));
+  }
+
+  Future<void> _save(PaystackGateway current) async {
+    final pub = _publicKey.text.trim();
+    final sec = _secretKey.text.trim();
+    final hook = _webhookSecret.text.trim();
+    final enabled = _enabledOverride ?? current.isEnabled;
+
+    setState(() => _saving = true);
+    try {
+      await ref.read(systemRepositoryProvider).updatePaystackGateway(
+            isEnabled: enabled,
+            publicKey: pub.isNotEmpty ? pub : null,
+            secretKey: sec.isNotEmpty ? sec : null,
+            webhookSecret: hook.isNotEmpty ? hook : null,
+          );
+      ref.invalidate(paystackGatewayProvider);
+      // Whether a store may collect centrally depends on this gateway, so the
+      // store's own payment-account card must re-evaluate too.
+      ref.invalidate(smsConfigProvider);
+      _publicKey.clear();
+      _secretKey.clear();
+      _webhookSecret.clear();
+      setState(() => _enabledOverride = null);
+      _snack('Platform Paystack gateway saved');
+    } on ApiException catch (e) {
+      _snack(e.detailedMessage, danger: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _test() async {
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    try {
+      final r = await ref.read(systemRepositoryProvider).testPaystackGateway();
+      if (mounted) setState(() => _testResult = _testStatus(r));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gateway = ref.watch(paystackGatewayProvider);
+    final current = gateway.valueOrNull;
+    final enabled = _enabledOverride ?? (current?.isEnabled ?? false);
+
+    return _KeySection(
+      title: 'Platform Paystack gateway (GoFoodBase account)',
+      description:
+          "GoFoodBase's OWN Paystack account. Stores set to “Use GoFoodBase's "
+          'account” collect into this, and Automatic Payouts transfer out of it. '
+          "This is platform-wide — not a single store's keys.",
+      status: gateway.whenOrNull(
+        data: (g) => g.isUsable
+            ? const _SectionStatus(
+                icon: Icons.check_circle_rounded,
+                color: AppColors.success,
+                label: 'Live — stores can collect through GoFoodBase')
+            : g.hasCredentials
+                ? const _SectionStatus(
+                    icon: Icons.info_outline_rounded,
+                    color: AppColors.warning,
+                    label: 'Keys saved but the gateway is switched OFF')
+                : const _SectionStatus(
+                    icon: Icons.error_outline_rounded,
+                    color: AppColors.danger,
+                    label: 'Not configured — no store can collect through '
+                        'GoFoodBase, and payouts cannot run'),
+      ),
+      saving: _saving,
+      onSave: current == null ? () {} : () => _save(current),
+      onTest: _test,
+      testing: _testing,
+      testResult: _testResult,
+      fields: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: enabled,
+          activeThumbColor: AppColors.brand500,
+          title: const Text('Gateway enabled',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: const Text(
+            'Off means no store can collect through GoFoodBase, even with keys on file.',
+            style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+          ),
+          onChanged: (v) => setState(() => _enabledOverride = v),
+        ),
+        const SizedBox(height: 6),
+        _KeyField(
+            controller: _publicKey,
+            label: 'Public key',
+            hint: 'pk_live_… or pk_test_…'),
+        const SizedBox(height: 14),
+        _KeyField(
+          controller: _secretKey,
+          label: 'Secret key',
+          hint: 'sk_live_… or sk_test_…',
+          obscure: _obscure,
+          trailing: IconButton(
+            icon: Icon(_obscure
+                ? Icons.visibility_rounded
+                : Icons.visibility_off_rounded),
+            onPressed: () => setState(() => _obscure = !_obscure),
+          ),
+        ),
+        const SizedBox(height: 14),
+        _KeyField(
+            controller: _webhookSecret,
+            label: 'Webhook secret (optional)',
+            hint: 'used to verify Paystack webhooks'),
       ],
     );
   }

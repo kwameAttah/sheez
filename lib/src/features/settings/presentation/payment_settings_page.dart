@@ -42,11 +42,8 @@ class _Editor extends ConsumerStatefulWidget {
 class _EditorState extends ConsumerState<_Editor> {
   late bool _enabled = widget.settings.onlinePayEnabled;
   late bool _payOnDelivery = widget.settings.payOnDeliveryEnabled;
-  late String _mode = widget.settings.paystackMode; // 'OWN' | 'CENTRAL'
   late final _feeCtrl = TextEditingController(
       text: widget.settings.onlineProcessingFeePercent.toString());
-  final _publicKeyCtrl = TextEditingController();
-  final _secretKeyCtrl = TextEditingController();
   bool _saving = false;
 
   PaymentSettings get _s => widget.settings;
@@ -54,8 +51,6 @@ class _EditorState extends ConsumerState<_Editor> {
   @override
   void dispose() {
     _feeCtrl.dispose();
-    _publicKeyCtrl.dispose();
-    _secretKeyCtrl.dispose();
     super.dispose();
   }
 
@@ -67,15 +62,13 @@ class _EditorState extends ConsumerState<_Editor> {
     ));
   }
 
-  /// ONE save for the whole page.
+  /// The owner's save: online-pay / pay-on-delivery / processing fee.
   ///
-  /// This used to be two buttons: a prominent bottom "Save changes" that sent only
-  /// the online-pay/fee/pay-on-delivery settings, and a smaller "Save payment
-  /// account" that was the ONLY thing that persisted the collecting mode. Picking
-  /// "Use GoFoodBase's account" and then hitting the obvious bottom button showed a
-  /// "saved" toast, silently discarded the mode, refetched, and snapped the radio
-  /// back — which read as "it keeps reverting to my own Paystack". Saving everything
-  /// from one button makes that impossible.
+  /// It deliberately does NOT touch the collecting account (own Paystack keys vs
+  /// GoFoodBase's central gateway) — that moved to the System Console, because it
+  /// decides whose bank account the money lands in and picking it wrong takes
+  /// checkout down. The server enforces this too: PUT /api/payment-settings/keys
+  /// is SYSTEM_ADMIN-only.
   Future<void> _save() async {
     // Keep at least one payment method on — mirrors the server invariant so the
     // admin gets an instant, clear message instead of a 400.
@@ -87,36 +80,15 @@ class _EditorState extends ConsumerState<_Editor> {
       return;
     }
     final fee = double.tryParse(_feeCtrl.text.trim()) ?? 0;
-    final modeChanged = _mode != _s.paystackMode;
-    final keysEntered =
-        _publicKeyCtrl.text.trim().isNotEmpty || _secretKeyCtrl.text.trim().isNotEmpty;
-
     setState(() => _saving = true);
     try {
-      // The account (mode + own keys) first: switching to OWN without keys is
-      // rejected server-side, and we'd rather fail before touching anything else.
-      if (modeChanged || keysEntered) {
-        await ref.read(paymentConfigRepositoryProvider).setMode(
-              mode: _mode,
-              paystackPublicKey: _publicKeyCtrl.text.trim(),
-              paystackSecretKey: _secretKeyCtrl.text.trim(),
-            );
-        _publicKeyCtrl.clear();
-        _secretKeyCtrl.clear();
-      }
-
       await ref.read(paymentConfigRepositoryProvider).update(
             onlinePayEnabled: _enabled,
             onlineProcessingFeePercent: fee,
             payOnDeliveryEnabled: _payOnDelivery,
           );
-
       ref.invalidate(paymentSettingsProvider);
-      _toast(modeChanged
-          ? (_mode == 'OWN'
-              ? 'Saved — now collecting into your own Paystack account'
-              : 'Saved — now collecting through the GoFoodBase account')
-          : 'Payment settings saved');
+      _toast('Payment settings saved');
     } on ApiException catch (e) {
       _toast(e.message, error: true);
     } finally {
@@ -172,71 +144,16 @@ class _EditorState extends ConsumerState<_Editor> {
             ),
             const SizedBox(height: 24),
 
-            // ---- Collecting account (own vs central) ----
-            Text('Payment account', style: AppTypography.display(size: 18)),
-            const SizedBox(height: 4),
-            const Text(
-              'Where your online payments are collected.',
-              style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
-            ),
-            const SizedBox(height: 12),
-            _modeCard(
-              value: 'CENTRAL',
-              title: "Use GoFoodBase's account",
-              subtitle:
-                  'We collect the payment and automatically transfer it to your mobile-money '
-                  'account on your schedule (see Automatic payouts).',
-            ),
-            const SizedBox(height: 10),
-            _modeCard(
-              value: 'OWN',
-              title: 'Use my own Paystack account',
-              subtitle:
-                  'Money lands directly in your Paystack account. No automatic payout is needed.',
-            ),
-            if (_mode == 'OWN') ...[
-              const SizedBox(height: 12),
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_s.hasOwnPaystackKeys)
-                      const Text(
-                        'Your keys are on file. Leave the fields blank to keep them, or paste new '
-                        'keys to replace.',
-                        style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
-                      )
-                    else
-                      const Text(
-                        'Paste your Paystack public and secret keys (from your Paystack dashboard).',
-                        style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
-                      ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _publicKeyCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Public key (pk_...)',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _secretKeyCtrl,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Secret key (sk_...)',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            // Choosing the central account is what makes Automatic payouts possible,
-            // so give people a way to actually get there — this used to name the
-            // screen in plain text with no way to reach it.
-            if (_mode == 'CENTRAL') ...[
-              const SizedBox(height: 8),
+            // The collecting account (this store's own Paystack keys vs GoFoodBase's
+            // central gateway) is NOT a shop-owner decision and is no longer shown
+            // here — it decides whose bank account the takings land in, and picking
+            // it wrong takes checkout down. It moved to the System Console
+            // (platform staff only); PUT /api/payment-settings/keys is role-gated to
+            // match, so this isn't just a hidden button.
+            //
+            // Automatic payouts stay self-service: when the platform has this store
+            // collecting centrally, the owner still enters their own momo number.
+            if (_s.paystackMode == 'CENTRAL') ...[
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
@@ -290,51 +207,6 @@ class _EditorState extends ConsumerState<_Editor> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _modeCard({
-    required String value,
-    required String title,
-    required String subtitle,
-  }) {
-    final selected = _mode == value;
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => setState(() => _mode = value),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.brand500.withValues(alpha: 0.06) : null,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? AppColors.brand500 : AppColors.charcoal200,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-              color: selected ? AppColors.brand500 : AppColors.charcoal400,
-              size: 20,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  Text(subtitle,
-                      style: const TextStyle(fontSize: 12, color: AppColors.charcoal500)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
