@@ -9,6 +9,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../models/enums.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../system/data/system_repository.dart';
 import '../data/payout_repository.dart';
 
 /// Automatic Payouts — PLATFORM STAFF ONLY.
@@ -148,6 +149,38 @@ class _EditorState extends ConsumerState<_Editor> {
     }
   }
 
+  bool _checkingTransfers = false;
+  String? _transferResult;
+  bool _transferOk = false;
+
+  /// "Can this account actually pay out?" — distinct from "are the keys valid".
+  /// The server probes with a deliberately over-balance transfer, so no money can
+  /// move: Paystack rejects on permission (Transfers off) or on balance (on).
+  Future<void> _checkTransfers() async {
+    setState(() {
+      _checkingTransfers = true;
+      _transferResult = null;
+    });
+    try {
+      final r = await ref.read(systemRepositoryProvider).checkPaystackTransfers();
+      if (mounted) {
+        setState(() {
+          _transferOk = r.ok;
+          _transferResult = r.message;
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _transferOk = false;
+          _transferResult = e.message;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _checkingTransfers = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -155,6 +188,51 @@ class _EditorState extends ConsumerState<_Editor> {
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           children: [
+            // Payouts silently do nothing if Paystack has not approved this account
+            // for Transfers — the sweep runs, the transfer is rejected, and the money
+            // just never arrives. Let staff confirm it up front.
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Can this account pay out?',
+                      style: AppTypography.display(size: 16)),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Paystack must approve the account for Transfers before any payout '
+                    'can leave it. This check moves NO money.',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+                  ),
+                  if (_transferResult != null) ...[
+                    const SizedBox(height: 10),
+                    _banner(
+                      icon: _transferOk
+                          ? Icons.check_circle_rounded
+                          : Icons.error_outline_rounded,
+                      color: _transferOk ? AppColors.success : AppColors.danger,
+                      text: _transferResult!,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: _checkingTransfers ? null : _checkTransfers,
+                      icon: _checkingTransfers
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.swap_horiz_rounded, size: 18),
+                      label: Text(_checkingTransfers
+                          ? 'Checking…'
+                          : 'Check transfers'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
             // The collecting account moved to this console's "API keys" tab, so
             // point there — telling someone to go to Settings → Payments would send
             // them to a screen that no longer has the control.

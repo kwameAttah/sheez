@@ -227,6 +227,20 @@ class SystemRepository {
         parse: (_) {},
       );
 
+  /// Can this account actually PAY OUT? Paystack only permits third-party
+  /// transfers once the business is approved for Transfers, and that approval is
+  /// invisible to the API until you try — GET /balance succeeds either way.
+  ///
+  /// Proves it WITHOUT MOVING MONEY: the server attempts a transfer for far more
+  /// than the account holds, so it cannot go through; a rejection on *permission*
+  /// means Transfers is off, a rejection on *balance* means it is on.
+  Future<ProviderTestResult> checkPaystackTransfers() =>
+      _api.post<ProviderTestResult>(
+        '/system/paystack-gateway/transfer-check',
+        body: const {},
+        parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
+      );
+
   /// Side-effect-free credential check (Paystack GET /balance).
   Future<ProviderTestResult> testPaystackGateway() =>
       _api.post<ProviderTestResult>(
