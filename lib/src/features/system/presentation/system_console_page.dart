@@ -13,6 +13,7 @@ import '../../../models/enums.dart';
 import '../../../models/provider_test_result.dart';
 import '../../../models/sms.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../branches/presentation/branches_settings_page.dart';
 import '../../payouts/presentation/payout_settings_page.dart';
 import '../../settings/data/payment_config_repository.dart';
 import '../../sms/data/sms_repository.dart';
@@ -47,7 +48,7 @@ class SystemConsolePage extends ConsumerWidget {
     }
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         body: NestedScrollView(
           headerSliverBuilder: (_, __) => [
@@ -69,6 +70,7 @@ class SystemConsolePage extends ConsumerWidget {
                   Tab(text: 'Feature flags'),
                   Tab(text: 'API keys'),
                   Tab(text: 'Payouts'),
+                  Tab(text: 'Branches'),
                 ],
               ),
             ),
@@ -81,6 +83,12 @@ class SystemConsolePage extends ConsumerWidget {
               // balance and sets the platform fee, so it belongs with the payment
               // configuration here — not on the shop owner's Settings page.
               PayoutSettingsView(),
+              // Branch setup is tenant provisioning, like the feature flags above:
+              // turning multi-branch on (and PER_BRANCH stock especially) rewires
+              // the POS money path, so it is done FOR a shop, not BY one. The
+              // tenant's own ADMIN reaches the same view at /settings/branches —
+              // they can't come in here, where the platform keys live.
+              BranchesSettingsView(),
             ],
           ),
         ),

@@ -7,21 +7,96 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../models/branch.dart';
-import '../../roles/data/roles_repository.dart';
+import '../../auth/application/auth_controller.dart';
 import '../data/branches_repository.dart';
 
-/// Branches & locations management (port of `client/src/features/settings/
-/// BranchesPage.tsx`). Enable multi-branch, pick stock/receipt-identity mode,
+/// Branch setup: enable multi-branch, pick the stock / receipt-identity mode,
 /// and create / edit / deactivate locations.
+///
+/// Technical-admin surface, hidden from the shop OWNER. Multi-branch rewires the
+/// POS money path — a flip to PER_BRANCH stock re-seeds stock and changes every
+/// sale's decrement — so it is provisioned FOR a tenant rather than left as a
+/// switch in Settings that a shop can trip on itself. Owners and managers still
+/// USE branches (switcher, branch reports, stock transfers) via `branches.view`,
+/// which they keep.
+///
+/// [BranchesSettingsView] is the body, so the System console can host it as a
+/// tab; [BranchesSettingsPage] wraps it for the deep-linkable /settings/branches
+/// route, which is how a tenant's own ADMIN reaches it — they cannot enter the
+/// console, which holds platform keys. Both gates are UX: the server role-gates
+/// every write (see `branches.routes.ts`).
+class BranchesSettingsView extends ConsumerWidget {
+  const BranchesSettingsView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final canManage =
+        ref.watch(authControllerProvider).valueOrNull?.user?.canSetupBranches ??
+            false;
+    final config = ref.watch(branchingConfigProvider).valueOrNull;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _ConfigCard(config: config, canManage: canManage),
+        const SizedBox(height: 16),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text('Locations',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 15)),
+                  ),
+                  if (canManage)
+                    TextButton.icon(
+                      onPressed: () => _openEditor(context, ref, null),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add branch'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              AsyncValueView<List<Branch>>(
+                value: ref.watch(manageBranchesProvider),
+                data: (branches) {
+                  if (branches.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('No branches yet.',
+                          style: TextStyle(color: AppColors.charcoal500)),
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (final b in branches)
+                        _BranchTile(branch: b, canManage: canManage),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// /settings/branches — where the tenant's own technical admin sets branches up.
+/// The OWNER has the Settings tile hidden AND is refused here, so a bookmark or
+/// a stale link can't walk in behind the hidden tile.
 class BranchesSettingsPage extends ConsumerWidget {
   const BranchesSettingsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final permissions =
-        ref.watch(myPermissionsProvider).valueOrNull ?? const <String>{};
-    final canManage = permissions.contains('branches.manage');
-    final config = ref.watch(branchingConfigProvider).valueOrNull;
+    final canSetup =
+        ref.watch(authControllerProvider).valueOrNull?.user?.canSetupBranches ??
+            false;
 
     return Scaffold(
       appBar: AppBar(
@@ -31,54 +106,19 @@ class BranchesSettingsPage extends ConsumerWidget {
           onPressed: () => context.go('/settings'),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _ConfigCard(config: config, canManage: canManage),
-          const SizedBox(height: 16),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text('Locations',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w600, fontSize: 15)),
-                    ),
-                    if (canManage)
-                      TextButton.icon(
-                        onPressed: () => _openEditor(context, ref, null),
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('Add branch'),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                AsyncValueView<List<Branch>>(
-                  value: ref.watch(manageBranchesProvider),
-                  data: (branches) {
-                    if (branches.isEmpty) {
-                      return const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Text('No branches yet.',
-                            style: TextStyle(color: AppColors.charcoal500)),
-                      );
-                    }
-                    return Column(
-                      children: [
-                        for (final b in branches)
-                          _BranchTile(branch: b, canManage: canManage),
-                      ],
-                    );
-                  },
-                ),
-              ],
+      body: canSetup
+          ? const BranchesSettingsView()
+          : EmptyState(
+              title: 'Restricted',
+              message:
+                  'Branches are set up for your shop by your GoFoodBase admin.',
+              icon: Icons.storefront_outlined,
+              action: FilledButton.icon(
+                onPressed: () => context.go('/settings'),
+                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                label: const Text('Back to Settings'),
+              ),
             ),
-          ),
-        ],
-      ),
     );
   }
 }
