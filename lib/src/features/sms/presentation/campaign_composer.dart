@@ -18,6 +18,7 @@ import '../../coupons/data/coupons_repository.dart';
 import '../../settings/data/settings_repository.dart';
 import '../data/sms_repository.dart';
 import 'merge_tags.dart';
+import 'starter_templates.dart';
 
 /// Below this width the composer is a full-height sheet; at or above it, a large
 /// two-pane dialog. A campaign is a spend decision — the audience, the resolved
@@ -340,45 +341,21 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
   }
 
   Future<void> _pickTemplate() async {
-    final templates = ref.read(smsTemplatesProvider).valueOrNull;
-    if (templates == null || templates.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No saved templates yet.')),
-      );
-      return;
-    }
-    final chosen = await showModalBottomSheet<SmsTemplate>(
+    final content = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-              child:
-                  Text('Use a template', style: AppTypography.display(size: 18)),
-            ),
-            for (final t in templates)
-              ListTile(
-                title: Text(t.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(t.content,
-                    maxLines: 2, overflow: TextOverflow.ellipsis),
-                onTap: () => Navigator.pop(ctx, t),
-              ),
-          ],
-        ),
-      ),
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (_) => const _TemplatePickerSheet(),
     );
-    if (chosen == null) return;
-    _message.text = chosen.content;
-    _message.selection =
-        TextSelection.collapsed(offset: _message.text.length);
+    if (content == null || !mounted) return;
+
+    _message.text = content;
+    _message.selection = TextSelection.collapsed(offset: content.length);
     setState(() {});
     _schedulePreview();
   }
@@ -1007,6 +984,191 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Picks a message to start from: the store's own saved templates, then the
+/// built-in starters.
+///
+/// This WATCHES smsTemplatesProvider. The old picker called
+/// `ref.read(smsTemplatesProvider).valueOrNull` — but nothing in the composer
+/// subscribed to that autoDispose provider, so the read kicked off a fetch and
+/// returned AsyncLoading (i.e. null) every single time, then disposed it again.
+/// "Use template" could therefore only ever say "No saved templates yet", even
+/// for a store that had one saved (smoovie's "Daily Menu" was invisible this
+/// whole time). Watching subscribes properly, so the fetch resolves and rebuilds.
+class _TemplatePickerSheet extends ConsumerWidget {
+  const _TemplatePickerSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final saved = ref.watch(smsTemplatesProvider);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Use a template',
+                        style: AppTypography.display(size: 20)),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Tags like {{name}} fill in per customer when it sends.',
+                      style: TextStyle(
+                          fontSize: 12.5, color: AppColors.charcoal500),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 16),
+            children: [
+              _sectionLabel('Your templates'),
+              saved.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  child: SkeletonLines(lines: 2),
+                ),
+                error: (_, __) => _note(
+                  'Could not load your saved templates.',
+                  color: AppColors.danger,
+                ),
+                data: (list) => list.isEmpty
+                    ? _note(
+                        'None saved yet. Anything you save on the Templates tab '
+                        'shows up here.',
+                      )
+                    : Column(
+                        children: [
+                          for (final t in list)
+                            _TemplateTile(
+                              icon: Icons.sticky_note_2_outlined,
+                              name: t.name,
+                              content: t.content,
+                              onTap: () => Navigator.pop(context, t.content),
+                            ),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 8),
+              _sectionLabel('Starters'),
+              for (final s in kStarterTemplates)
+                _TemplateTile(
+                  icon: Icons.auto_awesome_outlined,
+                  name: s.name,
+                  content: s.content,
+                  needsCoupon: s.needsCoupon,
+                  onTap: () => Navigator.pop(context, s.content),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sectionLabel(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+        child: Text(
+          text.toUpperCase(),
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.charcoal500,
+            letterSpacing: 0.5,
+          ),
+        ),
+      );
+
+  Widget _note(String text, {Color color = AppColors.charcoal500}) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
+        child: Text(text, style: TextStyle(fontSize: 12.5, color: color)),
+      );
+}
+
+class _TemplateTile extends StatelessWidget {
+  const _TemplateTile({
+    required this.icon,
+    required this.name,
+    required this.content,
+    required this.onTap,
+    this.needsCoupon = false,
+  });
+
+  final IconData icon;
+  final String name;
+  final String content;
+  final VoidCallback onTap;
+  final bool needsCoupon;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = calculateSmsParts(content);
+    return ListTile(
+      onTap: onTap,
+      leading: Icon(icon, size: 20, color: AppColors.brand500),
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(name,
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+          ),
+          if (needsCoupon) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(999),
+                border:
+                    Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+              ),
+              child: const Text(
+                'needs a coupon',
+                style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.warning),
+              ),
+            ),
+          ],
+        ],
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 2),
+          Text(content,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5)),
+          const SizedBox(height: 3),
+          Text(
+            // Before tags are resolved, so it is the floor, not the final bill —
+            // the composer's Spend panel prices the real thing per recipient.
+            '~${parts.parts} SMS part${parts.parts == 1 ? '' : 's'} before tags fill in',
+            style: const TextStyle(fontSize: 11, color: AppColors.charcoal400),
           ),
         ],
       ),
