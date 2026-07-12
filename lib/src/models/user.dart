@@ -66,14 +66,14 @@ class User {
   /// Branch SETUP — multi-branch mode, stock/receipt-identity modes, and
   /// creating or deactivating locations.
   ///
-  /// Deliberately NARROWER than [isAdmin]: the shop's OWNER is excluded. Branch
-  /// setup is provisioning, not a shop setting — turning on PER_BRANCH stock
-  /// rewires the POS money path — so the technical admin does it, not the shop.
-  /// Mirrors the server's role guard in `branches.routes.ts`; that guard is the
-  /// boundary, this is UX. Everyone else still USES branches (the switcher,
-  /// branch reports, stock transfers) through `branches.view`.
-  bool get canSetupBranches =>
-      role == UserRole.systemAdmin || role == UserRole.admin;
+  /// Platform staff only, so NARROWER than [isAdmin] on both sides: the shop's
+  /// OWNER and its tenant-side ADMIN are both excluded. Branch setup is
+  /// provisioning, not a shop setting — turning on PER_BRANCH stock rewires the POS
+  /// money path — so no shop-side account performs it. Mirrors the server's role
+  /// guard in `branches.routes.ts`; that guard is the boundary, this is UX.
+  /// Everyone still USES branches (the switcher, branch reports, stock transfers)
+  /// through `branches.view`.
+  bool get canSetupBranches => role == UserRole.systemAdmin;
 
   User copyWith({bool? mustChangePassword, bool? passwordExpired}) => User(
         id: id,
