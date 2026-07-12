@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
@@ -44,25 +43,10 @@ class PayoutSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Deep-link guard. The nav entry is gone, but the route still resolves, and a
-    // shop owner must not reach a screen that moves money out of the platform's
-    // Paystack balance. The server enforces this too; this is UX, not the boundary.
-    final role = ref.watch(authControllerProvider).valueOrNull?.user?.role;
-    if (role != UserRole.systemAdmin) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Automatic payouts')),
-        body: EmptyState(
-          title: 'Restricted',
-          message: 'Payouts are managed by platform staff.',
-          icon: Icons.shield_outlined,
-          action: FilledButton.icon(
-            onPressed: () => context.go('/dashboard'),
-            icon: const Icon(Icons.space_dashboard_outlined, size: 18),
-            label: const Text('Go to Dashboard'),
-          ),
-        ),
-      );
-    }
+    // Open to the shop owner: the payout account is THEIR mobile-money number and
+    // their money. The page itself hides the platform-owned fields (schedule, fee,
+    // minimum, and the platform Paystack ops), and the server enforces that split
+    // per-field — so an owner here can only ever change what is theirs.
     return Scaffold(
       appBar: AppBar(title: const Text('Automatic payouts')),
       body: const PayoutSettingsView(),
@@ -104,6 +88,15 @@ class _EditorState extends ConsumerState<_Editor> {
   bool get _canUse => widget.status.collectsCentrally;
   bool get _hasMomo => _config.momo != null;
 
+  /// Platform staff see (and may change) the fields that decide how much of the
+  /// shop's money the platform keeps and how often it moves: the schedule, the
+  /// platform fee and the minimum payout. The shop owner sees only what is theirs —
+  /// their momo destination, whether payouts run, and their own payout history.
+  /// The server enforces this per-field; this is the matching UX.
+  bool get _isPlatformStaff =>
+      ref.watch(authControllerProvider).valueOrNull?.user?.role ==
+      UserRole.systemAdmin;
+
   @override
   void dispose() {
     _everyHoursCtrl.dispose();
@@ -125,21 +118,25 @@ class _EditorState extends ConsumerState<_Editor> {
       _toast('Add a mobile-money payout number before turning payouts on', error: true);
       return;
     }
-    final everyHours = int.tryParse(_everyHoursCtrl.text.trim()) ?? 6;
-    final fee = num.tryParse(_feeCtrl.text.trim()) ?? 0;
-    final minGhs = num.tryParse(_minCtrl.text.trim()) ?? 0;
     setState(() => _saving = true);
     try {
-      await ref.read(payoutRepositoryProvider).updateConfig({
-        'enabled': _enabled,
-        'schedule': {
+      // Send ONLY the fields this caller owns. The server rejects (rather than
+      // silently drops) a platform-owned field from a shop owner, so sending them
+      // unconditionally would make the owner's save fail outright.
+      final patch = <String, dynamic>{'enabled': _enabled};
+      if (_isPlatformStaff) {
+        final everyHours = int.tryParse(_everyHoursCtrl.text.trim()) ?? 6;
+        final fee = num.tryParse(_feeCtrl.text.trim()) ?? 0;
+        final minGhs = num.tryParse(_minCtrl.text.trim()) ?? 0;
+        patch['schedule'] = {
           'cadence': _cadence,
           'everyHours': everyHours,
           'hourOfDay': _hourOfDay,
-        },
-        'platformFeePercent': fee,
-        'minPayoutCents': (minGhs * 100).round(),
-      });
+        };
+        patch['platformFeePercent'] = fee;
+        patch['minPayoutCents'] = (minGhs * 100).round();
+      }
+      await ref.read(payoutRepositoryProvider).updateConfig(patch);
       ref.invalidate(payoutStatusProvider);
       _toast('Payout settings saved');
     } on ApiException catch (e) {
@@ -223,9 +220,10 @@ class _EditorState extends ConsumerState<_Editor> {
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           children: [
-            // Payouts silently do nothing if Paystack has not approved this account
-            // for Transfers — the sweep runs, the transfer is rejected, and the money
-            // just never arrives. Let staff confirm it up front.
+            // Platform ops: whether Paystack has approved GoFoodBase's account for
+            // Transfers, and forcing a sweep. Both are about the PLATFORM's Paystack
+            // account, not the shop's money — owners neither need nor should see it.
+            if (_isPlatformStaff)
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,21 +298,33 @@ class _EditorState extends ConsumerState<_Editor> {
               _banner(
                 icon: Icons.info_outline_rounded,
                 color: AppColors.danger,
-                text:
-                    'Automatic payouts need this store to collect through the central '
-                    'GoFoodBase gateway. It is currently using its own Paystack keys, so '
-                    'the money already lands with the shop and there is nothing to pay out. '
-                    'Set the Payment account on the "API keys" tab.',
+                // Different audiences, different truths. Platform staff can fix this
+                // (it is the Payment account on the console's API-keys tab). A shop
+                // owner cannot — that control is not theirs — so telling them to go
+                // and change it would send them to a screen they cannot see, via a
+                // tab controller that does not exist outside the console.
+                text: _isPlatformStaff
+                    ? 'Automatic payouts need this store to collect through the central '
+                        'GoFoodBase gateway. It is currently using its own Paystack keys, '
+                        'so the money already lands with the shop and there is nothing to '
+                        'pay out. Set the Payment account on the "API keys" tab.'
+                    : 'Your online payments currently land directly in your own Paystack '
+                        'account, so there is nothing for GoFoodBase to pay out to you. '
+                        'Contact support if you would like us to collect and pay you out '
+                        'instead.',
               ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => DefaultTabController.maybeOf(context)?.animateTo(1),
-                  icon: const Icon(Icons.credit_card_rounded, size: 18),
-                  label: const Text('Open the Payment account settings'),
+              if (_isPlatformStaff) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        DefaultTabController.maybeOf(context)?.animateTo(1),
+                    icon: const Icon(Icons.credit_card_rounded, size: 18),
+                    label: const Text('Open the Payment account settings'),
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 20),
             ],
 
@@ -388,7 +398,8 @@ class _EditorState extends ConsumerState<_Editor> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Enable automatic payouts'),
                 subtitle: const Text(
-                  'Off by default. Requires a payout number and central collection.',
+                  'Off by default. Add your mobile-money number first. '
+                  'How often you are paid, and any platform fee, are set by GoFoodBase.',
                   style: TextStyle(fontSize: 12),
                 ),
                 value: _enabled,
@@ -400,7 +411,9 @@ class _EditorState extends ConsumerState<_Editor> {
             ),
             const SizedBox(height: 12),
 
-            // Cadence
+            // Cadence — platform-only: how often the shop's money moves, and each
+            // transfer costs a Paystack fee.
+            if (_isPlatformStaff)
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -445,9 +458,11 @@ class _EditorState extends ConsumerState<_Editor> {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            if (_isPlatformStaff) const SizedBox(height: 24),
 
-            // Fee + minimum
+            // Fee + minimum — platform-only. platformFeePercent is the platform's cut
+            // of the shop's takings; a shop owner must not be able to set it to 0.
+            if (_isPlatformStaff) ...[
             Text('Amounts', style: AppTypography.display(size: 18)),
             const SizedBox(height: 12),
             AppCard(
@@ -476,6 +491,7 @@ class _EditorState extends ConsumerState<_Editor> {
               ),
             ),
             const SizedBox(height: 24),
+            ],
 
             const _HistorySection(),
           ],

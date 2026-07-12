@@ -259,6 +259,9 @@ class _ApiKeysTab extends StatelessWidget {
         // Where this store's money goes — moved off the owner's Settings page.
         _PaymentAccountCard(),
         SizedBox(height: 20),
+        // Platform revenue — also moved off the owner's Settings page.
+        _ProcessingFeeCard(),
+        SizedBox(height: 20),
         // GoFoodBase's own Paystack account. Must be live before any store can be
         // switched to "Use GoFoodBase's account".
         _PlatformPaystackCard(),
@@ -710,6 +713,113 @@ class _AccountOption extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The ONLINE PROCESSING FEE — platform revenue.
+///
+/// A percentage added to the CUSTOMER's bill at checkout, on top of the cart. It is
+/// not the shop's money, so it is not the shop's to set: it moved off the owner's
+/// Settings → Payments page. The server rejects the field from a non-admin rather
+/// than silently ignoring it.
+class _ProcessingFeeCard extends ConsumerStatefulWidget {
+  const _ProcessingFeeCard();
+
+  @override
+  ConsumerState<_ProcessingFeeCard> createState() => _ProcessingFeeCardState();
+}
+
+class _ProcessingFeeCardState extends ConsumerState<_ProcessingFeeCard> {
+  final _fee = TextEditingController();
+  bool _saving = false;
+  bool _seeded = false;
+
+  @override
+  void dispose() {
+    _fee.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final fee = double.tryParse(_fee.text.trim());
+    if (fee == null || fee < 0 || fee > 100) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Enter a fee between 0 and 100.'),
+        backgroundColor: AppColors.danger,
+      ));
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(paymentConfigRepositoryProvider)
+          .update(onlineProcessingFeePercent: fee);
+      ref.invalidate(paymentSettingsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Processing fee saved')));
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.detailedMessage),
+          backgroundColor: AppColors.danger,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(paymentSettingsProvider);
+    // Seed the field once from the server, then leave the user's edits alone.
+    final current = settings.valueOrNull;
+    if (!_seeded && current != null) {
+      _fee.text = current.onlineProcessingFeePercent.toString();
+      _seeded = true;
+    }
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Online processing fee', style: AppTypography.display(size: 17)),
+          const SizedBox(height: 4),
+          const Text(
+            'Added to the customer’s bill at checkout, on top of the cart, when they '
+            'pay online. This is platform revenue — shop owners cannot change it.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _fee,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Processing fee (%)',
+              helperText: 'e.g. 1 for 1%. Use 0 for no fee.',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Save fee'),
+            ),
+          ),
+        ],
       ),
     );
   }

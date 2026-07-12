@@ -41,15 +41,12 @@ class _Editor extends ConsumerStatefulWidget {
 class _EditorState extends ConsumerState<_Editor> {
   late bool _enabled = widget.settings.onlinePayEnabled;
   late bool _payOnDelivery = widget.settings.payOnDeliveryEnabled;
-  late final _feeCtrl = TextEditingController(
-      text: widget.settings.onlineProcessingFeePercent.toString());
   bool _saving = false;
 
   PaymentSettings get _s => widget.settings;
 
   @override
   void dispose() {
-    _feeCtrl.dispose();
     super.dispose();
   }
 
@@ -78,12 +75,14 @@ class _EditorState extends ConsumerState<_Editor> {
       );
       return;
     }
-    final fee = double.tryParse(_feeCtrl.text.trim()) ?? 0;
     setState(() => _saving = true);
     try {
+      // The online processing fee is NOT sent: it is platform revenue (a surcharge on
+      // the customer's bill) and moved to the System Console. The server rejects it
+      // from a non-admin rather than silently dropping it, so sending it here would
+      // make the owner's save fail outright.
       await ref.read(paymentConfigRepositoryProvider).update(
             onlinePayEnabled: _enabled,
-            onlineProcessingFeePercent: fee,
             payOnDeliveryEnabled: _payOnDelivery,
           );
       ref.invalidate(paymentSettingsProvider);
@@ -145,26 +144,6 @@ class _EditorState extends ConsumerState<_Editor> {
 
             const SizedBox(height: 24),
 
-            // ---- Online processing fee ----
-            Text('Online processing fee', style: AppTypography.display(size: 18)),
-            const SizedBox(height: 4),
-            const Text(
-              'A percentage added on top of the cart total when the customer pays online. '
-              'The customer sees a notice and the fee at checkout.',
-              style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
-            ),
-            const SizedBox(height: 12),
-            AppCard(
-              child: TextField(
-                controller: _feeCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Processing fee (%)',
-                  helperText: 'e.g. 1 for 1%. Use 0 for no fee.',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ),
           ],
         ),
 
