@@ -12,6 +12,7 @@ import '../../../core/widgets/skeletons.dart';
 import '../../../models/enums.dart';
 import '../../../models/provider_test_result.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../payouts/presentation/payout_settings_page.dart';
 import '../../settings/data/payment_config_repository.dart';
 import '../../sms/data/sms_repository.dart';
 import '../data/system_repository.dart';
@@ -45,7 +46,7 @@ class SystemConsolePage extends ConsumerWidget {
     }
 
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         body: NestedScrollView(
           headerSliverBuilder: (_, __) => [
@@ -66,6 +67,7 @@ class SystemConsolePage extends ConsumerWidget {
                 tabs: [
                   Tab(text: 'Feature flags'),
                   Tab(text: 'API keys'),
+                  Tab(text: 'Payouts'),
                 ],
               ),
             ),
@@ -74,6 +76,10 @@ class SystemConsolePage extends ConsumerWidget {
             children: [
               _FeatureFlagsTab(),
               _ApiKeysTab(),
+              // Automatic payouts moves money OUT of the platform's Paystack
+              // balance and sets the platform fee, so it belongs with the payment
+              // configuration here — not on the shop owner's Settings page.
+              PayoutSettingsView(),
             ],
           ),
         ),

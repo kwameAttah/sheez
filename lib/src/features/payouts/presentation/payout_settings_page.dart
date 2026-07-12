@@ -7,25 +7,64 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../models/enums.dart';
+import '../../auth/application/auth_controller.dart';
 import '../data/payout_repository.dart';
 
-/// Tenant admin config for Automatic Payouts. The tenant's online orders are
-/// collected into the central gateway; the balance is then transferred to the
-/// owner's mobile-money account on a schedule. Only works when the tenant
-/// collects centrally (own-Paystack-key tenants keep their own money).
+/// Automatic Payouts — PLATFORM STAFF ONLY.
+///
+/// The store's online orders are collected into GoFoodBase's central gateway; the
+/// balance is then transferred to the shop's mobile-money account on a schedule.
+///
+/// This lives with the payment configuration in the System Console, not on the
+/// shop owner's Settings page: it is only meaningful when platform staff have put
+/// the store on the central account, it moves real money out of GoFoodBase's
+/// Paystack balance, and the platform fee is set here. The server agrees — every
+/// /api/payout/* endpoint is SYSTEM_ADMIN-gated.
+///
+/// [PayoutSettingsView] is the body, so the System Console can host it as a tab;
+/// [PayoutSettingsPage] wraps it for the (deep-linkable) /settings/payouts route.
+class PayoutSettingsView extends ConsumerWidget {
+  const PayoutSettingsView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(payoutStatusProvider);
+    return AsyncValueView<PayoutStatus>(
+      value: status,
+      onRetry: () => ref.invalidate(payoutStatusProvider),
+      data: (s) => _Editor(status: s),
+    );
+  }
+}
+
 class PayoutSettingsPage extends ConsumerWidget {
   const PayoutSettingsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final status = ref.watch(payoutStatusProvider);
+    // Deep-link guard. The nav entry is gone, but the route still resolves, and a
+    // shop owner must not reach a screen that moves money out of the platform's
+    // Paystack balance. The server enforces this too; this is UX, not the boundary.
+    final role = ref.watch(authControllerProvider).valueOrNull?.user?.role;
+    if (role != UserRole.systemAdmin) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Automatic payouts')),
+        body: EmptyState(
+          title: 'Restricted',
+          message: 'Payouts are managed by platform staff.',
+          icon: Icons.shield_outlined,
+          action: FilledButton.icon(
+            onPressed: () => context.go('/dashboard'),
+            icon: const Icon(Icons.space_dashboard_outlined, size: 18),
+            label: const Text('Go to Dashboard'),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Automatic payouts')),
-      body: AsyncValueView<PayoutStatus>(
-        value: status,
-        onRetry: () => ref.invalidate(payoutStatusProvider),
-        data: (s) => _Editor(status: s),
-      ),
+      body: const PayoutSettingsView(),
     );
   }
 }
@@ -116,25 +155,26 @@ class _EditorState extends ConsumerState<_Editor> {
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           children: [
-            // Switching the collecting account is fully self-service (it lives one
-            // screen away on Payments), so send them there instead of telling them
-            // to contact support for something they can do themselves.
+            // The collecting account moved to this console's "API keys" tab, so
+            // point there — telling someone to go to Settings → Payments would send
+            // them to a screen that no longer has the control.
             if (!_canUse) ...[
               _banner(
                 icon: Icons.info_outline_rounded,
                 color: AppColors.danger,
                 text:
-                    'Automatic payouts need your online orders to be collected through the '
-                    'central GoFoodBase gateway. This account is using its own Paystack keys, '
-                    'so the money already lands with you and there is nothing for us to pay out.',
+                    'Automatic payouts need this store to collect through the central '
+                    'GoFoodBase gateway. It is currently using its own Paystack keys, so '
+                    'the money already lands with the shop and there is nothing to pay out. '
+                    'Set the Payment account on the "API keys" tab.',
               ),
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: () => context.go('/settings/payments'),
+                  onPressed: () => DefaultTabController.maybeOf(context)?.animateTo(1),
                   icon: const Icon(Icons.credit_card_rounded, size: 18),
-                  label: const Text("Switch to GoFoodBase's account"),
+                  label: const Text('Open the Payment account settings'),
                 ),
               ),
               const SizedBox(height: 20),

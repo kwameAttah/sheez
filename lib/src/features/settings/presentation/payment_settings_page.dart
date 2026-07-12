@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
@@ -144,25 +143,6 @@ class _EditorState extends ConsumerState<_Editor> {
             ),
             const SizedBox(height: 24),
 
-            // The collecting account (this store's own Paystack keys vs GoFoodBase's
-            // central gateway) is NOT a shop-owner decision and is no longer shown
-            // here — it decides whose bank account the takings land in, and picking
-            // it wrong takes checkout down. It moved to the System Console
-            // (platform staff only); PUT /api/payment-settings/keys is role-gated to
-            // match, so this isn't just a hidden button.
-            //
-            // Automatic payouts stay self-service: when the platform has this store
-            // collecting centrally, the owner still enters their own momo number.
-            if (_s.paystackMode == 'CENTRAL') ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => context.go('/settings/payouts'),
-                  icon: const Icon(Icons.account_balance_wallet_rounded, size: 18),
-                  label: const Text('Set up automatic payouts'),
-                ),
-              ),
-            ],
             const SizedBox(height: 24),
 
             // ---- Online processing fee ----
