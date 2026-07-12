@@ -1,44 +1,63 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_config.dart';
-import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_typography.dart';
 import '../../offline/application/sync_controller.dart';
 import '../application/app_update_provider.dart';
 import '../system_update.dart';
+import 'updating_screen.dart';
 
-/// Opens the managed "Check for updates" modal — running commentary instead of a
-/// silent page reload.
+/// Opens the fullscreen update experience — the single entry point for every
+/// "Update now" / "Check for updates" in the app (the banner, the mandatory gate,
+/// the account menu, Settings).
 ///
-/// It first asks the server whether a newer published release exists for this
-/// tenant, so when you're already current it says "You're up to date" and
-/// **never reloads for nothing** (the old button reloaded unconditionally — the
-/// white-screen-then-splash-then-silence the user hit). Only when an update is
-/// genuinely available does it hand off to the service worker and reload; the
-/// next launch then confirms the result (see `takeUpdatePending`).
+/// It takes over the whole window on purpose. The update ends in a page reload:
+/// the app is being rebuilt underneath the user, nothing they could click would
+/// mean anything, and a small modal floating over a live POS invites them to keep
+/// tapping at a screen that is about to vanish. So it stands where the splash
+/// stands, and narrates the real service-worker handshake while it runs.
+///
+/// It asks the server FIRST whether a newer published release exists for this
+/// tenant, so "already current" is a no-op that says so — it never reloads for
+/// nothing (the old button reloaded unconditionally: white screen, splash, then
+/// silence).
 Future<void> showUpdateFlow(BuildContext context) {
-  return showDialog<void>(
+  return showGeneralDialog<void>(
     context: context,
+    useRootNavigator: true, // cover the shell chrome too, not just the page
     barrierDismissible: false,
-    builder: (_) => const _UpdateFlowDialog(),
+    barrierColor: Colors.white, // opaque: this IS the screen, not a scrim
+    barrierLabel: 'Updating',
+    transitionDuration: const Duration(milliseconds: 420),
+    pageBuilder: (_, __, ___) => const _UpdateFlow(),
+    transitionBuilder: (context, animation, _, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          // Settles in rather than snapping.
+          scale: Tween<double>(begin: 1.04, end: 1).animate(curved),
+          child: child,
+        ),
+      );
+    },
   );
 }
 
-enum _Phase { checking, updating, latest, offline, syncing, unsupported, preparing }
-
-class _UpdateFlowDialog extends ConsumerStatefulWidget {
-  const _UpdateFlowDialog();
+class _UpdateFlow extends ConsumerStatefulWidget {
+  const _UpdateFlow();
 
   @override
-  ConsumerState<_UpdateFlowDialog> createState() => _UpdateFlowDialogState();
+  ConsumerState<_UpdateFlow> createState() => _UpdateFlowState();
 }
 
-class _UpdateFlowDialogState extends ConsumerState<_UpdateFlowDialog> {
-  _Phase _phase = _Phase.checking;
+class _UpdateFlowState extends ConsumerState<_UpdateFlow> {
+  UpdatePhase _phase = UpdatePhase.checking;
+  UpdateProgress? _progress;
   String _latest = '';
 
   @override
@@ -47,20 +66,35 @@ class _UpdateFlowDialogState extends ConsumerState<_UpdateFlowDialog> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _run());
   }
 
-  void _set(_Phase p) {
-    if (mounted) setState(() => _phase = p);
+  void _set(UpdatePhase phase) {
+    if (mounted) setState(() => _phase = phase);
+  }
+
+  /// Real service-worker transitions, piped straight to the UI.
+  void _onProgress(UpdateProgress p) {
+    if (!mounted) return;
+    setState(() {
+      _progress = p;
+      _phase = switch (p.stage) {
+        UpdateStage.checking => UpdatePhase.checking,
+        UpdateStage.downloading => UpdatePhase.downloading,
+        UpdateStage.installing => UpdatePhase.installing,
+        UpdateStage.applying => UpdatePhase.applying,
+        UpdateStage.restarting => UpdatePhase.restarting,
+      };
+    });
   }
 
   Future<void> _run() async {
-    if (!kIsWeb) return _set(_Phase.unsupported);
+    if (!kIsWeb) return _set(UpdatePhase.unsupported);
 
     final sync = ref.read(syncControllerProvider);
-    if (!sync.isOnline) return _set(_Phase.offline);
+    if (!sync.isOnline) return _set(UpdatePhase.offline);
     // The update reloads the page — don't yank a cashier off unsynced work.
-    if (sync.syncing || sync.hasPending) return _set(_Phase.syncing);
+    if (sync.syncing || sync.hasPending) return _set(UpdatePhase.syncing);
 
-    // 1) Ask the server whether a newer *published* release exists for this
-    //    tenant. This is what makes "already current" a no-op (no reload).
+    // 1) Is there actually a newer published release for this tenant? This is
+    //    what makes "already current" a no-op instead of a pointless reload.
     UpdateStatus status;
     try {
       status = await ref
@@ -68,113 +102,45 @@ class _UpdateFlowDialogState extends ConsumerState<_UpdateFlowDialog> {
           .fetch()
           .timeout(const Duration(seconds: 12));
     } catch (_) {
-      // Network error or timeout — don't leave the user stuck on the spinner.
-      return _set(_Phase.offline);
+      return _set(UpdatePhase.offline); // network error or timeout
     }
     if (!mounted) return;
     _latest = status.latestVersion;
-    if (!status.updateAvailable) return _set(_Phase.latest);
+    if (!status.updateAvailable) return _set(UpdatePhase.upToDate);
 
-    // 2) Apply: mark the from-version (for the next-launch confirmation), then
-    //    hand off to the SW. On success the page reloads out from under us.
-    _set(_Phase.updating);
+    // 2) Apply. Mark the from-version first so the next launch can confirm the
+    //    result — the reload tears this screen down mid-sentence.
     setUpdatePending(AppConfig.appVersion);
-    final outcome = await performUpdate();
+    final outcome = await performUpdate(onProgress: _onProgress);
     if (!mounted) return;
     switch (outcome) {
       case UpdateOutcome.reloading:
-        break; // reloading — keep the "Updating…" UI until the page goes
+        break; // hold the "Restarting…" screen until the page actually goes
       case UpdateOutcome.notReady:
         clearUpdatePending();
-        _set(_Phase.preparing);
+        _set(UpdatePhase.notReady);
       case UpdateOutcome.offline:
         clearUpdatePending();
-        _set(_Phase.offline);
+        _set(UpdatePhase.offline);
       case UpdateOutcome.unsupported:
         clearUpdatePending();
-        _set(_Phase.unsupported);
+        _set(UpdatePhase.unsupported);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final busy = _phase == _Phase.checking || _phase == _Phase.updating;
-    final (IconData? icon, Color? color, String title, String body) = switch (_phase) {
-      _Phase.checking => (null, null, 'Checking for updates…', 'Looking for a newer version.'),
-      _Phase.updating => (
-          null,
-          null,
-          'Updating…',
-          _latest.isEmpty
-              ? 'Getting the latest version. The app will reload.'
-              : 'Getting version $_latest. The app will reload.'
-        ),
-      _Phase.latest => (
-          Icons.check_circle_rounded,
-          AppColors.success,
-          "You're up to date",
-          "You're on the latest version (v${AppConfig.appVersion}). Nothing to update."
-        ),
-      _Phase.offline => (
-          Icons.wifi_off_rounded,
-          AppColors.warning,
-          "Can't check right now",
-          'You appear to be offline. Reconnect and try again.'
-        ),
-      _Phase.syncing => (
-          Icons.sync_rounded,
-          AppColors.warning,
-          'Finishing sync',
-          'Your offline work is still syncing. Please try again in a moment.'
-        ),
-      _Phase.unsupported => (
-          Icons.info_outline_rounded,
-          AppColors.charcoal500,
-          'Not supported here',
-          "Updates aren't supported on this device."
-        ),
-      _Phase.preparing => (
-          Icons.hourglass_top_rounded,
-          AppColors.warning,
-          'Almost ready',
-          'The update is being prepared. Please try again shortly.'
-        ),
-    };
-
-    return AlertDialog(
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (busy)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 16, top: 4),
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: CircularProgressIndicator(strokeWidth: 3),
-              ),
-            )
-          else if (icon != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Icon(icon, size: 44, color: color),
-            ),
-          Text(title,
-              style: AppTypography.display(size: 18), textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          Text(body,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.charcoal500, height: 1.4)),
-        ],
+    return PopScope(
+      // No backing out of a half-applied update: once the worker is swapping,
+      // dismissing this would leave the user staring at a build being replaced.
+      canPop: !_phase.isBusy,
+      child: UpdatingScreen(
+        phase: _phase,
+        progress: _progress,
+        currentVersion: AppConfig.appVersion,
+        latestVersion: _latest,
+        onClose: () => Navigator.of(context).pop(),
       ),
-      actions: busy
-          ? null
-          : [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(_phase == _Phase.latest ? 'Done' : 'Close'),
-              ),
-            ],
     );
   }
 }

@@ -32,11 +32,11 @@ class UpdateStatus {
   );
 
   factory UpdateStatus.fromJson(Map<String, dynamic> json) => UpdateStatus(
-        updateAvailable: json['updateAvailable'] == true,
-        latestVersion: (json['latestVersion'] as String?) ?? '',
-        mandatory: json['mandatory'] == true,
-        releaseNotes: (json['releaseNotes'] as String?) ?? '',
-      );
+    updateAvailable: json['updateAvailable'] == true,
+    latestVersion: (json['latestVersion'] as String?) ?? '',
+    mandatory: json['mandatory'] == true,
+    releaseNotes: (json['releaseNotes'] as String?) ?? '',
+  );
 }
 
 class AppUpdateRepository {
@@ -44,11 +44,11 @@ class AppUpdateRepository {
   final ApiClient _api;
 
   Future<UpdateStatus> fetch() => _api.get<UpdateStatus>(
-        '/app/update-status',
-        query: {'platform': 'web', 'version': AppConfig.appVersion},
-        parse: (d) =>
-            UpdateStatus.fromJson((d as Map<String, dynamic>?) ?? const {}),
-      );
+    '/app/update-status',
+    query: {'platform': 'web', 'version': AppConfig.appVersion},
+    parse: (d) =>
+        UpdateStatus.fromJson((d as Map<String, dynamic>?) ?? const {}),
+  );
 }
 
 final appUpdateRepositoryProvider = Provider<AppUpdateRepository>(
@@ -80,15 +80,16 @@ final appUpdateStatusProvider = FutureProvider<UpdateStatus>((ref) async {
 /// True when an optional-or-mandatory update is offered. Loading/errors resolve
 /// to false so the prompt never blocks or flickers on a transient failure.
 final updateAvailableProvider = Provider<bool>((ref) {
-  return ref.watch(appUpdateStatusProvider).maybeWhen(
-        data: (s) => s.updateAvailable,
-        orElse: () => false,
-      );
+  return ref
+      .watch(appUpdateStatusProvider)
+      .maybeWhen(data: (s) => s.updateAvailable, orElse: () => false);
 });
 
 /// True only when the offered update is mandatory (drives the blocking gate).
 final updateMandatoryProvider = Provider<bool>((ref) {
-  return ref.watch(appUpdateStatusProvider).maybeWhen(
+  return ref
+      .watch(appUpdateStatusProvider)
+      .maybeWhen(
         data: (s) => s.updateAvailable && s.mandatory,
         orElse: () => false,
       );

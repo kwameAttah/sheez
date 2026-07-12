@@ -7,7 +7,9 @@ import 'system_update_types.dart';
 
 bool get isServiceWorkerSupported => false;
 
-Future<UpdateOutcome> performUpdate() async => UpdateOutcome.unsupported;
+Future<UpdateOutcome> performUpdate({
+  void Function(UpdateProgress)? onProgress,
+}) async => UpdateOutcome.unsupported;
 
 // No-op markers off the web (native updates through the app store).
 void setUpdatePending(String fromVersion) {}

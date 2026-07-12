@@ -16,6 +16,19 @@ import 'system_update_types.dart';
 /// Message the SW listens for to promote a waiting worker (see offline_sw.js).
 const _doUpdateMessage = 'FOODBASE_DO_UPDATE';
 
+/// Message the installing SW sends as it precaches the build, one per file:
+/// `{ type, done, total }`. The only real progress signal in the handshake —
+/// every other step is a state transition with no measurable size.
+const _progressMessage = 'FOODBASE_PRECACHE_PROGRESS';
+
+/// How long "Restarting…" stays up before the reload actually fires.
+///
+/// On a warm cache the whole handshake can finish inside a frame, and a
+/// fullscreen that flashes and vanishes reads as a crash, not an update. This
+/// buys the last stage enough time to be seen. It delays nothing real — the new
+/// build is already installed and claimed by the time it runs.
+const _restartHold = Duration(milliseconds: 750);
+
 web.ServiceWorkerContainer? get _container {
   // `navigator.serviceWorker` is undefined in insecure contexts and on
   // browsers without SW support; probe before touching it.
@@ -26,13 +39,38 @@ web.ServiceWorkerContainer? get _container {
 
 bool get isServiceWorkerSupported => _container != null;
 
-Future<UpdateOutcome> performUpdate() async {
+/// [onProgress] receives every real stage transition, plus the installing
+/// worker's live file counts while it downloads the build. Optional: callers that
+/// only need the outcome (the account menu's silent path) can ignore it.
+Future<UpdateOutcome> performUpdate({
+  void Function(UpdateProgress)? onProgress,
+}) async {
+  void emit(UpdateStage stage, {int done = 0, int total = 0}) =>
+      onProgress?.call(UpdateProgress(stage, done: done, total: total));
+
   final container = _container;
   if (container == null) {
     // No SW → no pinning anyway; a plain reload pulls the freshly deployed build.
-    web.window.location.reload();
+    emit(UpdateStage.restarting);
+    Timer(_restartHold, () => web.window.location.reload());
     return UpdateOutcome.reloading;
   }
+
+  emit(UpdateStage.checking);
+
+  // The installing worker reports each file as it caches it. Listen BEFORE
+  // kicking the install off, or the early files are missed and the bar jumps.
+  late final JSFunction onMessage;
+  onMessage = ((web.Event e) {
+    // `data` can be anything any worker in scope posts — dartify() + a type test
+    // is what keeps a stray message from throwing in here.
+    final data = (e as web.MessageEvent).data?.dartify();
+    if (data is! Map || data['type'] != _progressMessage) return;
+    final done = (data['done'] as num?)?.toInt() ?? 0;
+    final total = (data['total'] as num?)?.toInt() ?? 0;
+    emit(UpdateStage.downloading, done: done, total: total);
+  }).toJS;
+  container.addEventListener('message', onMessage);
 
   // Arm a ONE-SHOT controllerchange → reload. Critical: armed only here (never
   // globally), so a pinned tenant never reloads just because some SW took
@@ -43,28 +81,38 @@ Future<UpdateOutcome> performUpdate() async {
   onControllerChange = ((web.Event _) {
     if (reloaded) return;
     reloaded = true;
-    web.window.location.reload();
+    emit(UpdateStage.restarting);
+    Timer(_restartHold, () => web.window.location.reload());
   }).toJS;
   container.addEventListener('controllerchange', onControllerChange);
 
-  void disarm() =>
-      container.removeEventListener('controllerchange', onControllerChange);
+  // Only on the paths that DON'T reload — the listeners must stay armed through
+  // the hand-off, or we'd tear down the very events we're waiting on.
+  void disarm() {
+    container.removeEventListener('controllerchange', onControllerChange);
+    container.removeEventListener('message', onMessage);
+  }
 
-  void activate(web.ServiceWorker worker) =>
-      worker.postMessage({'type': _doUpdateMessage}.jsify());
+  void activate(web.ServiceWorker worker) {
+    emit(UpdateStage.applying);
+    worker.postMessage({'type': _doUpdateMessage}.jsify());
+  }
 
   try {
     final reg = await container.getRegistration().toDart;
     if (reg == null) {
       // Container exists but nothing registered in scope yet → reload to boot
       // the freshly deployed build directly.
-      web.window.location.reload();
+      emit(UpdateStage.restarting);
+      Timer(_restartHold, () => web.window.location.reload());
       return UpdateOutcome.reloading;
     }
 
-    // Fast path: the new worker is already downloaded and waiting.
+    // Fast path: the new worker is already downloaded and waiting. Nothing to
+    // download, so no counts to report — jump straight to the hand-off.
     final waiting = reg.waiting;
     if (waiting != null) {
+      emit(UpdateStage.installing);
       activate(waiting);
       return UpdateOutcome.reloading;
     }
@@ -72,7 +120,9 @@ Future<UpdateOutcome> performUpdate() async {
     // It's mid-install — wait for it to finish, then activate.
     final installing = reg.installing;
     if (installing != null) {
+      emit(UpdateStage.downloading);
       if (await _whenInstalled(installing) && reg.waiting != null) {
+        emit(UpdateStage.installing);
         activate(reg.waiting!);
         return UpdateOutcome.reloading;
       }
@@ -84,7 +134,9 @@ Future<UpdateOutcome> performUpdate() async {
     await reg.update().toDart;
     final freshlyInstalling = reg.installing;
     if (freshlyInstalling != null) {
+      emit(UpdateStage.downloading);
       if (await _whenInstalled(freshlyInstalling) && reg.waiting != null) {
+        emit(UpdateStage.installing);
         activate(reg.waiting!);
         return UpdateOutcome.reloading;
       }

@@ -47,16 +47,53 @@ const CORE =
         'favicon.png',
       ];
 
-async function precache() {
+// Progress reporting for the in-app "Updating…" screen.
+//
+// Install is the only part of the handshake that does a measurable amount of
+// work — it downloads and caches the whole build — so it is the only place the
+// UI can honestly show a determinate bar instead of an idle spinner. We report
+// each file as it lands.
+//
+// `includeUncontrolled` matters: during install this worker controls nobody (the
+// OLD worker still does), so without it matchAll() returns an empty list and the
+// running page would never hear a thing.
+const PROGRESS_MSG = 'FOODBASE_PRECACHE_PROGRESS';
+
+async function notifyClients(message) {
+  try {
+    const clients = await self.clients.matchAll({
+      includeUncontrolled: true,
+      type: 'window',
+    });
+    for (const client of clients) client.postMessage(message);
+  } catch (_) {
+    // Reporting is decoration; never let it break an install.
+  }
+}
+
+async function precache({ report = false } = {}) {
   const cache = await caches.open(CACHE);
-  // Best-effort: a single missing asset must not fail the whole install.
-  await Promise.all(CORE.map((u) => cache.add(u).catch(() => undefined)));
+  const total = CORE.length;
+  let done = 0;
+  // Best-effort: a single missing asset must not fail the whole install. A
+  // failed file still counts as done, or the bar would stall at 53/54 forever.
+  await Promise.all(
+    CORE.map((u) =>
+      cache
+        .add(u)
+        .catch(() => undefined)
+        .then(() => {
+          done += 1;
+          if (report) notifyClients({ type: PROGRESS_MSG, done, total });
+        })
+    )
+  );
 }
 
 self.addEventListener('install', (event) => {
   // NO skipWaiting: a freshly deployed worker waits until the app explicitly
   // asks to update (FOODBASE_DO_UPDATE), so non-selected tenants stay pinned.
-  event.waitUntil(precache());
+  event.waitUntil(precache({ report: true }));
 });
 
 self.addEventListener('activate', (event) => {
