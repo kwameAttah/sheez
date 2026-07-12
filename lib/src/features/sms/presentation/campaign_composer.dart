@@ -1,0 +1,1025 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:collection/collection.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../core/utils/sms_parts.dart';
+import '../../../core/widgets/skeletons.dart';
+import '../../../models/coupon.dart';
+import '../../../models/enums.dart';
+import '../../../models/sms.dart';
+import '../../coupons/data/coupons_repository.dart';
+import '../../settings/data/settings_repository.dart';
+import '../data/sms_repository.dart';
+import 'merge_tags.dart';
+
+/// Below this width the composer is a full-height sheet; at or above it, a large
+/// two-pane dialog. A campaign is a spend decision — the audience, the resolved
+/// message and the wallet maths all have to be visible at once to make it, which
+/// does not fit in a phone-width column on a desktop screen.
+const double _kWideBreakpoint = 900;
+
+/// Active coupons, so `{{coupon_code}}` has something to resolve to. Without an
+/// attached coupon the server leaves the tag in the text and every customer is
+/// texted the literal braces.
+final _campaignCouponsProvider =
+    FutureProvider.autoDispose<List<Coupon>>((ref) async {
+  final page = await ref.watch(couponsRepositoryProvider).list();
+  return page.items.where((c) => c.status == CouponStatus.active).toList();
+});
+
+/// What the composer did, so the caller knows whether to refresh the wallet too.
+///
+/// [topUp] means the user bailed out to go and top up: the composer cannot switch
+/// tabs itself (it lives in a dialog route, above the DefaultTabController), so it
+/// reports the intent and the Campaigns tab does the navigating.
+enum CampaignOutcome { draft, scheduled, sent, topUp }
+
+/// Opens the campaign composer. Returns what was created, or null if dismissed.
+Future<CampaignOutcome?> showCampaignComposer(BuildContext context) {
+  if (MediaQuery.sizeOf(context).width >= _kWideBreakpoint) {
+    return showDialog<CampaignOutcome>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _ComposerDialog(),
+    );
+  }
+  return showModalBottomSheet<CampaignOutcome>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (_) => const FractionallySizedBox(
+      heightFactor: 0.94,
+      child: CampaignComposer(wide: false),
+    ),
+  );
+}
+
+class _ComposerDialog extends StatelessWidget {
+  const _ComposerDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return Dialog(
+      insetPadding: const EdgeInsets.all(24),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: SizedBox(
+        width: math.min(1120, size.width - 48),
+        height: math.min(820, size.height - 48),
+        child: const CampaignComposer(wide: true),
+      ),
+    );
+  }
+}
+
+/// Compose a campaign and commit it three ways: save it as a draft, schedule it,
+/// or send it now.
+///
+/// Everything that costs money is priced live. Each edit to the message, the
+/// audience or the coupon re-asks the server for the authoritative bill —
+/// recipients, exact parts (merge tags resolved per recipient), total cost, and
+/// what the wallet is left with — and Send stays disabled until the wallet
+/// actually covers it.
+class CampaignComposer extends ConsumerStatefulWidget {
+  const CampaignComposer({super.key, required this.wide});
+
+  final bool wide;
+
+  @override
+  ConsumerState<CampaignComposer> createState() => _CampaignComposerState();
+}
+
+class _CampaignComposerState extends ConsumerState<CampaignComposer> {
+  final _name = TextEditingController();
+  final _message = TextEditingController();
+  final _messageFocus = FocusNode();
+  final Set<String> _segmentIds = {};
+  String? _couponId;
+
+  bool _saving = false;
+  String? _error;
+
+  SmsCostPreview? _preview;
+  bool _previewLoading = false;
+  String? _previewError;
+  Timer? _debounce;
+
+  /// Guards against a slow early response overwriting a newer one.
+  int _previewSeq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Price immediately, so the wallet balance is on screen from the first frame
+    // rather than appearing only once they have typed something.
+    _loadPreview();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _name.dispose();
+    _message.dispose();
+    _messageFocus.dispose();
+    super.dispose();
+  }
+
+  // ── Live pricing ──────────────────────────────────────────────────────────
+
+  void _schedulePreview() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 450), _loadPreview);
+  }
+
+  Future<void> _loadPreview() async {
+    final seq = ++_previewSeq;
+    if (mounted) setState(() => _previewLoading = true);
+    try {
+      final preview = await ref.read(smsRepositoryProvider).previewCampaignCost(
+            message: _message.text,
+            segmentIds: _segmentIds.toList(),
+            couponId: _couponId,
+          );
+      if (!mounted || seq != _previewSeq) return;
+      setState(() {
+        _preview = preview;
+        _previewError = null;
+        _previewLoading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted || seq != _previewSeq) return;
+      setState(() {
+        _previewError = e.message;
+        _previewLoading = false;
+      });
+    }
+  }
+
+  // ── Validation ────────────────────────────────────────────────────────────
+
+  /// Reasons the campaign cannot even be saved as a draft.
+  List<String> get _draftBlockers => [
+        if (_name.text.trim().isEmpty) 'Give the campaign a name',
+        if (_message.text.trim().isEmpty) 'Write a message',
+        if (_segmentIds.isEmpty) 'Choose at least one audience',
+      ];
+
+  /// Reasons it cannot be SENT or SCHEDULED. A draft can be saved with these
+  /// outstanding — they only have to be clean before anyone is actually texted.
+  List<String> get _sendBlockers {
+    final p = _preview;
+    final message = _message.text;
+    return [
+      ..._draftBlockers,
+      for (final tag in unknownTagsIn(message))
+        'Nothing replaces {{$tag}} — customers would be texted it as typed',
+      if (message.contains('{{coupon_code}}') && _couponId == null)
+        'Attach a coupon below, or remove {{coupon_code}} — otherwise it is sent as typed',
+      if (p != null && !p.smsEnabled)
+        'SMS sending is switched off for this store',
+      if (p != null && _segmentIds.isNotEmpty && p.recipientCount == 0)
+        'Nobody in this audience has opted in to SMS',
+      if (p != null && p.recipientCount > 0 && !p.hasSufficientBalance)
+        'Top up ${Formatters.money(p.deficit)} — the wallet cannot cover this send',
+      if (_previewError != null) 'Could not price this campaign: $_previewError',
+    ];
+  }
+
+  // ── Actions ───────────────────────────────────────────────────────────────
+
+  /// Creates the campaign. Returns its id, or null if the call failed (the error
+  /// is already on screen).
+  Future<String?> _create({DateTime? scheduledAt}) async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final campaign = await ref.read(smsRepositoryProvider).createCampaign(
+            name: _name.text.trim(),
+            message: _message.text.trim(),
+            segmentIds: _segmentIds.toList(),
+            scheduledAt: scheduledAt,
+          );
+      return campaign.id;
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+      return null;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    if (await _create() == null) return;
+    _finish(CampaignOutcome.draft, 'Draft saved.');
+  }
+
+  Future<void> _schedule() async {
+    final when = await _pickDateTime();
+    if (when == null) return;
+    if (await _create(scheduledAt: when) == null) return;
+    _finish(
+      CampaignOutcome.scheduled,
+      'Scheduled for ${Formatters.dateTime(when)}.',
+    );
+  }
+
+  Future<void> _sendNow() async {
+    final p = _preview;
+    if (p == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Send this campaign?'),
+        content: Text(
+          'This texts ${Formatters.number(p.recipientCount)} '
+          '${p.recipientCount == 1 ? 'customer' : 'customers'} and takes '
+          '${Formatters.money(p.totalCost)} from the SMS wallet now. '
+          'It cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Send now'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    // Create, then send. A send that fails (the server rate-limits to one per
+    // minute) leaves the draft behind rather than losing the work — it shows up
+    // in the list with a Send button.
+    final id = await _create();
+    if (id == null) return;
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref.read(smsRepositoryProvider).sendCampaign(id);
+      _finish(CampaignOutcome.sent, 'Campaign is sending.');
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = '${e.message} — saved as a draft, send it from the list.';
+      });
+    }
+  }
+
+  void _finish(CampaignOutcome outcome, String message) {
+    if (!mounted) return;
+    // Resolve the messenger BEFORE popping — afterwards this element is
+    // deactivated and the lookup throws.
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context, outcome);
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<DateTime?> _pickDateTime() async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: now.add(const Duration(hours: 1)),
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+      helpText: 'Send on',
+    );
+    if (date == null || !mounted) return null;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+      helpText: 'Send at',
+    );
+    if (time == null || !mounted) return null;
+
+    final when =
+        DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (!when.isAfter(DateTime.now())) {
+      setState(() => _error = 'Pick a time in the future.');
+      return null;
+    }
+    return when;
+  }
+
+  /// Inserts [token] at the cursor (replacing any selection), then puts the caret
+  /// after it — so tapping a tag chip mid-sentence does the obvious thing instead
+  /// of appending to the end.
+  void _insertTag(String token) {
+    final text = _message.text;
+    final selection = _message.selection;
+    final start = selection.isValid ? selection.start : text.length;
+    final end = selection.isValid ? selection.end : text.length;
+
+    _message.value = TextEditingValue(
+      text: text.replaceRange(start, end, token),
+      selection: TextSelection.collapsed(offset: start + token.length),
+    );
+    _messageFocus.requestFocus();
+    setState(() {});
+    _schedulePreview();
+  }
+
+  Future<void> _pickTemplate() async {
+    final templates = ref.read(smsTemplatesProvider).valueOrNull;
+    if (templates == null || templates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No saved templates yet.')),
+      );
+      return;
+    }
+    final chosen = await showModalBottomSheet<SmsTemplate>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+              child:
+                  Text('Use a template', style: AppTypography.display(size: 18)),
+            ),
+            for (final t in templates)
+              ListTile(
+                title: Text(t.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(t.content,
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                onTap: () => Navigator.pop(ctx, t),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null) return;
+    _message.text = chosen.content;
+    _message.selection =
+        TextSelection.collapsed(offset: _message.text.length);
+    setState(() {});
+    _schedulePreview();
+  }
+
+  // ── Build ─────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = widget.wide;
+    return Column(
+      children: [
+        _header(),
+        const Divider(height: 1),
+        Expanded(
+          child: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 5, child: _composePane()),
+                    const VerticalDivider(width: 1),
+                    SizedBox(width: 372, child: _spendPane()),
+                  ],
+                )
+              : ListView(
+                  padding: EdgeInsets.zero,
+                  children: [
+                    _composePane(scrollable: false),
+                    const Divider(height: 1),
+                    _spendPane(scrollable: false),
+                  ],
+                ),
+        ),
+        const Divider(height: 1),
+        _footer(),
+      ],
+    );
+  }
+
+  Widget _header() => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 12, 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('New campaign', style: AppTypography.display(size: 22)),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Write it, see what it costs, then send or schedule.',
+                    style:
+                        TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Close',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: _saving ? null : () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      );
+
+  Widget _composePane({bool scrollable = true}) {
+    final parts = calculateSmsParts(_message.text);
+    final content = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _name,
+            onChanged: (_) => setState(() {}),
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(
+              labelText: 'Campaign name',
+              helperText: 'Only you see this — it names the campaign in reports.',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Text('Message', style: AppTypography.display(size: 15)),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: _saving ? null : _pickTemplate,
+                icon: const Icon(Icons.sticky_note_2_outlined, size: 18),
+                label: const Text('Use template'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _message,
+            focusNode: _messageFocus,
+            maxLines: widget.wide ? 8 : 5,
+            onChanged: (_) {
+              setState(() {});
+              _schedulePreview();
+            },
+            decoration: const InputDecoration(
+              hintText: 'Hi {{name}}, we have something for you today…',
+              border: OutlineInputBorder(),
+              alignLabelWithHint: true,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _charCounter(parts),
+          const SizedBox(height: 16),
+          Text('Insert a tag', style: AppTypography.display(size: 15)),
+          const SizedBox(height: 2),
+          const Text(
+            'Each customer gets their own version, filled in when it sends.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final tag in kMergeTags)
+                Tooltip(
+                  message: '${tag.token} → ${tag.description}',
+                  child: ActionChip(
+                    avatar: const Icon(Icons.add_rounded, size: 15),
+                    label: Text(tag.label),
+                    onPressed: _saving ? null : () => _insertTag(tag.token),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _couponPicker(),
+          const SizedBox(height: 20),
+          Text('Audience', style: AppTypography.display(size: 15)),
+          const SizedBox(height: 2),
+          const Text(
+            'Only customers who opted in to SMS are counted.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
+          const SizedBox(height: 8),
+          _audienceChips(),
+        ],
+      ),
+    );
+
+    if (!scrollable) return content;
+    return SingleChildScrollView(child: content);
+  }
+
+  Widget _charCounter(SmsPartsResult parts) {
+    final p = _preview;
+    final footer = p?.optOutFooter ?? true;
+    return DefaultTextStyle(
+      style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
+      child: Row(
+        children: [
+          Text(parts.parts == 0
+              ? '0 characters'
+              : '${parts.charCount} characters · ${parts.parts} '
+                  'SMS part${parts.parts == 1 ? '' : 's'} · ${parts.encoding}'),
+          const Spacer(),
+          if (footer)
+            const Tooltip(
+              message:
+                  'Every campaign message ends with "Reply STOP to opt out". '
+                  'It is part of the message, so it counts towards the parts you pay for.',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.info_outline_rounded,
+                      size: 13, color: AppColors.charcoal400),
+                  SizedBox(width: 4),
+                  Text('+ opt-out footer'),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _couponPicker() {
+    final coupons = ref.watch(_campaignCouponsProvider);
+    final usesCouponTag = _message.text.contains('{{coupon_code}}');
+
+    return coupons.when(
+      loading: () => const SkeletonField(),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (list) {
+        if (list.isEmpty && !usesCouponTag) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Coupon', style: AppTypography.display(size: 15)),
+            const SizedBox(height: 2),
+            Text(
+              list.isEmpty
+                  ? 'No active coupons — create one first, or remove {{coupon_code}}.'
+                  : 'Attach one to make {{coupon_code}} work in the message.',
+              style: const TextStyle(
+                  fontSize: 12.5, color: AppColors.charcoal500),
+            ),
+            const SizedBox(height: 8),
+            if (list.isNotEmpty)
+              DropdownButtonFormField<String?>(
+                initialValue: _couponId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                hint: const Text('No coupon'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('No coupon')),
+                  for (final c in list)
+                    DropdownMenuItem(
+                      value: c.id,
+                      child: Text('${c.code} — ${c.name}',
+                          overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (v) {
+                        setState(() => _couponId = v);
+                        _schedulePreview();
+                      },
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _audienceChips() {
+    final segments = ref.watch(smsSegmentsProvider);
+    return segments.when(
+      loading: () => const SkeletonField(),
+      error: (_, __) => const Text(
+        'Could not load audiences.',
+        style: TextStyle(fontSize: 12.5, color: AppColors.danger),
+      ),
+      data: (list) {
+        if (list.isEmpty) {
+          return const Text(
+            'No audiences yet — create a customer segment first.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          );
+        }
+        return Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final seg in list)
+              FilterChip(
+                avatar: Icon(_segmentTypeIcon(seg.type), size: 16),
+                tooltip: seg.typeLabel,
+                label: Text('${seg.name} (${seg.customerCount})'),
+                selected: _segmentIds.contains(seg.id),
+                onSelected: _saving
+                    ? null
+                    : (selected) {
+                        setState(() {
+                          if (selected) {
+                            _segmentIds.add(seg.id);
+                          } else {
+                            _segmentIds.remove(seg.id);
+                          }
+                        });
+                        _schedulePreview();
+                      },
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  // ── Right rail: what they'll get, and what it costs ────────────────────────
+
+  Widget _spendPane({bool scrollable = true}) {
+    final content = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Preview', style: AppTypography.display(size: 15)),
+          const SizedBox(height: 8),
+          _messagePreview(),
+          const SizedBox(height: 24),
+          Text('Spend', style: AppTypography.display(size: 15)),
+          const SizedBox(height: 8),
+          _spendCard(),
+          const SizedBox(height: 16),
+          _checklist(),
+        ],
+      ),
+    );
+
+    final pane = Container(
+      color: AppColors.cream50,
+      child: scrollable ? SingleChildScrollView(child: content) : content,
+    );
+    return pane;
+  }
+
+  Widget _messagePreview() {
+    final store = ref.watch(storeSettingsProvider).valueOrNull;
+    final config = ref.watch(smsConfigProvider).valueOrNull;
+    final coupons = ref.watch(_campaignCouponsProvider).valueOrNull;
+    final coupon = _couponId == null
+        ? null
+        : coupons?.where((c) => c.id == _couponId).firstOrNull;
+
+    final storeName = store?.name ?? 'Your store';
+    final sender = config?.hubtelSenderId ?? storeName;
+    final body = renderPreview(
+      _message.text,
+      storeName: storeName,
+      orderUrl: 'gofoodbase.com/order',
+      couponCode: coupon?.code,
+    );
+    final showFooter = _preview?.optOutFooter ?? true;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.charcoal200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.sms_outlined,
+                  size: 14, color: AppColors.charcoal400),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'From $sender',
+                  style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.charcoal500),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.brand50,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(4),
+                topRight: Radius.circular(14),
+                bottomLeft: Radius.circular(14),
+                bottomRight: Radius.circular(14),
+              ),
+            ),
+            child: body.trim().isEmpty
+                ? const Text(
+                    'Your message appears here.',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontStyle: FontStyle.italic,
+                        color: AppColors.charcoal400),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(body,
+                          style: const TextStyle(
+                              fontSize: 13.5,
+                              height: 1.35,
+                              color: AppColors.charcoal700)),
+                      if (showFooter) ...[
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Reply STOP to opt out',
+                          style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.35,
+                              color: AppColors.charcoal400),
+                        ),
+                      ],
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _spendCard() {
+    final p = _preview;
+    final loading = _previewLoading && p == null;
+
+    if (loading) {
+      return const SizedBox(height: 150, child: SkeletonLines(lines: 4));
+    }
+    if (p == null) {
+      return Text(
+        _previewError ?? 'Costs appear once you pick an audience.',
+        style: TextStyle(
+            fontSize: 12.5,
+            color: _previewError != null
+                ? AppColors.danger
+                : AppColors.charcoal500),
+      );
+    }
+
+    final short = p.recipientCount > 0 && !p.hasSufficientBalance;
+    final partsLabel = p.recipientCount == 0
+        ? '—'
+        : p.partsVary
+            ? '${p.minPartsPerRecipient}–${p.maxPartsPerRecipient} each · '
+                '${Formatters.number(p.totalParts)} total'
+            : '${p.maxPartsPerRecipient} each · '
+                '${Formatters.number(p.totalParts)} total';
+
+    return Opacity(
+      // Dim while a newer figure is on its way, so a stale number is never read
+      // as the current one.
+      opacity: _previewLoading ? 0.55 : 1,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+              color: short ? AppColors.danger : AppColors.charcoal200),
+        ),
+        child: Column(
+          children: [
+            _spendRow('Recipients', Formatters.number(p.recipientCount)),
+            _spendRow('SMS parts', partsLabel),
+            _spendRow('Cost per part', Formatters.money(p.costPerSms)),
+            const Divider(height: 18),
+            Row(
+              children: [
+                const Text('Total cost',
+                    style: TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600)),
+                const Spacer(),
+                Text(
+                  Formatters.money(p.totalCost),
+                  style: AppTypography.display(
+                      size: 22,
+                      color: short ? AppColors.danger : AppColors.charcoal700),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _spendRow('Wallet balance', Formatters.money(p.walletBalance)),
+            _spendRow(
+              short ? 'Short by' : 'Left after sending',
+              Formatters.money(short ? p.deficit : p.balanceAfter),
+              color: short ? AppColors.danger : AppColors.sage600,
+              bold: true,
+            ),
+            if (short) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.danger),
+                  // The Campaigns tab does the actual navigating — see
+                  // CampaignOutcome.topUp.
+                  onPressed: () =>
+                      Navigator.pop(context, CampaignOutcome.topUp),
+                  icon: const Icon(Icons.add_card_rounded, size: 18),
+                  label: Text('Top up ${Formatters.money(p.deficit)}'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _spendRow(String label, String value,
+          {Color? color, bool bold = false}) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          children: [
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 12.5, color: AppColors.charcoal500)),
+            const Spacer(),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
+                color: color ?? AppColors.charcoal700,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  /// Every reason the campaign can't go out yet, live. Empty means it's ready.
+  Widget _checklist() {
+    final blockers = _sendBlockers;
+    if (blockers.isEmpty) {
+      final p = _preview;
+      return Row(
+        children: [
+          const Icon(Icons.check_circle_rounded,
+              size: 16, color: AppColors.sage600),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              p == null
+                  ? 'Ready to send.'
+                  : 'Ready — ${Formatters.number(p.recipientCount)} '
+                      '${p.recipientCount == 1 ? 'customer' : 'customers'} for '
+                      '${Formatters.money(p.totalCost)}.',
+              style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.sage600),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final blocker in blockers)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 1),
+                  child: Icon(Icons.radio_button_unchecked_rounded,
+                      size: 15, color: AppColors.charcoal400),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    blocker,
+                    style: const TextStyle(
+                        fontSize: 12.5, color: AppColors.charcoal600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _footer() {
+    final canSaveDraft = _draftBlockers.isEmpty && !_saving;
+    final canSend = _sendBlockers.isEmpty && !_saving && !_previewLoading;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_error != null) ...[
+            Row(
+              children: [
+                const Icon(Icons.error_outline_rounded,
+                    size: 16, color: AppColors.danger),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(_error!,
+                      style: const TextStyle(
+                          fontSize: 12.5, color: AppColors.danger)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              TextButton(
+                onPressed: canSaveDraft ? _saveDraft : null,
+                child: const Text('Save draft'),
+              ),
+              OutlinedButton.icon(
+                onPressed: canSend ? _schedule : null,
+                icon: const Icon(Icons.schedule_rounded, size: 18),
+                label: const Text('Schedule'),
+              ),
+              FilledButton.icon(
+                onPressed: canSend ? _sendNow : null,
+                icon: _saving
+                    ? const SizedBox(
+                        height: 16,
+                        width: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2.2, color: Colors.white),
+                      )
+                    : const Icon(Icons.send_rounded, size: 18),
+                label: Text(
+                  _preview == null || _preview!.recipientCount == 0
+                      ? 'Send now'
+                      : 'Send now · ${Formatters.money(_preview!.totalCost)}',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Leading icon for an audience chip, keyed off the segment's `type`.
+IconData _segmentTypeIcon(String type) => switch (type) {
+      'GROUP_BASED' => Icons.folder_outlined,
+      'TIER_BASED' => Icons.workspace_premium_outlined,
+      'ALL' => Icons.groups_outlined,
+      'RULE_BASED' => Icons.filter_alt_outlined,
+      'MANUAL' => Icons.touch_app_outlined,
+      _ => Icons.people_outline,
+    };

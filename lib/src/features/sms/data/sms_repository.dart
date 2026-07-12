@@ -137,13 +137,21 @@ class SmsRepository {
       _api.getPaginated('/sms/campaigns',
           query: {'page': page, 'limit': 25}, parseItem: SmsCampaign.fromJson);
 
-  Future<SmsCampaign> createCampaign(
-          {required String name, required String message, List<String> segmentIds = const []}) =>
+  /// Creates a campaign. Passing [scheduledAt] creates it already SCHEDULED (the
+  /// server rejects a time in the past); omitting it creates a DRAFT.
+  Future<SmsCampaign> createCampaign({
+    required String name,
+    required String message,
+    List<String> segmentIds = const [],
+    DateTime? scheduledAt,
+  }) =>
       _api.post<SmsCampaign>('/sms/campaigns',
           body: {
             'name': name,
             'message': message,
             if (segmentIds.isNotEmpty) 'segmentIds': segmentIds,
+            if (scheduledAt != null)
+              'scheduledAt': scheduledAt.toUtc().toIso8601String(),
           },
           parse: (d) => SmsCampaign.fromJson(d as Map<String, dynamic>));
 
@@ -152,6 +160,24 @@ class SmsRepository {
   /// balance.
   Future<SmsCostPreview> costPreview(String id) => _api.post<SmsCostPreview>(
         '/sms/campaigns/$id/cost-preview',
+        parse: (d) => SmsCostPreview.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Prices an UNSAVED draft, so the composer can show live recipients/parts/cost
+  /// against the wallet balance while the message is still being typed. Same
+  /// figures `send` will actually charge.
+  Future<SmsCostPreview> previewCampaignCost({
+    required String message,
+    required List<String> segmentIds,
+    String? couponId,
+  }) =>
+      _api.post<SmsCostPreview>(
+        '/sms/campaigns/preview-cost',
+        body: {
+          'message': message,
+          'segmentIds': segmentIds,
+          if (couponId != null) 'couponId': couponId,
+        },
         parse: (d) => SmsCostPreview.fromJson(d as Map<String, dynamic>),
       );
 

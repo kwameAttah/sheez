@@ -11,6 +11,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/skeletons.dart';
 import '../../../models/enums.dart';
 import '../../../models/provider_test_result.dart';
+import '../../../models/sms.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../payouts/presentation/payout_settings_page.dart';
 import '../../settings/data/payment_config_repository.dart';
@@ -252,6 +253,13 @@ class _ApiKeysTab extends StatelessWidget {
           style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
         ),
         SizedBox(height: 16),
+        // The SMS switch + sender ID — moved off the shop owner's SMS page. A
+        // sender ID has to be telco-approved on the Hubtel account before it
+        // delivers anything, and turning sending on for a store whose sender is
+        // unapproved just burns wallet credit on messages that are accepted and
+        // never arrive. That is a gateway decision, not a shop one.
+        _SmsSendingCard(),
+        SizedBox(height: 20),
         _HubtelKeysCard(),
         SizedBox(height: 20),
         _PaystackKeysCard(),
@@ -269,6 +277,145 @@ class _ApiKeysTab extends StatelessWidget {
         _EmailConfigCard(),
         SizedBox(height: 20),
         _MessageCostsCard(),
+      ],
+    );
+  }
+}
+
+/// SMS SENDING — the store's on/off switch and its sender ID.
+///
+/// This was a Settings tab on the owner-facing SMS page. It moved here because
+/// neither field is really the shop's to set: the sender ID must be approved by
+/// the telcos on the Hubtel account before a single message is delivered, and an
+/// unapproved one fails silently — Hubtel accepts the send, the wallet is
+/// debited, and nothing arrives. `PUT /api/sms/config` is SYSTEM_ADMIN-gated to
+/// match, so this is a real restriction and not just a hidden button.
+class _SmsSendingCard extends ConsumerStatefulWidget {
+  const _SmsSendingCard();
+
+  @override
+  ConsumerState<_SmsSendingCard> createState() => _SmsSendingCardState();
+}
+
+class _SmsSendingCardState extends ConsumerState<_SmsSendingCard> {
+  final _senderId = TextEditingController();
+  bool _saving = false;
+  bool? _enabledOverride;
+  bool _seeded = false;
+
+  @override
+  void dispose() {
+    _senderId.dispose();
+    super.dispose();
+  }
+
+  void _snack(String msg, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: danger ? AppColors.danger : null,
+    ));
+  }
+
+  Future<void> _save(SmsConfig current) async {
+    final sender = _senderId.text.trim();
+    final enabled = _enabledOverride ?? current.tenantSmsEnabled;
+    final enabledChanged = enabled != current.tenantSmsEnabled;
+    final senderChanged = sender != (current.tenantSenderId ?? '');
+    if (!enabledChanged && !senderChanged) return;
+
+    setState(() => _saving = true);
+    try {
+      await ref.read(smsRepositoryProvider).updateSmsConfig(
+            isEnabled: enabledChanged ? enabled : null,
+            hubtelSenderId: senderChanged ? sender : null,
+          );
+      ref.invalidate(smsConfigProvider);
+      setState(() => _enabledOverride = null);
+      _snack('SMS settings saved');
+    } on ApiException catch (e) {
+      _snack(e.detailedMessage, danger: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = ref.watch(smsConfigProvider);
+    final current = config.valueOrNull;
+
+    // Seed the sender field once from the server, then leave edits alone.
+    if (!_seeded && current != null) {
+      _senderId.text = current.tenantSenderId ?? '';
+      _seeded = true;
+    }
+    final enabled = _enabledOverride ?? (current?.tenantSmsEnabled ?? false);
+
+    return _KeySection(
+      title: 'SMS sending',
+      description:
+          'Whether this store can send SMS at all, and the name recipients see '
+          'as the sender. Shop owners cannot change either.',
+      status: config.whenOrNull(
+        data: (c) {
+          if (!c.platformSmsEnabled) {
+            return const _SectionStatus(
+              icon: Icons.error_outline_rounded,
+              color: AppColors.danger,
+              label: 'The platform SMS gateway is OFF — no store can send, '
+                  'whatever this switch says',
+            );
+          }
+          if (!c.tenantSmsEnabled) {
+            return const _SectionStatus(
+              icon: Icons.info_outline_rounded,
+              color: AppColors.charcoal500,
+              label: 'Sending is OFF for this store',
+            );
+          }
+          return _SectionStatus(
+            icon: Icons.check_circle_rounded,
+            color: AppColors.success,
+            label: 'Sending is ON — as “${c.hubtelSenderId ?? 'default'}”',
+          );
+        },
+      ),
+      saving: _saving,
+      onSave: current == null ? () {} : () => _save(current),
+      // Both fields are seeded from the server, so the default "leave blank to
+      // keep the saved value" note would be a lie: a blank sender ID clears the
+      // override back to the platform default.
+      footnote: null,
+      fields: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: enabled,
+          activeThumbColor: AppColors.brand500,
+          title: const Text('Enable SMS for this store',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: const Text(
+            'Campaigns and order alerts only send when this is on. Turn it on '
+            'once the sender ID is telco-approved and the wallet has credit.',
+            style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+          ),
+          onChanged: current == null
+              ? null
+              : (v) => setState(() => _enabledOverride = v),
+        ),
+        const SizedBox(height: 10),
+        _KeyField(
+          controller: _senderId,
+          label: 'Sender ID (max 11 characters)',
+          hint: current?.hubtelSenderId ?? 'e.g. MyStore',
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Must be approved on the SMS gateway. An unapproved sender is accepted '
+          'by Hubtel and never delivered — the wallet still pays. Leave blank to '
+          'use the platform default.',
+          style: TextStyle(fontSize: 11.5, color: AppColors.charcoal400),
+        ),
       ],
     );
   }
@@ -923,8 +1070,9 @@ class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
       title: 'Platform Paystack gateway (GoFoodBase account)',
       description:
           "GoFoodBase's OWN Paystack account. Stores set to “Use GoFoodBase's "
-          'account” collect into this, and Automatic Payouts transfer out of it. '
-          "This is platform-wide — not a single store's keys.",
+          'account” collect into this, SMS/credit wallet top-ups ALWAYS collect '
+          'into it whatever the store uses for its own orders, and Automatic '
+          "Payouts transfer out of it. Platform-wide — not a single store's keys.",
       status: gateway.whenOrNull(
         data: (g) => g.isLive
             ? const _SectionStatus(
@@ -936,7 +1084,8 @@ class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
                     icon: Icons.warning_amber_rounded,
                     color: AppColors.danger,
                     label: 'TEST keys — a store collecting through this CANNOT take '
-                        'real payments. Add pk_live_… / sk_live_… keys.')
+                        'real payments, and wallet top-ups take no real money. '
+                        'Add pk_live_… / sk_live_… keys.')
                 : g.hasCredentials
                     ? const _SectionStatus(
                         icon: Icons.info_outline_rounded,
@@ -954,6 +1103,21 @@ class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
       testing: _testing,
       testResult: _testResult,
       fields: [
+        // Show the keys actually in effect. The entry fields below are blank by
+        // design (a blank field means "keep what's saved"), which left no way to
+        // see WHICH GoFoodBase keys were live — the exact question you ask when a
+        // checkout comes back wearing a TEST badge.
+        if (current != null && current.hasCredentials) ...[
+          _EffectiveKeyRow(
+              label: 'Public key', value: current.publicKey, isTest: current.isTestMode),
+          const SizedBox(height: 6),
+          _EffectiveKeyRow(
+              label: 'Secret key', value: current.secretKey, isTest: current.isTestMode),
+          const SizedBox(height: 6),
+          _EffectiveKeyRow(
+              label: 'Webhook secret', value: current.webhookSecret, isTest: false),
+          const Divider(height: 24),
+        ],
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: enabled,
@@ -1257,6 +1421,7 @@ class _KeySection extends StatelessWidget {
     this.onTest,
     this.testing = false,
     this.testResult,
+    this.footnote = 'Leave blank to keep the saved values.',
   });
 
   final String title;
@@ -1265,6 +1430,11 @@ class _KeySection extends StatelessWidget {
   final bool saving;
   final VoidCallback onSave;
   final _SectionStatus? status;
+
+  /// The small line under the fields. The default is right for secret keys (which
+  /// are never echoed back, so a blank field means "unchanged") but wrong for a
+  /// section whose fields are seeded from the server — pass null to drop it.
+  final String? footnote;
 
   /// Optional "Test connection" action. When null, no Test button is shown.
   final VoidCallback? onTest;
@@ -1293,12 +1463,14 @@ class _KeySection extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ...fields,
-              const SizedBox(height: 6),
-              const Text(
-                'Leave blank to keep the saved values.',
-                style:
-                    TextStyle(fontSize: 11.5, color: AppColors.charcoal400),
-              ),
+              if (footnote != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  footnote!,
+                  style: const TextStyle(
+                      fontSize: 11.5, color: AppColors.charcoal400),
+                ),
+              ],
               if (testResult != null) ...[
                 const SizedBox(height: 12),
                 _StatusPill(status: testResult!),
@@ -1337,6 +1509,51 @@ class _KeySection extends StatelessWidget {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// One masked key that is currently in effect, with a TEST/LIVE tag. Read-only —
+/// the fields below it are for entering a replacement.
+class _EffectiveKeyRow extends StatelessWidget {
+  const _EffectiveKeyRow({
+    required this.label,
+    required this.value,
+    required this.isTest,
+  });
+
+  final String label;
+  final String? value;
+  final bool isTest;
+
+  @override
+  Widget build(BuildContext context) {
+    final missing = value == null || value!.isEmpty;
+    return Row(
+      children: [
+        SizedBox(
+          width: 108,
+          child: Text(label,
+              style: const TextStyle(
+                  fontSize: 12, color: AppColors.charcoal500)),
+        ),
+        Expanded(
+          child: Text(
+            missing ? 'not set' : value!,
+            style: AppTypography.mono(size: 12.5).copyWith(
+              color: missing ? AppColors.charcoal400 : AppColors.charcoal700,
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (!missing) ...[
+          const SizedBox(width: 8),
+          _Badge(
+            label: isTest ? 'TEST' : 'LIVE',
+            color: isTest ? AppColors.danger : AppColors.success,
+          ),
+        ],
       ],
     );
   }

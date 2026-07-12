@@ -33,6 +33,7 @@ class SmsWalletTransaction {
     required this.balanceAfter,
     required this.createdAt,
     this.description,
+    this.isTest = false,
   });
 
   final String id;
@@ -42,6 +43,11 @@ class SmsWalletTransaction {
   final DateTime createdAt;
   final String? description;
 
+  /// The top-up was collected on Paystack TEST keys — the credit is real and
+  /// spendable, but no real money moved. Shown as a TEST chip so a test top-up is
+  /// never mistaken for revenue.
+  final bool isTest;
+
   factory SmsWalletTransaction.fromJson(Map<String, dynamic> json) =>
       SmsWalletTransaction(
         id: json['id'].toString(),
@@ -50,6 +56,7 @@ class SmsWalletTransaction {
         balanceAfter: asDouble(json['balanceAfter']),
         createdAt: asDate(json['createdAt']),
         description: asStringOrNull(json['description']),
+        isTest: asBool(json['isTest']),
       );
 }
 
@@ -79,6 +86,7 @@ class SmsConfig {
     required this.onlinePaymentsOwnKeys,
     required this.minTopUpAmount,
     required this.isEnabled,
+    this.paystackGatewayTestMode = false,
     this.hasOwnPaystackKeys = false,
     this.tenantSmsEnabled = false,
     this.platformSmsEnabled = false,
@@ -143,12 +151,19 @@ class SmsConfig {
   /// Masked preview of the resolved Hubtel client id (never the full value).
   final String? hubtelClientId;
 
+  /// The central GoFoodBase gateway — which is what wallet top-ups always collect
+  /// into — is holding Paystack TEST keys. Top-ups still work so the platform can
+  /// be exercised end to end, but no real money moves, so the top-up sheet has to
+  /// say so loudly.
+  final bool paystackGatewayTestMode;
+
   /// True when a top-up can actually be initiated right now.
   bool get canTopUp => paystackGatewayEnabled && hasPaystackCredentials;
 
   factory SmsConfig.fromJson(Map<String, dynamic> json) => SmsConfig(
         paystackGatewayEnabled: asBool(json['paystackGatewayEnabled']),
         hasPaystackCredentials: asBool(json['hasPaystackCredentials']),
+        paystackGatewayTestMode: asBool(json['paystackGatewayTestMode']),
         onlinePaymentsReady: asBool(json['onlinePaymentsReady']),
         onlinePaymentsOwnKeys: asBool(json['onlinePaymentsOwnKeys']),
         hasOwnPaystackKeys: asBool(json['hasOwnPaystackKeys']),
@@ -310,10 +325,14 @@ class CustomerSegment {
       );
 }
 
-/// Result of `POST /sms/campaigns/:id/cost-preview` — the authoritative
-/// pre-send recipient/parts/cost figures (the server's numbers already include
-/// the opt-out footer it appends, so the composer's live count may differ
-/// slightly; this is what actually gets billed).
+/// The authoritative pre-send bill, from `POST /sms/campaigns/preview-cost`
+/// (an unsaved draft, for the live composer) or `POST /sms/campaigns/:id/
+/// cost-preview` (a saved one).
+///
+/// These are exact, not estimates: the server resolves the merge tags for every
+/// recipient and counts the parts of the message each one will actually receive,
+/// including the opt-out footer it appends. [totalCost] is precisely what `send`
+/// will debit from the wallet.
 class SmsCostPreview {
   const SmsCostPreview({
     required this.recipientCount,
@@ -327,11 +346,20 @@ class SmsCostPreview {
     required this.walletBalance,
     required this.hasSufficientBalance,
     required this.deficit,
+    this.totalParts = 0,
+    this.minPartsPerRecipient = 0,
+    this.maxPartsPerRecipient = 0,
+    this.balanceAfter = 0,
+    this.optOutFooter = true,
+    this.smsEnabled = true,
   });
 
   final int recipientCount;
   final double costPerMessage;
   final double costPerSms;
+
+  /// Worst-case parts for a single recipient. Prefer [minPartsPerRecipient] /
+  /// [maxPartsPerRecipient], which show the real spread once names are merged in.
   final int estimatedPartsPerRecipient;
   final double costPerRecipient;
 
@@ -346,6 +374,28 @@ class SmsCostPreview {
   /// otherwise.
   final double deficit;
 
+  /// Exact number of billable SMS parts across the whole audience.
+  final int totalParts;
+
+  /// Fewest / most parts any one recipient's resolved message costs. They differ
+  /// when a merge tag (a long customer name) tips some messages over a part
+  /// boundary — which is exactly the case a flat per-recipient estimate hides.
+  final int minPartsPerRecipient;
+  final int maxPartsPerRecipient;
+
+  /// Wallet balance once this campaign is paid for. Negative when short.
+  final double balanceAfter;
+
+  /// The store appends "Reply STOP to opt out" — billed as part of the message.
+  final bool optOutFooter;
+
+  /// SMS sending is switched on for this store (platform AND tenant switches).
+  final bool smsEnabled;
+
+  /// True when the parts-per-recipient varies across the audience.
+  bool get partsVary =>
+      maxPartsPerRecipient > minPartsPerRecipient && recipientCount > 0;
+
   factory SmsCostPreview.fromJson(Map<String, dynamic> json) => SmsCostPreview(
         recipientCount: asInt(json['recipientCount']),
         costPerMessage: asDouble(json['costPerMessage']),
@@ -358,5 +408,11 @@ class SmsCostPreview {
         walletBalance: asDouble(json['walletBalance']),
         hasSufficientBalance: asBool(json['hasSufficientBalance']),
         deficit: asDouble(json['deficit']),
+        totalParts: asInt(json['totalParts']),
+        minPartsPerRecipient: asInt(json['minPartsPerRecipient']),
+        maxPartsPerRecipient: asInt(json['maxPartsPerRecipient']),
+        balanceAfter: asDouble(json['balanceAfter']),
+        optOutFooter: asBool(json['optOutFooter'], true),
+        smsEnabled: asBool(json['smsEnabled'], true),
       );
 }

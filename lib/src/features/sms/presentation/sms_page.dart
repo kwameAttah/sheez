@@ -9,7 +9,6 @@ import '../../../core/network/api_response.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../core/utils/sms_parts.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
@@ -19,15 +18,24 @@ import '../../../models/enums.dart';
 import '../../../models/sms.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/sms_repository.dart';
+import 'campaign_composer.dart';
 import 'paystack_checkout_page.dart';
+
+/// Index of the Wallet tab, which the composer sends people to when the wallet
+/// cannot cover a send.
+const int _kWalletTabIndex = 3;
 
 class SmsPage extends ConsumerWidget {
   const SmsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // No Settings tab: the SMS switch and sender ID are gateway settings, not shop
+    // settings (an unapproved sender id burns wallet credit on messages that are
+    // accepted and never delivered), so they live in the System Console under
+    // "SMS sending" and the server only accepts them from a SYSTEM_ADMIN.
     return DefaultTabController(
-      length: 5,
+      length: 4,
       child: Scaffold(
         body: NestedScrollView(
           headerSliverBuilder: (_, __) => [
@@ -50,7 +58,6 @@ class SmsPage extends ConsumerWidget {
                   Tab(text: 'Campaigns'),
                   Tab(text: 'Templates'),
                   Tab(text: 'Wallet'),
-                  Tab(text: 'Settings'),
                 ],
               ),
             ),
@@ -61,7 +68,6 @@ class SmsPage extends ConsumerWidget {
               _CampaignsTab(),
               _TemplatesTab(),
               _WalletTab(),
-              _SettingsTab(),
             ],
           ),
         ),
@@ -237,8 +243,7 @@ class _CampaignsTab extends ConsumerWidget {
     if (action == null || !context.mounted) return;
 
     if (action == _SendDecision.topUp) {
-      // Jump to the Wallet tab (index 3) so the user can top up, then bail.
-      DefaultTabController.of(context).animateTo(3);
+      DefaultTabController.of(context).animateTo(_kWalletTabIndex);
       return;
     }
 
@@ -307,15 +312,19 @@ class _CampaignsTab extends ConsumerWidget {
   }
 
   Future<void> _create(BuildContext context, WidgetRef ref) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => const _CampaignEditor(),
-    );
+    final outcome = await showCampaignComposer(context);
+    if (outcome == null || !context.mounted) return;
+
+    ref.invalidate(smsCampaignsProvider);
+    if (outcome == CampaignOutcome.sent) {
+      // A send debits the wallet, so the balance on screen is now stale.
+      ref.invalidate(smsWalletProvider);
+      ref.invalidate(smsWalletTxnsProvider);
+      ref.invalidate(smsDashboardProvider);
+    }
+    if (outcome == CampaignOutcome.topUp) {
+      DefaultTabController.of(context).animateTo(_kWalletTabIndex);
+    }
   }
 }
 
@@ -390,12 +399,23 @@ class _SendConfirmDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _row('Recipients', Formatters.number(p.recipientCount)),
-          _row('Parts / recipient',
-              '${p.estimatedPartsPerRecipient} (${p.encoding})'),
-          _row('Cost / recipient', Formatters.money(p.costPerRecipient)),
+          // Merge tags resolve per recipient, so the part count genuinely varies
+          // across the audience — show the spread rather than one number that is
+          // wrong for most of them.
+          _row(
+            'SMS parts',
+            p.partsVary
+                ? '${p.minPartsPerRecipient}–${p.maxPartsPerRecipient} each · '
+                    '${Formatters.number(p.totalParts)} total'
+                : '${p.maxPartsPerRecipient} each · '
+                    '${Formatters.number(p.totalParts)} total',
+          ),
+          _row('Cost per part', Formatters.money(p.costPerSms)),
           const Divider(height: 20),
           _row('Total cost', Formatters.money(p.totalCost), bold: true),
           _row('Wallet balance', Formatters.money(p.walletBalance)),
+          if (sufficient)
+            _row('Left after sending', Formatters.money(p.balanceAfter)),
           if (!sufficient) ...[
             const SizedBox(height: 12),
             Container(
@@ -460,207 +480,6 @@ class _SendConfirmDialog extends StatelessWidget {
           ],
         ),
       );
-}
-
-/// Leading icon for an audience chip, keyed off the segment's `type`.
-IconData _segmentTypeIcon(String type) => switch (type) {
-      'GROUP_BASED' => Icons.folder_outlined,
-      'TIER_BASED' => Icons.workspace_premium_outlined,
-      'ALL' => Icons.groups_outlined,
-      'RULE_BASED' => Icons.filter_alt_outlined,
-      'MANUAL' => Icons.touch_app_outlined,
-      _ => Icons.people_outline,
-    };
-
-class _CampaignEditor extends ConsumerStatefulWidget {
-  const _CampaignEditor();
-
-  @override
-  ConsumerState<_CampaignEditor> createState() => _CampaignEditorState();
-}
-
-class _CampaignEditorState extends ConsumerState<_CampaignEditor> {
-  final _name = TextEditingController();
-  final _message = TextEditingController();
-  final Set<String> _segmentIds = {};
-  bool _saving = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _message.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (_name.text.trim().isEmpty || _message.text.trim().isEmpty) {
-      setState(() => _error = 'Name and message are required.');
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await ref.read(smsRepositoryProvider).createCampaign(
-            name: _name.text.trim(),
-            message: _message.text.trim(),
-            segmentIds: _segmentIds.toList(),
-          );
-      ref.invalidate(smsCampaignsProvider);
-      if (mounted) Navigator.pop(context);
-    } on ApiException catch (e) {
-      setState(() => _error = e.message);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  /// Opens a picker of saved templates and inserts the chosen one's content
-  /// into the message field (replacing the current text).
-  Future<void> _pickTemplate() async {
-    final async = ref.read(smsTemplatesProvider);
-    final templates = async.valueOrNull;
-    if (templates == null || templates.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No saved templates yet.')),
-      );
-      return;
-    }
-    final chosen = await showModalBottomSheet<SmsTemplate>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-              child: Text('Use a template',
-                  style: AppTypography.display(size: 18)),
-            ),
-            for (final t in templates)
-              ListTile(
-                title: Text(t.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(t.content,
-                    maxLines: 2, overflow: TextOverflow.ellipsis),
-                onTap: () => Navigator.pop(ctx, t),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (chosen == null) return;
-    setState(() {
-      _message.text = chosen.content;
-      _message.selection = TextSelection.collapsed(
-          offset: _message.text.length);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final segments = ref.watch(smsSegmentsProvider);
-    final parts = calculateSmsParts(_message.text);
-    return Padding(
-      padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 20),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('New campaign', style: AppTypography.display(size: 22)),
-            const SizedBox(height: 16),
-            if (_error != null) ...[
-              Text(_error!, style: const TextStyle(color: AppColors.danger)),
-              const SizedBox(height: 12),
-            ],
-            TextField(
-                controller: _name,
-                decoration:
-                    const InputDecoration(labelText: 'Campaign name')),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Text('Message', style: AppTypography.display(size: 15)),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: _pickTemplate,
-                  icon: const Icon(Icons.sticky_note_2_outlined, size: 18),
-                  label: const Text('Use template'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            TextField(
-              controller: _message,
-              maxLines: 4,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Type your message…',
-                helperText: parts.parts == 0
-                    ? '0 chars'
-                    : '${parts.charCount} chars · ${parts.parts} SMS '
-                        'part(s) · ${parts.encoding}',
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text('Audience segments',
-                style: AppTypography.display(size: 15)),
-            const SizedBox(height: 8),
-            segments.maybeWhen(
-              data: (list) => Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  for (final seg in list)
-                    FilterChip(
-                      avatar: Icon(_segmentTypeIcon(seg.type), size: 16),
-                      tooltip: seg.typeLabel,
-                      label: Text(
-                          '${seg.name} · ${seg.typeLabel} (${seg.customerCount})'),
-                      selected: _segmentIds.contains(seg.id),
-                      onSelected: (sel) => setState(() {
-                        if (sel) {
-                          _segmentIds.add(seg.id);
-                        } else {
-                          _segmentIds.remove(seg.id);
-                        }
-                      }),
-                    ),
-                ],
-              ),
-              orElse: () => const SkeletonField(),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 50,
-              child: FilledButton(
-                onPressed: _saving ? null : _save,
-                child: _saving
-                    ? const SizedBox(
-                        height: 22,
-                        width: 22,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2.4, color: Colors.white))
-                    : const Text('Create draft'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 // ---------------- Templates ----------------
@@ -836,9 +655,22 @@ class _WalletTab extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(t.description ?? t.type,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w500)),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(t.description ?? t.type,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w500)),
+                                ),
+                                // Paid for with Paystack test keys — real credit,
+                                // no real money. Never let it read as revenue.
+                                if (t.isTest) ...[
+                                  const SizedBox(width: 6),
+                                  const StatusChip('TEST',
+                                      tone: StatusTone.warning),
+                                ],
+                              ],
+                            ),
                             Text(Formatters.smartDate(t.createdAt),
                                 style: const TextStyle(
                                     fontSize: 12,
@@ -1062,6 +894,40 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
               style:
                   const TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
             ),
+            // Top-ups always collect into the central GoFoodBase Paystack account.
+            // When that account is holding TEST keys the checkout is a sandbox —
+            // the credit is real and spendable, but no money changes hands. Say so
+            // plainly rather than letting a "TEST" badge on Paystack's page be the
+            // only clue.
+            if (widget.config.paystackGatewayTestMode) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFBF1DD),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: AppColors.warning.withValues(alpha: 0.45)),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.science_outlined,
+                        size: 18, color: AppColors.warning),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'TEST MODE — the GoFoodBase gateway is on Paystack test keys. '
+                        'No real money is taken, and the credit you get is not paid for. '
+                        'Use it to try the flow, not to buy real SMS.',
+                        style: TextStyle(
+                            fontSize: 12, color: AppColors.charcoal700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             if (_error != null) ...[
               Text(_error!, style: const TextStyle(color: AppColors.danger)),
@@ -1128,198 +994,6 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
               ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// ---------------- Settings ----------------
-
-class _SettingsTab extends ConsumerWidget {
-  const _SettingsTab();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final config = ref.watch(smsConfigProvider);
-    return config.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, __) => ErrorState(
-        message: 'Could not load SMS settings',
-        onRetry: () => ref.invalidate(smsConfigProvider),
-      ),
-      data: (c) => _SettingsEditor(config: c),
-    );
-  }
-}
-
-class _SettingsEditor extends ConsumerStatefulWidget {
-  const _SettingsEditor({required this.config});
-  final SmsConfig config;
-
-  @override
-  ConsumerState<_SettingsEditor> createState() => _SettingsEditorState();
-}
-
-class _SettingsEditorState extends ConsumerState<_SettingsEditor> {
-  late bool _enabled = widget.config.tenantSmsEnabled;
-  late final TextEditingController _senderId =
-      TextEditingController(text: widget.config.tenantSenderId ?? '');
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _senderId.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    setState(() => _saving = true);
-    try {
-      final repo = ref.read(smsRepositoryProvider);
-      final sender = _senderId.text.trim();
-      final enabledChanged = _enabled != widget.config.tenantSmsEnabled;
-      final senderChanged = sender != (widget.config.tenantSenderId ?? '');
-      if (enabledChanged || senderChanged) {
-        await repo.updateSmsConfig(
-          isEnabled: enabledChanged ? _enabled : null,
-          hubtelSenderId: senderChanged ? sender : null,
-        );
-      }
-      ref.invalidate(smsConfigProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('SMS settings saved')),
-        );
-      }
-    } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: AppColors.danger),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = widget.config;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-      children: [
-        Text('SMS sending', style: AppTypography.display(size: 18)),
-        const SizedBox(height: 4),
-        const Text(
-          'Turn SMS on for this store. Campaigns and order alerts only send when '
-          'this is on.',
-          style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
-        ),
-        const SizedBox(height: 12),
-        AppCard(
-          child: SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Enable SMS for this store'),
-            subtitle: Text(
-              c.platformSmsEnabled
-                  ? 'Off by default. Turn on once your sender ID and credits are ready.'
-                  : 'The platform SMS gateway is currently off — sending stays '
-                      'disabled until the operator enables it.',
-              style: const TextStyle(fontSize: 12),
-            ),
-            value: _enabled,
-            activeThumbColor: AppColors.brand500,
-            onChanged: (v) => setState(() => _enabled = v),
-          ),
-        ),
-        const SizedBox(height: 24),
-        Text('Sender ID', style: AppTypography.display(size: 18)),
-        const SizedBox(height: 4),
-        const Text(
-          'The name recipients see as the SMS sender (max 11 characters). It must '
-          'be approved on the SMS gateway. Leave blank to use the platform default.',
-          style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
-        ),
-        const SizedBox(height: 12),
-        AppCard(
-          child: TextField(
-            controller: _senderId,
-            maxLength: 11,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: c.hubtelSenderId ?? 'e.g. MyStore',
-              counterText: '',
-              border:
-                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-        Text('Hubtel account', style: AppTypography.display(size: 18)),
-        const SizedBox(height: 4),
-        const Text(
-          'The SMS gateway account this store sends through. Gateway '
-          'credentials are managed by GoFoodBase support — contact support to '
-          'switch to your own Hubtel account.',
-          style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
-        ),
-        const SizedBox(height: 12),
-        _statusChip(c),
-        const SizedBox(height: 24),
-        SizedBox(
-          height: 50,
-          child: FilledButton(
-            onPressed: _saving ? null : _save,
-            child: _saving
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : const Text('Save changes'),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _statusChip(SmsConfig c) {
-    final own = c.tenantHasHubtelCredentials;
-    final ready = c.hasHubtelCredentials;
-    final color = ready
-        ? (own ? AppColors.success : AppColors.charcoal500)
-        : AppColors.danger;
-    final label = !ready
-        ? 'No Hubtel credentials configured yet'
-        : own
-            ? 'Using your own Hubtel account'
-                '${c.hubtelClientId != null ? ' (${c.hubtelClientId})' : ''}'
-            : 'Using the platform gateway account';
-    final icon = ready
-        ? (own ? Icons.verified_rounded : Icons.cloud_done_rounded)
-        : Icons.error_outline_rounded;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(label,
-                style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: color)),
-          ),
-        ],
       ),
     );
   }
