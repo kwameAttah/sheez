@@ -48,19 +48,27 @@ class _SettingsForm extends ConsumerStatefulWidget {
 
 class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late final _name = TextEditingController(text: widget.settings.name);
-  late final _address = TextEditingController(text: widget.settings.address ?? '');
+  late final _address = TextEditingController(
+    text: widget.settings.address ?? '',
+  );
   late final _phone = TextEditingController(text: widget.settings.phone ?? '');
   late final _email = TextEditingController(text: widget.settings.email ?? '');
-  late final _wifiName =
-      TextEditingController(text: widget.settings.wifiName ?? '');
-  late final _wifiPassword =
-      TextEditingController(text: widget.settings.wifiPassword ?? '');
-  late final _symbol = TextEditingController(text: widget.settings.currencySymbol);
-  late final _taxRate =
-      TextEditingController(text: widget.settings.taxRate.toString());
+  late final _wifiName = TextEditingController(
+    text: widget.settings.wifiName ?? '',
+  );
+  late final _wifiPassword = TextEditingController(
+    text: widget.settings.wifiPassword ?? '',
+  );
+  late final _symbol = TextEditingController(
+    text: widget.settings.currencySymbol,
+  );
+  late final _taxRate = TextEditingController(
+    text: widget.settings.taxRate.toString(),
+  );
   // Password-expiry policy (days; 0 = never). Admin-only.
   late final _passwordExpiryDays = TextEditingController(
-      text: widget.settings.passwordExpiryDays.toString());
+    text: widget.settings.passwordExpiryDays.toString(),
+  );
 
   late bool _taxEnabled = widget.settings.taxEnabled;
   // Brand colour for the public storefront ('#RRGGBB', or null = default look).
@@ -71,9 +79,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   // 'OFF' | 'PREPARATION' | 'FRACTIONAL'; a legacy/unknown value reads as OFF.
   late String _deductionMode =
       (widget.settings.ingredientDeductionMode == 'PREPARATION' ||
-              widget.settings.ingredientDeductionMode == 'FRACTIONAL')
-          ? widget.settings.ingredientDeductionMode
-          : 'OFF';
+          widget.settings.ingredientDeductionMode == 'FRACTIONAL')
+      ? widget.settings.ingredientDeductionMode
+      : 'OFF';
   late OrderType _defaultOrderType = widget.settings.posDefaultOrderType;
   late PaymentMethod _defaultPayment = widget.settings.posDefaultPayment;
   late String _soundName = widget.settings.posOnlineOrderSoundName;
@@ -115,7 +123,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posPrintReceipt': 'Show print receipt button',
     'posShowSalesTotal': 'Show running sales total',
     'posShowCoupon': 'Enable coupons in POS',
-    'offlineModeEnabled': 'Offline mode — keep POS & Sales working without internet',
+    'offlineModeEnabled':
+        'Offline mode — keep POS & Sales working without internet',
     'posOnlineOrderSound': 'Play sound for new orders (POS & kitchen display)',
     'posGroupedMenu': 'Grouped menu (main-category drill-down)',
     'modifiersEnabled': 'Enable product modifiers',
@@ -137,7 +146,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       _wifiPassword,
       _symbol,
       _taxRate,
-      _passwordExpiryDays
+      _passwordExpiryDays,
     ]) {
       c.dispose();
     }
@@ -183,13 +192,15 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       await ref.read(settingsRepositoryProvider).update(patch);
       ref.invalidate(storeSettingsProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Settings saved.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Settings saved.')));
       }
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -198,8 +209,12 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
 
   @override
   Widget build(BuildContext context) {
+    final role = ref.watch(authControllerProvider).valueOrNull?.user?.role;
     final isAdmin =
         ref.watch(authControllerProvider).valueOrNull?.user?.isAdmin ?? false;
+    // Platform staff run the shop-facing tiles from the System console instead, so
+    // the ones that would be the same page twice are dropped for them.
+    final isPlatformStaff = role == UserRole.systemAdmin;
     return Stack(
       children: [
         ListView(
@@ -232,8 +247,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 child: Text(
                   'Printed on receipts once you enable the “Wi-Fi password” block '
                   'in Receipt layout. Leave blank to hide.',
-                  style:
-                      TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                  style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
                 ),
               ),
               _field('Network name (optional)', _wifiName),
@@ -246,8 +260,12 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                   Expanded(child: _field('Currency symbol', _symbol)),
                   const SizedBox(width: 12),
                   Expanded(
-                      child: _field('Tax rate (%)', _taxRate,
-                          keyboard: TextInputType.number)),
+                    child: _field(
+                      'Tax rate (%)',
+                      _taxRate,
+                      keyboard: TextInputType.number,
+                    ),
+                  ),
                 ],
               ),
               SwitchListTile(
@@ -283,24 +301,34 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               child: AppCard(
                 child: Row(
                   children: [
-                    const Icon(Icons.receipt_long_rounded,
-                        color: AppColors.brand600),
+                    const Icon(
+                      Icons.receipt_long_rounded,
+                      color: AppColors.brand600,
+                    ),
                     const SizedBox(width: 12),
                     const Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Receipt layout & printing',
-                              style: TextStyle(fontWeight: FontWeight.w600)),
+                          Text(
+                            'Receipt layout & printing',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
                           SizedBox(height: 2),
-                          Text('Printer type, content, order & live preview',
-                              style: TextStyle(
-                                  fontSize: 12, color: AppColors.charcoal500)),
+                          Text(
+                            'Printer type, content, order & live preview',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.charcoal500,
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    const Icon(Icons.chevron_right_rounded,
-                        color: AppColors.charcoal400),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.charcoal400,
+                    ),
                   ],
                 ),
               ),
@@ -312,24 +340,34 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               child: AppCard(
                 child: Row(
                   children: [
-                    const Icon(Icons.workspace_premium_rounded,
-                        color: AppColors.brand600),
+                    const Icon(
+                      Icons.workspace_premium_rounded,
+                      color: AppColors.brand600,
+                    ),
                     const SizedBox(width: 12),
                     const Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Subscription & billing',
-                              style: TextStyle(fontWeight: FontWeight.w600)),
+                          Text(
+                            'Subscription & billing',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
                           SizedBox(height: 2),
-                          Text('Plan, trial, renewal status & invoices',
-                              style: TextStyle(
-                                  fontSize: 12, color: AppColors.charcoal500)),
+                          Text(
+                            'Plan, trial, renewal status & invoices',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.charcoal500,
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    const Icon(Icons.chevron_right_rounded,
-                        color: AppColors.charcoal400),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.charcoal400,
+                    ),
                   ],
                 ),
               ),
@@ -345,25 +383,34 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 child: AppCard(
                   child: Row(
                     children: [
-                      const Icon(Icons.shopping_bag_rounded,
-                          color: AppColors.brand600),
+                      const Icon(
+                        Icons.shopping_bag_rounded,
+                        color: AppColors.brand600,
+                      ),
                       const SizedBox(width: 12),
                       const Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Online ordering',
-                                style: TextStyle(fontWeight: FontWeight.w600)),
+                            Text(
+                              'Online ordering',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
                             SizedBox(height: 2),
                             Text(
-                                'Order form fields & branch routing for the public page',
-                                style: TextStyle(
-                                    fontSize: 12, color: AppColors.charcoal500)),
+                              'Order form fields & branch routing for the public page',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.charcoal500,
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      const Icon(Icons.chevron_right_rounded,
-                          color: AppColors.charcoal400),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.charcoal400,
+                      ),
                     ],
                   ),
                 ),
@@ -375,60 +422,85 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 child: AppCard(
                   child: Row(
                     children: [
-                      const Icon(Icons.credit_card_rounded,
-                          color: AppColors.brand600),
+                      const Icon(
+                        Icons.credit_card_rounded,
+                        color: AppColors.brand600,
+                      ),
                       const SizedBox(width: 12),
                       const Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Payments',
-                                style: TextStyle(fontWeight: FontWeight.w600)),
+                            Text(
+                              'Payments',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
                             SizedBox(height: 2),
                             Text(
-                                'Accept online payments (Paystack) & manage keys',
-                                style: TextStyle(
-                                    fontSize: 12, color: AppColors.charcoal500)),
+                              'Accept online payments (Paystack) & manage keys',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.charcoal500,
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      const Icon(Icons.chevron_right_rounded,
-                          color: AppColors.charcoal400),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.charcoal400,
+                      ),
                     ],
                   ),
                 ),
               ),
 
-              const SizedBox(height: 16),
-              InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () => context.go('/settings/payouts'),
-                child: AppCard(
-                  child: Row(
-                    children: [
-                      const Icon(Icons.account_balance_wallet_rounded,
-                          color: AppColors.brand600),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Automatic payouts',
-                                style: TextStyle(fontWeight: FontWeight.w600)),
-                            SizedBox(height: 2),
-                            Text(
-                                'Your mobile-money account for collected online payments',
-                                style: TextStyle(
-                                    fontSize: 12, color: AppColors.charcoal500)),
-                          ],
+              // The shop's payout ACCOUNT — the momo number its money is sent to —
+              // is the shop's own bank detail, so the owner keeps this. Platform
+              // staff don't: everything they'd come here for (whether payouts run,
+              // the schedule, the fee, the minimum) is on the System console's
+              // Payouts tab, and this tile would just be the same page twice.
+              if (!isPlatformStaff) ...[
+                const SizedBox(height: 16),
+                InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => context.go('/settings/payouts'),
+                  child: AppCard(
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.account_balance_wallet_rounded,
+                          color: AppColors.brand600,
                         ),
-                      ),
-                      const Icon(Icons.chevron_right_rounded,
-                          color: AppColors.charcoal400),
-                    ],
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Payout account',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'The mobile-money account your online takings are sent to',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.charcoal500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.charcoal400,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
               const SizedBox(height: 16),
               InkWell(
                 borderRadius: BorderRadius.circular(20),
@@ -436,24 +508,34 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 child: AppCard(
                   child: Row(
                     children: [
-                      const Icon(Icons.cleaning_services_rounded,
-                          color: AppColors.danger),
+                      const Icon(
+                        Icons.cleaning_services_rounded,
+                        color: AppColors.danger,
+                      ),
                       const SizedBox(width: 12),
                       const Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Data management',
-                                style: TextStyle(fontWeight: FontWeight.w600)),
+                            Text(
+                              'Data management',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
                             SizedBox(height: 2),
-                            Text('Archive / restore test data (admin only)',
-                                style: TextStyle(
-                                    fontSize: 12, color: AppColors.charcoal500)),
+                            Text(
+                              'Archive / restore test data (admin only)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.charcoal500,
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      const Icon(Icons.chevron_right_rounded,
-                          color: AppColors.charcoal400),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.charcoal400,
+                      ),
                     ],
                   ),
                 ),
@@ -465,41 +547,55 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 child: AppCard(
                   child: Row(
                     children: [
-                      const Icon(Icons.history_rounded,
-                          color: AppColors.brand600),
+                      const Icon(
+                        Icons.history_rounded,
+                        color: AppColors.brand600,
+                      ),
                       const SizedBox(width: 12),
                       const Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Audit log',
-                                style: TextStyle(fontWeight: FontWeight.w600)),
+                            Text(
+                              'Audit log',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
                             SizedBox(height: 2),
-                            Text('Monitor logins, page views & all actions',
-                                style: TextStyle(
-                                    fontSize: 12, color: AppColors.charcoal500)),
+                            Text(
+                              'Monitor logins, page views & all actions',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.charcoal500,
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      const Icon(Icons.chevron_right_rounded,
-                          color: AppColors.charcoal400),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.charcoal400,
+                      ),
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 16),
               _section('Security', [
-                _field('Force password reset every N days (0 = never)',
-                    _passwordExpiryDays,
-                    keyboard: TextInputType.number),
+                _field(
+                  'Force password reset every N days (0 = never)',
+                  _passwordExpiryDays,
+                  keyboard: TextInputType.number,
+                ),
                 const Padding(
                   padding: EdgeInsets.only(top: 4),
                   child: Text(
                     'When set, every user must set a new password once theirs is '
                     'older than this many days — validated with their current '
                     'password. Applies to all users, including admins.',
-                    style:
-                        TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.charcoal500,
+                    ),
                   ),
                 ),
               ]),
@@ -563,8 +659,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                       label: Text(m.$2),
                       selected: _deductionMode == m.$1,
                       selectedColor: AppColors.brand500.withValues(alpha: .15),
-                      onSelected: (_) =>
-                          setState(() => _deductionMode = m.$1),
+                      onSelected: (_) => setState(() => _deductionMode = m.$1),
                     ),
                 ],
               ),
@@ -573,15 +668,17 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 child: Text(
                   _deductionMode == 'FRACTIONAL'
                       ? 'Selling a meal subtracts its recipe ingredients straight '
-                          'from stock — no cook-a-batch step. Best for made-to-order.'
+                            'from stock — no cook-a-batch step. Best for made-to-order.'
                       : _deductionMode == 'PREPARATION'
-                          ? 'Sales draw from batches you cook in Kitchen → '
-                              'Preparations. The batch deducted its raw ingredients '
-                              '(e.g. a bag of rice) when it was cooked.'
-                          : "Sales don't change kitchen ingredient stock — "
-                              'inventory stays a manual tool.',
+                      ? 'Sales draw from batches you cook in Kitchen → '
+                            'Preparations. The batch deducted its raw ingredients '
+                            '(e.g. a bag of rice) when it was cooked.'
+                      : "Sales don't change kitchen ingredient stock — "
+                            'inventory stays a manual tool.',
                   style: const TextStyle(
-                      fontSize: 12, color: AppColors.charcoal500),
+                    fontSize: 12,
+                    color: AppColors.charcoal500,
+                  ),
                 ),
               ),
             ]),
@@ -634,7 +731,10 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                       height: 20,
                       width: 20,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2.4, color: Colors.white))
+                        strokeWidth: 2.4,
+                        color: Colors.white,
+                      ),
+                    )
                   : const Icon(Icons.save_rounded),
               label: const Text('Save changes'),
             ),
@@ -657,8 +757,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     );
   }
 
-  Widget _field(String label, TextEditingController controller,
-      {TextInputType? keyboard}) {
+  Widget _field(
+    String label,
+    TextEditingController controller, {
+    TextInputType? keyboard,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: TextField(
@@ -669,8 +772,13 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     );
   }
 
-  Widget _dropdown<T>(String label, T value, List<T> options,
-      String Function(T) labelOf, ValueChanged<T> onChanged) {
+  Widget _dropdown<T>(
+    String label,
+    T value,
+    List<T> options,
+    String Function(T) labelOf,
+    ValueChanged<T> onChanged,
+  ) {
     return InputDecorator(
       decoration: InputDecoration(labelText: label),
       child: DropdownButtonHideUnderline(
@@ -806,10 +914,7 @@ class _BrandColorFieldState extends State<_BrandColorField> {
           spacing: 12,
           runSpacing: 12,
           crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _defaultChip(),
-            for (final hex in _presets) _swatch(hex),
-          ],
+          children: [_defaultChip(), for (final hex in _presets) _swatch(hex)],
         ),
         const SizedBox(height: 14),
         SizedBox(
@@ -938,8 +1043,10 @@ class _StorefrontBackgroundFieldState
                 width: double.infinity,
                 color: AppColors.charcoal100,
                 alignment: Alignment.center,
-                child: const Icon(Icons.broken_image_outlined,
-                    color: AppColors.charcoal500),
+                child: const Icon(
+                  Icons.broken_image_outlined,
+                  color: AppColors.charcoal500,
+                ),
               ),
             ),
           ),
@@ -1018,11 +1125,13 @@ class _AppUpdatesTileState extends ConsumerState<_AppUpdatesTile> {
                   Text(
                     kIsWeb
                         ? (available
-                            ? 'Tap Update now to install it.'
-                            : 'Check for the latest version anytime.')
+                              ? 'Tap Update now to install it.'
+                              : 'Check for the latest version anytime.')
                         : 'Updates install from the app store.',
                     style: const TextStyle(
-                        fontSize: 12, color: AppColors.charcoal500),
+                      fontSize: 12,
+                      color: AppColors.charcoal500,
+                    ),
                   ),
                 ],
               ),
@@ -1036,7 +1145,10 @@ class _AppUpdatesTileState extends ConsumerState<_AppUpdatesTile> {
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white))
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
                     : Text(available ? 'Update now' : 'Check for updates'),
               ),
             ],
@@ -1044,12 +1156,19 @@ class _AppUpdatesTileState extends ConsumerState<_AppUpdatesTile> {
         ),
         if (available && notes.isNotEmpty) ...[
           const SizedBox(height: 12),
-          const Text("What's new",
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
+          const Text(
+            "What's new",
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+          ),
           const SizedBox(height: 4),
-          Text(notes,
-              style: const TextStyle(
-                  fontSize: 12.5, color: AppColors.charcoal600, height: 1.4)),
+          Text(
+            notes,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.charcoal600,
+              height: 1.4,
+            ),
+          ),
         ],
       ],
     );

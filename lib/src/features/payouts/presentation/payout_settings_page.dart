@@ -11,19 +11,26 @@ import '../../auth/application/auth_controller.dart';
 import '../../system/data/system_repository.dart';
 import '../data/payout_repository.dart';
 
-/// Automatic Payouts — PLATFORM STAFF ONLY.
+/// Automatic Payouts — ONE view, TWO audiences, split by who owns the field.
 ///
 /// The store's online orders are collected into GoFoodBase's central gateway; the
 /// balance is then transferred to the shop's mobile-money account on a schedule.
 ///
-/// This lives with the payment configuration in the System Console, not on the
-/// shop owner's Settings page: it is only meaningful when platform staff have put
-/// the store on the central account, it moves real money out of GoFoodBase's
-/// Paystack balance, and the platform fee is set here. The server agrees — every
-/// /api/payout/* endpoint is SYSTEM_ADMIN-gated.
+/// The shop owner owns exactly one thing here: the PAYOUT ACCOUNT — the momo
+/// destination its money is sent to. That is the shop's own bank detail, and
+/// platform staff should not be typing it for them, so it stays on the owner's
+/// Settings page (`POST /api/payout/momo`, which owners may call).
+///
+/// The platform owns everything else, and sets it from the System console: whether
+/// payouts run at all, the schedule, the minimum, and the fee it keeps. All of that
+/// moves real money out of GoFoodBase's own Paystack balance. `PUT
+/// /api/payout/config` is SYSTEM_ADMIN-gated to match, so an owner cannot reach it
+/// even by hand.
 ///
 /// [PayoutSettingsView] is the body, so the System Console can host it as a tab;
-/// [PayoutSettingsPage] wraps it for the (deep-linkable) /settings/payouts route.
+/// [PayoutSettingsPage] wraps it for the /settings/payouts route, where an owner
+/// gets the account form and nothing else. `_isPlatformStaff` below is what draws
+/// the line in the UI; the server draws it again, and that one is the boundary.
 class PayoutSettingsView extends ConsumerWidget {
   const PayoutSettingsView({super.key});
 
@@ -44,11 +51,13 @@ class PayoutSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Open to the shop owner: the payout account is THEIR mobile-money number and
-    // their money. The page itself hides the platform-owned fields (schedule, fee,
-    // minimum, and the platform Paystack ops), and the server enforces that split
-    // per-field — so an owner here can only ever change what is theirs.
+    // THEIR money, so they must be able to add it — and fix it when the number
+    // changes. The view renders only their half (account, balance, history); the
+    // schedule, fee, minimum, enable switch and platform Paystack ops are hidden and
+    // are SYSTEM_ADMIN-gated server-side, so this page can only ever change what is
+    // theirs. Platform staff get the full version on the System console instead.
     return Scaffold(
-      appBar: AppBar(title: const Text('Automatic payouts')),
+      appBar: AppBar(title: const Text('Payout account')),
       body: const PayoutSettingsView(),
     );
   }
@@ -75,11 +84,14 @@ class _EditorState extends ConsumerState<_Editor> {
   late String _cadence = widget.status.config.schedule.cadence;
   late int _hourOfDay = widget.status.config.schedule.hourOfDay;
   late final _everyHoursCtrl = TextEditingController(
-      text: widget.status.config.schedule.everyHours.toString());
+    text: widget.status.config.schedule.everyHours.toString(),
+  );
   late final _feeCtrl = TextEditingController(
-      text: widget.status.config.platformFeePercent.toString());
+    text: widget.status.config.platformFeePercent.toString(),
+  );
   late final _minCtrl = TextEditingController(
-      text: (widget.status.config.minPayoutCents / 100).toStringAsFixed(2));
+    text: (widget.status.config.minPayoutCents / 100).toStringAsFixed(2),
+  );
 
   bool _saving = false;
   bool _showMomoForm = false;
@@ -88,11 +100,15 @@ class _EditorState extends ConsumerState<_Editor> {
   bool get _canUse => widget.status.collectsCentrally;
   bool get _hasMomo => _config.momo != null;
 
-  /// Platform staff see (and may change) the fields that decide how much of the
-  /// shop's money the platform keeps and how often it moves: the schedule, the
-  /// platform fee and the minimum payout. The shop owner sees only what is theirs —
-  /// their momo destination, whether payouts run, and their own payout history.
-  /// The server enforces this per-field; this is the matching UX.
+  /// The shop owner's ONE control here is the payout account — the momo destination
+  /// its money is transferred to, which is the shop's own bank detail. Everything
+  /// that decides how much of the shop's money the platform keeps and how often it
+  /// moves — whether payouts run at all, the schedule, the fee, the minimum — is the
+  /// platform's, and is set from the System console. Owners still SEE what is theirs:
+  /// their balance and their payout history.
+  ///
+  /// The server draws the same line (PUT /api/payout/config is SYSTEM_ADMIN-gated;
+  /// POST /api/payout/momo is not), so this is the matching UX, not the boundary.
   bool get _isPlatformStaff =>
       ref.watch(authControllerProvider).valueOrNull?.user?.role ==
       UserRole.systemAdmin;
@@ -107,35 +123,41 @@ class _EditorState extends ConsumerState<_Editor> {
 
   void _toast(String msg, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(msg),
-      backgroundColor: error ? AppColors.danger : null,
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: error ? AppColors.danger : null,
+      ),
+    );
   }
 
+  /// Platform staff only — every field behind it is the platform's, and the server
+  /// agrees (PUT /api/payout/config is SYSTEM_ADMIN-gated). The owner's payout
+  /// account saves through its own form, against its own endpoint, so there is no
+  /// "Save changes" button on their view at all.
   Future<void> _save() async {
     if (_enabled && !_hasMomo) {
-      _toast('Add a mobile-money payout number before turning payouts on', error: true);
+      _toast(
+        'Add a mobile-money payout number before turning payouts on',
+        error: true,
+      );
       return;
     }
     setState(() => _saving = true);
     try {
-      // Send ONLY the fields this caller owns. The server rejects (rather than
-      // silently drops) a platform-owned field from a shop owner, so sending them
-      // unconditionally would make the owner's save fail outright.
-      final patch = <String, dynamic>{'enabled': _enabled};
-      if (_isPlatformStaff) {
-        final everyHours = int.tryParse(_everyHoursCtrl.text.trim()) ?? 6;
-        final fee = num.tryParse(_feeCtrl.text.trim()) ?? 0;
-        final minGhs = num.tryParse(_minCtrl.text.trim()) ?? 0;
-        patch['schedule'] = {
+      final everyHours = int.tryParse(_everyHoursCtrl.text.trim()) ?? 6;
+      final fee = num.tryParse(_feeCtrl.text.trim()) ?? 0;
+      final minGhs = num.tryParse(_minCtrl.text.trim()) ?? 0;
+      final patch = <String, dynamic>{
+        'enabled': _enabled,
+        'schedule': {
           'cadence': _cadence,
           'everyHours': everyHours,
           'hourOfDay': _hourOfDay,
-        };
-        patch['platformFeePercent'] = fee;
-        patch['minPayoutCents'] = (minGhs * 100).round();
-      }
+        },
+        'platformFeePercent': fee,
+        'minPayoutCents': (minGhs * 100).round(),
+      };
       await ref.read(payoutRepositoryProvider).updateConfig(patch);
       ref.invalidate(payoutStatusProvider);
       _toast('Payout settings saved');
@@ -194,7 +216,9 @@ class _EditorState extends ConsumerState<_Editor> {
       _transferResult = null;
     });
     try {
-      final r = await ref.read(systemRepositoryProvider).checkPaystackTransfers();
+      final r = await ref
+          .read(systemRepositoryProvider)
+          .checkPaystackTransfers();
       if (mounted) {
         setState(() {
           _transferOk = r.ok;
@@ -218,78 +242,98 @@ class _EditorState extends ConsumerState<_Editor> {
     return Stack(
       children: [
         ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+          // Bottom room for the floating Save button — which only platform staff get.
+          padding: EdgeInsets.fromLTRB(16, 16, 16, _isPlatformStaff ? 96 : 24),
           children: [
             // Platform ops: whether Paystack has approved GoFoodBase's account for
             // Transfers, and forcing a sweep. Both are about the PLATFORM's Paystack
             // account, not the shop's money — owners neither need nor should see it.
             if (_isPlatformStaff)
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Can this account pay out?',
-                      style: AppTypography.display(size: 16)),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Paystack must approve the account for Transfers before any payout '
-                    'can leave it. This check moves NO money.',
-                    style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
-                  ),
-                  if (_transferResult != null) ...[
-                    const SizedBox(height: 10),
-                    _banner(
-                      icon: _transferOk
-                          ? Icons.check_circle_rounded
-                          : Icons.error_outline_rounded,
-                      color: _transferOk ? AppColors.success : AppColors.danger,
-                      text: _transferResult!,
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Can this account pay out?',
+                      style: AppTypography.display(size: 16),
                     ),
-                  ],
-                  if (_retryResult != null) ...[
-                    const SizedBox(height: 10),
-                    _banner(
-                      icon: _retryOk
-                          ? Icons.check_circle_rounded
-                          : Icons.info_outline_rounded,
-                      color: _retryOk ? AppColors.success : AppColors.warning,
-                      text: _retryResult!,
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: _checkingTransfers ? null : _checkTransfers,
-                        icon: _checkingTransfers
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.swap_horiz_rounded, size: 18),
-                        label: Text(_checkingTransfers
-                            ? 'Checking…'
-                            : 'Check transfers'),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Paystack must approve the account for Transfers before any payout '
+                      'can leave it. This check moves NO money.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.charcoal500,
                       ),
-                      // A failed payout is retried automatically on the next sweep —
-                      // this just skips the wait (up to a full cadence).
-                      OutlinedButton.icon(
-                        onPressed: (_retrying || !_canUse) ? null : _retryNow,
-                        icon: _retrying
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.refresh_rounded, size: 18),
-                        label: Text(_retrying ? 'Paying out…' : 'Retry payout now'),
+                    ),
+                    if (_transferResult != null) ...[
+                      const SizedBox(height: 10),
+                      _banner(
+                        icon: _transferOk
+                            ? Icons.check_circle_rounded
+                            : Icons.error_outline_rounded,
+                        color: _transferOk
+                            ? AppColors.success
+                            : AppColors.danger,
+                        text: _transferResult!,
                       ),
                     ],
-                  ),
-                ],
+                    if (_retryResult != null) ...[
+                      const SizedBox(height: 10),
+                      _banner(
+                        icon: _retryOk
+                            ? Icons.check_circle_rounded
+                            : Icons.info_outline_rounded,
+                        color: _retryOk ? AppColors.success : AppColors.warning,
+                        text: _retryResult!,
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _checkingTransfers
+                              ? null
+                              : _checkTransfers,
+                          icon: _checkingTransfers
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.swap_horiz_rounded, size: 18),
+                          label: Text(
+                            _checkingTransfers
+                                ? 'Checking…'
+                                : 'Check transfers',
+                          ),
+                        ),
+                        // A failed payout is retried automatically on the next sweep —
+                        // this just skips the wait (up to a full cadence).
+                        OutlinedButton.icon(
+                          onPressed: (_retrying || !_canUse) ? null : _retryNow,
+                          icon: _retrying
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.refresh_rounded, size: 18),
+                          label: Text(
+                            _retrying ? 'Paying out…' : 'Retry payout now',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
             const SizedBox(height: 20),
             // The collecting account moved to this console's "API keys" tab, so
             // point there — telling someone to go to Settings → Payments would send
@@ -305,13 +349,13 @@ class _EditorState extends ConsumerState<_Editor> {
                 // tab controller that does not exist outside the console.
                 text: _isPlatformStaff
                     ? 'Automatic payouts need this store to collect through the central '
-                        'GoFoodBase gateway. It is currently using its own Paystack keys, '
-                        'so the money already lands with the shop and there is nothing to '
-                        'pay out. Set the Payment account on the "API keys" tab.'
+                          'GoFoodBase gateway. It is currently using its own Paystack keys, '
+                          'so the money already lands with the shop and there is nothing to '
+                          'pay out. Set the Payment account on the "API keys" tab.'
                     : 'Your online payments currently land directly in your own Paystack '
-                        'account, so there is nothing for GoFoodBase to pay out to you. '
-                        'Contact support if you would like us to collect and pay you out '
-                        'instead.',
+                          'account, so there is nothing for GoFoodBase to pay out to you. '
+                          'Contact support if you would like us to collect and pay you out '
+                          'instead.',
               ),
               if (_isPlatformStaff) ...[
                 const SizedBox(height: 8),
@@ -333,13 +377,17 @@ class _EditorState extends ConsumerState<_Editor> {
               child: Row(
                 children: [
                   Expanded(
-                    child: _stat('Pending balance',
-                        _money(widget.status.balance.pendingCents)),
+                    child: _stat(
+                      'Pending balance',
+                      _money(widget.status.balance.pendingCents),
+                    ),
                   ),
                   Container(width: 1, height: 34, color: AppColors.charcoal200),
                   Expanded(
-                    child: _stat('Paid out (lifetime)',
-                        _money(widget.status.balance.lifetimePaidCents)),
+                    child: _stat(
+                      'Paid out (lifetime)',
+                      _money(widget.status.balance.lifetimePaidCents),
+                    ),
                   ),
                 ],
               ),
@@ -358,19 +406,27 @@ class _EditorState extends ConsumerState<_Editor> {
               AppCard(
                 child: Row(
                   children: [
-                    const Icon(Icons.account_balance_wallet_rounded,
-                        color: AppColors.brand600),
+                    const Icon(
+                      Icons.account_balance_wallet_rounded,
+                      color: AppColors.brand600,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('${_config.momo!.accountName} · ${_config.momo!.network}',
-                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text(
+                            '${_config.momo!.accountName} · ${_config.momo!.network}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
                           const SizedBox(height: 2),
-                          Text(_config.momo!.phone,
-                              style: const TextStyle(
-                                  fontSize: 12.5, color: AppColors.charcoal500)),
+                          Text(
+                            _config.momo!.phone,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.charcoal500,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -387,169 +443,221 @@ class _EditorState extends ConsumerState<_Editor> {
                 icon: const Icon(Icons.add),
                 label: const Text('Add payout number'),
               ),
-            if (_showMomoForm) _MomoForm(onDone: () => setState(() => _showMomoForm = false)),
+            if (_showMomoForm)
+              _MomoForm(onDone: () => setState(() => _showMomoForm = false)),
             const SizedBox(height: 24),
 
-            // Enable
-            Text('Schedule', style: AppTypography.display(size: 18)),
-            const SizedBox(height: 12),
-            AppCard(
-              child: SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Enable automatic payouts'),
-                subtitle: const Text(
-                  'Off by default. Add your mobile-money number first. '
-                  'How often you are paid, and any platform fee, are set by GoFoodBase.',
-                  style: TextStyle(fontSize: 12),
+            // Whether payouts run at all is the platform's call: it is what turns the
+            // sweep on against GoFoodBase's own Paystack balance. So the owner gets a
+            // read-only answer to "am I being paid?" rather than a switch they cannot
+            // flip — the only thing they set on this page is the account above.
+            if (_isPlatformStaff) ...[
+              Text('Schedule', style: AppTypography.display(size: 18)),
+              const SizedBox(height: 12),
+              AppCard(
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Enable automatic payouts'),
+                  subtitle: const Text(
+                    'Off by default. The shop needs a mobile-money number on file first.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  value: _enabled,
+                  activeThumbColor: AppColors.brand500,
+                  onChanged: (_canUse && _hasMomo)
+                      ? (v) => setState(() => _enabled = v)
+                      : null,
                 ),
-                value: _enabled,
-                activeThumbColor: AppColors.brand500,
-                onChanged: (_canUse && _hasMomo)
-                    ? (v) => setState(() => _enabled = v)
-                    : null,
               ),
-            ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 12),
+            ] else ...[
+              _banner(
+                icon: _enabled
+                    ? Icons.check_circle_rounded
+                    : Icons.info_outline_rounded,
+                color: _enabled ? AppColors.success : AppColors.charcoal500,
+                text: _enabled
+                    ? 'Automatic payouts are ON. GoFoodBase sets how often you are paid.'
+                    : _hasMomo
+                    ? 'Automatic payouts are OFF. GoFoodBase turns them on once your '
+                          'payout account is verified.'
+                    : 'Automatic payouts are OFF. Add the mobile-money account above '
+                          'and GoFoodBase will turn them on for you.',
+              ),
+              const SizedBox(height: 12),
+            ],
 
             // Cadence — platform-only: how often the shop's money moves, and each
             // transfer costs a Paystack fee.
             if (_isPlatformStaff)
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('How often to pay out',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: _cadence,
-                    decoration: const InputDecoration(border: OutlineInputBorder()),
-                    items: const [
-                      DropdownMenuItem(value: 'DAILY', child: Text('Once a day')),
-                      DropdownMenuItem(
-                          value: 'EVERY_N_HOURS', child: Text('Every N hours')),
-                    ],
-                    onChanged: (v) => setState(() => _cadence = v ?? 'DAILY'),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_cadence == 'DAILY')
-                    DropdownButtonFormField<int>(
-                      initialValue: _hourOfDay,
-                      decoration: const InputDecoration(
-                        labelText: 'Hour of day (24h, GMT)',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: [
-                        for (var h = 0; h < 24; h++)
-                          DropdownMenuItem(
-                              value: h, child: Text('${h.toString().padLeft(2, '0')}:00')),
-                      ],
-                      onChanged: (v) => setState(() => _hourOfDay = v ?? 0),
-                    )
-                  else
-                    TextField(
-                      controller: _everyHoursCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Interval in hours (1–168)',
-                        border: OutlineInputBorder(),
-                      ),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'How often to pay out',
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
-                ],
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      initialValue: _cadence,
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'DAILY',
+                          child: Text('Once a day'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'EVERY_N_HOURS',
+                          child: Text('Every N hours'),
+                        ),
+                      ],
+                      onChanged: (v) => setState(() => _cadence = v ?? 'DAILY'),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_cadence == 'DAILY')
+                      DropdownButtonFormField<int>(
+                        initialValue: _hourOfDay,
+                        decoration: const InputDecoration(
+                          labelText: 'Hour of day (24h, GMT)',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          for (var h = 0; h < 24; h++)
+                            DropdownMenuItem(
+                              value: h,
+                              child: Text('${h.toString().padLeft(2, '0')}:00'),
+                            ),
+                        ],
+                        onChanged: (v) => setState(() => _hourOfDay = v ?? 0),
+                      )
+                    else
+                      TextField(
+                        controller: _everyHoursCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Interval in hours (1–168)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
             if (_isPlatformStaff) const SizedBox(height: 24),
 
             // Fee + minimum — platform-only. platformFeePercent is the platform's cut
             // of the shop's takings; a shop owner must not be able to set it to 0.
             if (_isPlatformStaff) ...[
-            Text('Amounts', style: AppTypography.display(size: 18)),
-            const SizedBox(height: 12),
-            AppCard(
-              child: Column(
-                children: [
-                  TextField(
-                    controller: _feeCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Platform fee kept (%)',
-                      helperText: '0 pays the whole amount to the owner',
-                      border: OutlineInputBorder(),
+              Text('Amounts', style: AppTypography.display(size: 18)),
+              const SizedBox(height: 12),
+              AppCard(
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _feeCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Platform fee kept (%)',
+                        helperText: '0 pays the whole amount to the owner',
+                        border: OutlineInputBorder(),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _minCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Minimum payout (GH₵)',
-                      helperText: 'Balances below this wait for the next run',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _minCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Minimum payout (GH₵)',
+                        helperText: 'Balances below this wait for the next run',
+                        border: OutlineInputBorder(),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 24),
+              const SizedBox(height: 24),
             ],
 
             const _HistorySection(),
           ],
         ),
 
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 16,
-          child: SizedBox(
-            height: 50,
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('Save changes'),
+        // Only platform staff have anything to save here. The owner's payout account
+        // commits through its own form, so a "Save changes" button on their view
+        // would save nothing — and every field behind it is the platform's anyway.
+        if (_isPlatformStaff)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 16,
+            child: SizedBox(
+              height: 50,
+              child: FilledButton(
+                onPressed: _saving ? null : _save,
+                child: _saving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Save changes'),
+              ),
             ),
           ),
-        ),
       ],
     );
   }
 
   Widget _stat(String label, String value) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label,
-              style: const TextStyle(fontSize: 12, color: AppColors.charcoal500)),
-          const SizedBox(height: 4),
-          Text(value, style: AppTypography.display(size: 20)),
-        ],
-      );
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
+      ),
+      const SizedBox(height: 4),
+      Text(value, style: AppTypography.display(size: 20)),
+    ],
+  );
 
-  Widget _banner({required IconData icon, required Color color, required String text}) =>
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 18, color: color),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(text,
-                  style: TextStyle(
-                      fontSize: 12.5, fontWeight: FontWeight.w600, color: color)),
+  Widget _banner({
+    required IconData icon,
+    required Color color,
+    required String text,
+  }) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: color.withValues(alpha: 0.35)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: color,
             ),
-          ],
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }
 
 class _MomoForm extends ConsumerStatefulWidget {
@@ -576,16 +684,18 @@ class _MomoFormState extends ConsumerState<_MomoForm> {
   Future<void> _submit() async {
     setState(() => _saving = true);
     try {
-      await ref.read(payoutRepositoryProvider).registerMomo(
+      await ref
+          .read(payoutRepositoryProvider)
+          .registerMomo(
             network: _network,
             phone: _phoneCtrl.text.trim(),
             accountName: _nameCtrl.text.trim(),
           );
       ref.invalidate(payoutStatusProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Payout account saved')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Payout account saved')));
         widget.onDone();
       }
     } on ApiException catch (e) {
@@ -615,7 +725,8 @@ class _MomoFormState extends ConsumerState<_MomoForm> {
               for (final n in _networks)
                 DropdownMenuItem(value: n.$1, child: Text(n.$2)),
             ],
-            onChanged: (v) => setState(() => _network = v ?? _networks.first.$1),
+            onChanged: (v) =>
+                setState(() => _network = v ?? _networks.first.$1),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -637,7 +748,10 @@ class _MomoFormState extends ConsumerState<_MomoForm> {
           const SizedBox(height: 12),
           Row(
             children: [
-              TextButton(onPressed: _saving ? null : widget.onDone, child: const Text('Cancel')),
+              TextButton(
+                onPressed: _saving ? null : widget.onDone,
+                child: const Text('Cancel'),
+              ),
               const Spacer(),
               FilledButton(
                 onPressed: _saving ? null : _submit,
@@ -645,7 +759,10 @@ class _MomoFormState extends ConsumerState<_MomoForm> {
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
                     : const Text('Verify & save'),
               ),
@@ -669,16 +786,22 @@ class _HistorySection extends ConsumerWidget {
         Text('Recent payouts', style: AppTypography.display(size: 18)),
         const SizedBox(height: 12),
         history.when(
-          loading: () => const Center(child: Padding(
-            padding: EdgeInsets.all(16),
-            child: CircularProgressIndicator(),
-          )),
-          error: (_, __) => const Text('Could not load payout history',
-              style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500)),
+          loading: () => const Center(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: CircularProgressIndicator(),
+            ),
+          ),
+          error: (_, __) => const Text(
+            'Could not load payout history',
+            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
           data: (items) {
             if (items.isEmpty) {
-              return const Text('No payouts yet.',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500));
+              return const Text(
+                'No payouts yet.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+              );
             }
             return Column(
               children: [
@@ -692,23 +815,32 @@ class _HistorySection extends ConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(_money(p.amountCents),
-                                  style: const TextStyle(fontWeight: FontWeight.w600)),
+                              Text(
+                                _money(p.amountCents),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                               const SizedBox(height: 2),
                               Text(
                                 '${p.network} · ${p.phone}'
                                 '${p.failureReason != null ? ' · ${p.failureReason}' : ''}',
                                 style: const TextStyle(
-                                    fontSize: 12, color: AppColors.charcoal500),
+                                  fontSize: 12,
+                                  color: AppColors.charcoal500,
+                                ),
                               ),
                             ],
                           ),
                         ),
-                        Text(p.status,
-                            style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: _statusColor(p.status))),
+                        Text(
+                          p.status,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: _statusColor(p.status),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -723,14 +855,14 @@ class _HistorySection extends ConsumerWidget {
   }
 
   Color _statusColor(String s) => switch (s) {
-        'SUCCESS' => AppColors.success,
-        'FAILED' || 'REVERSED' => AppColors.danger,
-        _ => AppColors.charcoal500,
-      };
+    'SUCCESS' => AppColors.success,
+    'FAILED' || 'REVERSED' => AppColors.danger,
+    _ => AppColors.charcoal500,
+  };
 
   Widget _statusDot(String s) => Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(color: _statusColor(s), shape: BoxShape.circle),
-      );
+    width: 10,
+    height: 10,
+    decoration: BoxDecoration(color: _statusColor(s), shape: BoxShape.circle),
+  );
 }
