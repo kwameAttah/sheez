@@ -585,7 +585,9 @@ class _PaymentAccountCardState extends ConsumerState<_PaymentAccountCard> {
     final serverMode =
         (cfg.valueOrNull?.onlinePaymentsOwnKeys ?? false) ? 'OWN' : 'CENTRAL';
     final mode = _mode ?? serverMode;
-    final gatewayUsable = gateway.valueOrNull?.isUsable ?? false;
+    final g = gateway.valueOrNull;
+    final gatewayLive = g?.isLive ?? false;
+    final gatewayTestKeys = g?.isTestMode ?? false;
     final hasOwnKeys = cfg.valueOrNull?.hasOwnPaystackKeys ?? false;
 
     return AppCard(
@@ -603,13 +605,16 @@ class _PaymentAccountCardState extends ConsumerState<_PaymentAccountCard> {
           _AccountOption(
             value: 'CENTRAL',
             selected: mode == 'CENTRAL',
-            enabled: gatewayUsable,
+            enabled: gatewayLive,
             title: "Use GoFoodBase's account",
-            subtitle: gatewayUsable
+            subtitle: gatewayLive
                 ? 'We collect the money and pay it out to the shop’s mobile-money '
                     'account on a schedule (Automatic payouts).'
-                : 'Unavailable — set up the Platform Paystack gateway below first. '
-                    'Switching now would stop this store taking online payments.',
+                : gatewayTestKeys
+                    ? 'Unavailable — the platform gateway holds Paystack TEST keys. '
+                        'This store could not take a real payment. Add live keys below.'
+                    : 'Unavailable — set up the Platform Paystack gateway below first. '
+                        'Switching now would stop this store taking online payments.',
             onTap: () => setState(() => _mode = 'CENTRAL'),
           ),
           const SizedBox(height: 10),
@@ -811,21 +816,27 @@ class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
           'account” collect into this, and Automatic Payouts transfer out of it. '
           "This is platform-wide — not a single store's keys.",
       status: gateway.whenOrNull(
-        data: (g) => g.isUsable
+        data: (g) => g.isLive
             ? const _SectionStatus(
                 icon: Icons.check_circle_rounded,
                 color: AppColors.success,
                 label: 'Live — stores can collect through GoFoodBase')
-            : g.hasCredentials
+            : g.isTestMode
                 ? const _SectionStatus(
-                    icon: Icons.info_outline_rounded,
-                    color: AppColors.warning,
-                    label: 'Keys saved but the gateway is switched OFF')
-                : const _SectionStatus(
-                    icon: Icons.error_outline_rounded,
+                    icon: Icons.warning_amber_rounded,
                     color: AppColors.danger,
-                    label: 'Not configured — no store can collect through '
-                        'GoFoodBase, and payouts cannot run'),
+                    label: 'TEST keys — a store collecting through this CANNOT take '
+                        'real payments. Add pk_live_… / sk_live_… keys.')
+                : g.hasCredentials
+                    ? const _SectionStatus(
+                        icon: Icons.info_outline_rounded,
+                        color: AppColors.warning,
+                        label: 'Keys saved but the gateway is switched OFF')
+                    : const _SectionStatus(
+                        icon: Icons.error_outline_rounded,
+                        color: AppColors.danger,
+                        label: 'Not configured — no store can collect through '
+                            'GoFoodBase, and payouts cannot run'),
       ),
       saving: _saving,
       onSave: current == null ? () {} : () => _save(current),

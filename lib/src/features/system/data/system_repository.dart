@@ -78,6 +78,7 @@ class PaystackGateway {
   const PaystackGateway({
     required this.isEnabled,
     required this.hasCredentials,
+    this.isTestMode = false,
     this.publicKey,
     this.secretKey,
     this.webhookSecret,
@@ -88,18 +89,27 @@ class PaystackGateway {
   /// Both a public AND a secret key are on file — the gateway can transact.
   final bool hasCredentials;
 
+  /// The keys are Paystack TEST keys (pk_test_/sk_test_). They pass every
+  /// "usable?" check — the balance call succeeds, Test goes green — but a store
+  /// collecting through them CANNOT take a real payment.
+  final bool isTestMode;
+
   final String? publicKey;
   final String? secretKey;
   final String? webhookSecret;
 
-  /// The gateway can actually collect money. Until this is true, no store can be
-  /// switched to "Use GoFoodBase's account" (the server refuses it), and
-  /// Automatic Payouts cannot run.
+  /// Keys are on file and switched on.
   bool get isUsable => isEnabled && hasCredentials;
+
+  /// Ready to take REAL money. Until this is true, no store can be switched to
+  /// "Use GoFoodBase's account" (the server refuses it) and Automatic Payouts
+  /// cannot run. Test keys are deliberately not enough.
+  bool get isLive => isUsable && !isTestMode;
 
   factory PaystackGateway.fromJson(Map<String, dynamic> json) => PaystackGateway(
         isEnabled: json['isEnabled'] == true,
         hasCredentials: json['hasCredentials'] == true,
+        isTestMode: json['isTestMode'] == true,
         publicKey: asStringOrNull(json['publicKey']),
         secretKey: asStringOrNull(json['secretKey']),
         webhookSecret: asStringOrNull(json['webhookSecret']),
