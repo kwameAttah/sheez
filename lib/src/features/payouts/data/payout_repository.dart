@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../models/provider_test_result.dart';
 import '../../../core/providers.dart';
 
 /// Admin API for Automatic Payouts: collect a tenant's online orders into the
@@ -171,6 +172,16 @@ class PayoutRepository {
   Future<PayoutStatus> getStatus() => _api.get(
         '/payout/status',
         parse: (d) => PayoutStatus.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// "Retry payout now" — run this tenant's sweep immediately, ignoring the
+  /// schedule. A failed transfer already returns the money to the pending balance
+  /// and retries on the next sweep, but lastSweepAt is advanced before Paystack is
+  /// called, so that retry waits a full cadence. This skips the wait.
+  Future<ProviderTestResult> runNow() => _api.post<ProviderTestResult>(
+        '/payout/run-now',
+        body: const {},
+        parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
       );
 
   Future<PayoutConfig> updateConfig(Map<String, dynamic> patch) => _api.put(

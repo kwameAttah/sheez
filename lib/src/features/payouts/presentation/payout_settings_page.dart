@@ -153,6 +153,41 @@ class _EditorState extends ConsumerState<_Editor> {
   String? _transferResult;
   bool _transferOk = false;
 
+  bool _retrying = false;
+  String? _retryResult;
+  bool _retryOk = false;
+
+  /// Run the sweep immediately instead of waiting for the next scheduled one.
+  ///
+  /// A failed transfer is never lost — the money goes back to the pending balance
+  /// and the next sweep retries it. But the schedule is advanced before Paystack is
+  /// called, so that retry sits a full cadence away. This is the "don't make me wait
+  /// an hour to find out" button.
+  Future<void> _retryNow() async {
+    setState(() {
+      _retrying = true;
+      _retryResult = null;
+    });
+    try {
+      final r = await ref.read(payoutRepositoryProvider).runNow();
+      if (!mounted) return;
+      setState(() {
+        _retryOk = r.ok;
+        _retryResult = r.message;
+      });
+      ref.invalidate(payoutStatusProvider);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _retryOk = false;
+          _retryResult = e.message;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _retrying = false);
+    }
+  }
+
   /// "Can this account actually pay out?" — distinct from "are the keys valid".
   /// The server probes with a deliberately over-balance transfer, so no money can
   /// move: Paystack rejects on permission (Transfers off) or on balance (on).
@@ -213,21 +248,46 @@ class _EditorState extends ConsumerState<_Editor> {
                       text: _transferResult!,
                     ),
                   ],
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      onPressed: _checkingTransfers ? null : _checkTransfers,
-                      icon: _checkingTransfers
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.swap_horiz_rounded, size: 18),
-                      label: Text(_checkingTransfers
-                          ? 'Checking…'
-                          : 'Check transfers'),
+                  if (_retryResult != null) ...[
+                    const SizedBox(height: 10),
+                    _banner(
+                      icon: _retryOk
+                          ? Icons.check_circle_rounded
+                          : Icons.info_outline_rounded,
+                      color: _retryOk ? AppColors.success : AppColors.warning,
+                      text: _retryResult!,
                     ),
+                  ],
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _checkingTransfers ? null : _checkTransfers,
+                        icon: _checkingTransfers
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.swap_horiz_rounded, size: 18),
+                        label: Text(_checkingTransfers
+                            ? 'Checking…'
+                            : 'Check transfers'),
+                      ),
+                      // A failed payout is retried automatically on the next sweep —
+                      // this just skips the wait (up to a full cadence).
+                      OutlinedButton.icon(
+                        onPressed: (_retrying || !_canUse) ? null : _retryNow,
+                        icon: _retrying
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text(_retrying ? 'Paying out…' : 'Retry payout now'),
+                      ),
+                    ],
                   ),
                 ],
               ),
