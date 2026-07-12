@@ -492,8 +492,10 @@ class PreOrderTracked {
   const PreOrderTracked({
     required this.orderNumber,
     required this.trackingCode,
+    required this.orderId,
     required this.status,
     required this.paymentStatus,
+    required this.awaitingPayment,
     this.refundStatus,
     this.refundAmount,
     this.deliveryDate,
@@ -516,8 +518,18 @@ class PreOrderTracked {
 
   final String orderNumber;
   final String trackingCode;
+
+  /// The order's id — needed to re-open the Paystack checkout for a pay-online
+  /// order the customer never finished paying for.
+  final String orderId;
   final String status;
   final String paymentStatus;
+
+  /// The customer chose to pay online and hasn't paid yet. NOT the same as a
+  /// pay-later order, which also rests at [paymentStatus] `PENDING` — this one is
+  /// invisible to the shop and gets auto-cancelled after 30 minutes, so it must
+  /// never be shown as "Pay later".
+  final bool awaitingPayment;
 
   /// NONE | PROCESSING | REFUNDED | REFUND_PENDING | null.
   final String? refundStatus;
@@ -548,8 +560,10 @@ class PreOrderTracked {
     return PreOrderTracked(
       orderNumber: (j['orderNumber'] ?? '').toString(),
       trackingCode: (j['trackingCode'] ?? '').toString(),
+      orderId: (j['orderId'] ?? '').toString(),
       status: (j['status'] ?? '').toString(),
       paymentStatus: (j['paymentStatus'] ?? '').toString(),
+      awaitingPayment: j['awaitingPayment'] == true,
       refundStatus: asStringOrNull(j['refundStatus']),
       refundAmount:
           j['refundAmount'] == null ? null : asDouble(j['refundAmount']),

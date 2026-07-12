@@ -1,21 +1,17 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show TextInputFormatter, FilteringTextInputFormatter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/formatters.dart';
-import '../../sms/presentation/paystack_checkout_page.dart';
 import '../../storefront/presentation/paystack_pay.dart';
 import '../../storefront/presentation/storefront_theme.dart';
 import '../../storefront/presentation/storefront_widgets.dart';
 import '../application/pre_order_cart_controller.dart';
 import '../application/pre_order_providers.dart';
 import '../data/pre_order_models.dart';
-import '../data/pre_order_repository.dart';
+import 'pre_order_paystack.dart';
 
 /// The review + checkout screen for a link-only pre-order — a faithful port of
 /// the React `PrivateOrderPage.tsx` `view === 'checkout'` block, forked from the
@@ -262,7 +258,7 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
         if (!mounted) return;
         var pending = false;
         if (usePaystack) {
-          final result = await _runPaystack(repo,
+          final result = await PreOrderPaystack.run(context, repo, widget.creds,
               () => repo.initializeBatchPayment(batch.batchId, email: _emailOrNull));
           if (!mounted) return;
           pending = result.status != PaystackStatus.paid;
@@ -275,8 +271,8 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
         if (!mounted) return;
         var pending = false;
         if (usePaystack) {
-          final result = await _runPaystack(
-              repo, () => repo.initializePayment(created.orderId, created.total));
+          final result = await PreOrderPaystack.run(context, repo, widget.creds,
+              () => repo.initializePayment(created.orderId, created.total));
           if (!mounted) return;
           pending = result.status != PaystackStatus.paid;
         }
@@ -292,52 +288,6 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
               : 'Could not place the order. Please try again.';
         });
       }
-    }
-  }
-
-  /// Runs Paystack for an already-created order/batch. Never throws — a failure
-  /// (including init failure) is returned as a non-paid [PaystackResult] so the
-  /// caller lands on the pending confirmation with the order(s) intact.
-  Future<PaystackResult> _runPaystack(
-      PreOrderRepository repo, Future<PaymentInitResult> Function() initFn) async {
-    try {
-      final init = await initFn();
-      if (!mounted) return const PaystackResult(PaystackStatus.cancelled);
-
-      if (kIsWeb) {
-        final ok = await launchUrl(
-          Uri.parse(init.authorizationUrl),
-          webOnlyWindowName: '_blank',
-        );
-        return ok
-            ? PaystackResult(PaystackStatus.pendingWeb, reference: init.reference)
-            : const PaystackResult(PaystackStatus.failed,
-                error: 'Could not open the Paystack checkout.');
-      }
-
-      if (!mounted) return const PaystackResult(PaystackStatus.cancelled);
-      final paid = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) => PaystackCheckoutPage(
-            authorizationUrl: init.authorizationUrl,
-            callbackUrl:
-                AppConfig.preOrderUrl(widget.creds.slug, widget.creds.token),
-          ),
-        ),
-      );
-      if (paid != true) return const PaystackResult(PaystackStatus.cancelled);
-
-      // Best-effort verify; the server webhook reconciles regardless.
-      try {
-        final verify = await repo.verifyPayment(init.reference);
-        return verify.verified
-            ? PaystackResult(PaystackStatus.paid, reference: init.reference)
-            : PaystackResult(PaystackStatus.pendingWeb, reference: init.reference);
-      } on ApiException {
-        return PaystackResult(PaystackStatus.pendingWeb, reference: init.reference);
-      }
-    } on ApiException catch (e) {
-      return PaystackResult(PaystackStatus.failed, error: e.message);
     }
   }
 

@@ -4,10 +4,12 @@ import 'package:intl/intl.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/formatters.dart';
+import '../../storefront/presentation/paystack_pay.dart';
 import '../../storefront/presentation/storefront_theme.dart';
 import '../../storefront/presentation/storefront_widgets.dart';
 import '../application/pre_order_providers.dart';
 import '../data/pre_order_models.dart';
+import 'pre_order_paystack.dart';
 
 /// The customer tracking screen for a link-only pre-order — a faithful port of
 /// the React `TrackingView.tsx`, forking the storefront `tracking_view.dart`
@@ -44,6 +46,10 @@ class _PreOrderTrackingViewState extends ConsumerState<PreOrderTrackingView> {
   bool _confirmCancel = false;
   bool _cancelling = false;
   String? _cancelError;
+
+  /// Finishing a Paystack payment the customer walked away from.
+  bool _paying = false;
+  String? _payError;
 
   /// Set once a cancel succeeds; drives the green "your order was cancelled"
   /// banner. Kept across the post-cancel refresh (only cleared on a new lookup).
@@ -90,6 +96,42 @@ class _PreOrderTrackingViewState extends ConsumerState<PreOrderTrackingView> {
         _loading = false;
       });
     }
+  }
+
+  /// Finish paying for a pay-online pre-order the customer never completed.
+  ///
+  /// This is the affordance the confirmation screen has always promised ("complete
+  /// it from the tracking page") and that this page never had — leaving a customer
+  /// who dismissed the Paystack sheet with no way to confirm their order, and no
+  /// hint that it was about to be cancelled.
+  Future<void> _completePayment(PreOrderTracked order) async {
+    if (_paying) return;
+    setState(() {
+      _paying = true;
+      _payError = null;
+    });
+    final repo = ref.read(preOrderRepositoryProvider(widget.creds));
+    final result = await PreOrderPaystack.run(
+      context,
+      repo,
+      widget.creds,
+      () => repo.initializePayment(order.orderId, order.total),
+    );
+    if (!mounted) return;
+    setState(() => _paying = false);
+
+    if (result.status == PaystackStatus.paid ||
+        result.status == PaystackStatus.pendingWeb) {
+      // Paid in the WebView, or the hosted checkout is open in another tab. Either
+      // way the server reconciles (verify + webhook), so just re-read the order.
+      await _track(order.trackingCode);
+      return;
+    }
+    setState(() {
+      _payError = result.status == PaystackStatus.cancelled
+          ? 'Payment was cancelled. Your order is only confirmed once it is paid.'
+          : (result.error ?? 'Could not start payment. Please try again.');
+    });
   }
 
   void _submitCode() {
@@ -388,6 +430,13 @@ class _PreOrderTrackingViewState extends ConsumerState<PreOrderTrackingView> {
               ],
             ),
           ],
+          // Never paid for, and not yet written off → let them finish paying.
+          if (order.awaitingPayment &&
+              !cancelled &&
+              order.status.toUpperCase() != 'DELIVERED') ...[
+            const SizedBox(height: 12),
+            _completePaymentCard(order),
+          ],
           if (order.otherOrders.isNotEmpty) ...[
             const SizedBox(height: 14),
             const Divider(height: 1, color: Sf.cream100),
@@ -425,6 +474,54 @@ class _PreOrderTrackingViewState extends ConsumerState<PreOrderTrackingView> {
         ),
       );
 
+  /// The amber "you never finished paying" block, with the button that actually
+  /// finishes it. Same palette as the confirmation screen's pending note, so the
+  /// two read as one story.
+  Widget _completePaymentCard(PreOrderTracked order) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFCEFD6),
+        borderRadius: BorderRadius.circular(Sf.radiusInput),
+        border: Border.all(color: const Color(0xFFF0D9A8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.schedule_rounded,
+                  size: 18, color: Color(0xFF9A6B00)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'This order has not been paid for, so the kitchen has not '
+                  'received it. It is held for 30 minutes — pay now to confirm it.',
+                  style:
+                      Sf.body(12.5, color: const Color(0xFF7A5300), height: 1.45),
+                ),
+              ),
+            ],
+          ),
+          if (_payError != null) ...[
+            const SizedBox(height: 10),
+            Text(_payError!, style: Sf.body(12, color: Sf.danger)),
+          ],
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: SfPrimaryButton(
+              label: 'Pay ${_money(order.total)} now',
+              loading: _paying,
+              onPressed: _paying ? null : () => _completePayment(order),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   String _paymentLabel(PreOrderTracked order) {
     switch (order.paymentStatus.toUpperCase()) {
       case 'COMPLETED':
@@ -432,7 +529,11 @@ class _PreOrderTrackingViewState extends ConsumerState<PreOrderTrackingView> {
       case 'REFUNDED':
         return 'Refunded';
       default:
-        return 'Pay later';
+        // A pay-online order the customer never finished paying for ALSO rests at
+        // PENDING — but it is not "Pay later". The shop cannot see it and it is
+        // cancelled after 30 minutes, so calling it "Pay later" promises a counter
+        // to pay at that will never exist.
+        return order.awaitingPayment ? 'Payment not completed' : 'Pay later';
     }
   }
 
