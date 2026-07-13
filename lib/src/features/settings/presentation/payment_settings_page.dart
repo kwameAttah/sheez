@@ -39,16 +39,14 @@ class _Editor extends ConsumerStatefulWidget {
 }
 
 class _EditorState extends ConsumerState<_Editor> {
-  late bool _enabled = widget.settings.onlinePayEnabled;
-  late bool _payOnDelivery = widget.settings.payOnDeliveryEnabled;
+  /// The per-type matrix, which is now the source of truth. The two master switches
+  /// are DERIVED from it by the server, so this page no longer edits them directly.
+  late final Map<Fulfillment, PaymentModes> _modes = {
+    ...widget.settings.storefrontPayments,
+  };
   bool _saving = false;
 
   PaymentSettings get _s => widget.settings;
-
-  @override
-  void dispose() {
-    super.dispose();
-  }
 
   void _toast(String msg, {bool error = false}) {
     if (!mounted) return;
@@ -58,7 +56,25 @@ class _EditorState extends ConsumerState<_Editor> {
     ));
   }
 
-  /// The owner's save: online-pay / pay-on-delivery / processing fee.
+  PaymentModes _for(Fulfillment f) =>
+      _modes[f] ?? const PaymentModes(online: true, payLater: true);
+
+  void _set(Fulfillment f, {bool? online, bool? payLater}) => setState(() {
+        _modes[f] = _for(f).copyWith(online: online, payLater: payLater);
+      });
+
+  /// Every order type that would be left with no way to pay.
+  List<Fulfillment> get _dead => Fulfillment.values
+      .where((f) => !_for(f).online && !_for(f).payLater)
+      .toList();
+
+  /// Every order type left on online-only. Those are the ones that break outright if
+  /// the payment account can't actually take money — the 2026-07-11 outage.
+  List<Fulfillment> get _onlineOnly => Fulfillment.values
+      .where((f) => _for(f).online && !_for(f).payLater)
+      .toList();
+
+  /// The owner's save: the payment-mode matrix.
   ///
   /// It deliberately does NOT touch the collecting account (own Paystack keys vs
   /// GoFoodBase's central gateway) — that moved to the System Console, because it
@@ -66,25 +82,37 @@ class _EditorState extends ConsumerState<_Editor> {
   /// checkout down. The server enforces this too: PUT /api/payment-settings/keys
   /// is SYSTEM_ADMIN-only.
   Future<void> _save() async {
-    // Keep at least one payment method on — mirrors the server invariant so the
-    // admin gets an instant, clear message instead of a 400.
-    if (!_enabled && !_payOnDelivery) {
+    // Mirror the server's invariants so the admin gets an instant, specific message
+    // instead of a 400. The server is still the authority — these are courtesies.
+    final dead = _dead;
+    if (dead.isNotEmpty) {
       _toast(
-        'Keep at least one payment method on — enable online payments or pay on delivery.',
+        '${dead.map((f) => f.label).join(', ')} would have no way to pay. '
+        'Keep at least one method on for every order type.',
         error: true,
       );
       return;
     }
+    final onlineOnly = _onlineOnly;
+    if (onlineOnly.isNotEmpty && !_s.onlinePaymentsReady) {
+      _toast(
+        'Online payment is the only method left for '
+        '${onlineOnly.map((f) => f.label).join(', ')}, but your payment account '
+        'cannot take payments yet.',
+        error: true,
+      );
+      return;
+    }
+
     setState(() => _saving = true);
     try {
       // The online processing fee is NOT sent: it is platform revenue (a surcharge on
       // the customer's bill) and moved to the System Console. The server rejects it
       // from a non-admin rather than silently dropping it, so sending it here would
       // make the owner's save fail outright.
-      await ref.read(paymentConfigRepositoryProvider).update(
-            onlinePayEnabled: _enabled,
-            payOnDeliveryEnabled: _payOnDelivery,
-          );
+      await ref
+          .read(paymentConfigRepositoryProvider)
+          .update(storefrontPayments: _modes);
       ref.invalidate(paymentSettingsProvider);
       _toast('Payment settings saved');
     } on ApiException catch (e) {
@@ -104,46 +132,24 @@ class _EditorState extends ConsumerState<_Editor> {
             Text('Payment methods', style: AppTypography.display(size: 18)),
             const SizedBox(height: 4),
             const Text(
-              'Choose how customers pay on your storefront. Keep at least one '
-              'method on so customers can always check out.',
+              'Choose how customers pay, for each kind of order. You can require '
+              'prepayment for delivery and still take cash at the counter. Keep at '
+              'least one method on for every order type.',
               style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
             ),
-            const SizedBox(height: 12),
-            AppCard(
-              child: SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Enable online payments (Paystack)'),
-                subtitle: Text(
-                  _s.onlinePaymentsReady
-                      ? 'Card / mobile money. Payment keys are configured below.'
-                      : 'Card / mobile money. Set up a payment account below first.',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                value: _enabled,
-                activeThumbColor: AppColors.brand500,
-                onChanged: (v) => setState(() => _enabled = v),
+            if (!_s.onlinePaymentsReady) ...[
+              const SizedBox(height: 12),
+              _notice(
+                'Your payment account cannot take online payments yet, so online '
+                'payment is unavailable. Set it up in the System Console.',
               ),
-            ),
+            ],
             const SizedBox(height: 12),
-            AppCard(
-              child: SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Accept pay on delivery / collection'),
-                subtitle: const Text(
-                  'Customers pay with cash or mobile money when they collect '
-                  '(delivery, pickup, or at the counter). Turn off to require '
-                  'online payment.',
-                  style: TextStyle(fontSize: 12),
-                ),
-                value: _payOnDelivery,
-                activeThumbColor: AppColors.brand500,
-                onChanged: (v) => setState(() => _payOnDelivery = v),
-              ),
-            ),
+            for (final f in Fulfillment.values) ...[
+              _fulfillmentCard(f),
+              const SizedBox(height: 12),
+            ],
             const SizedBox(height: 24),
-
-            const SizedBox(height: 24),
-
           ],
         ),
 
@@ -166,6 +172,88 @@ class _EditorState extends ConsumerState<_Editor> {
           ),
         ),
       ],
+    );
+  }
+
+  /// One order type, and the two ways it can be paid for. The pay-later switch is
+  /// named the way the customer sees it ("Pay on delivery" / "Pay at the counter"),
+  /// because that is what the admin is actually turning off.
+  Widget _fulfillmentCard(Fulfillment f) {
+    final m = _for(f);
+    final noneLeft = !m.online && !m.payLater;
+    // Online-only, with an account that can't take money, is the exact shape of the
+    // 2026-07-11 outage: the toggles look fine and the checkout takes nothing.
+    final brokenOnlineOnly = m.online && !m.payLater && !_s.onlinePaymentsReady;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, top: 4),
+            child: Text(f.label, style: AppTypography.display(size: 15)),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Pay online (Paystack)'),
+            subtitle: const Text(
+              'Card / mobile money, paid before the order is placed.',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: m.online,
+            activeThumbColor: AppColors.brand500,
+            onChanged: (v) => _set(f, online: v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(f.payLaterLabel),
+            subtitle: const Text(
+              'Cash or mobile money, paid when the customer gets the food.',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: m.payLater,
+            activeThumbColor: AppColors.brand500,
+            onChanged: (v) => _set(f, payLater: v),
+          ),
+          if (noneLeft) ...[
+            const SizedBox(height: 8),
+            _notice('${f.label} customers would have no way to pay.', error: true),
+          ] else if (brokenOnlineOnly) ...[
+            const SizedBox(height: 8),
+            _notice(
+              'Online is the only method left for ${f.label.toLowerCase()}, but your '
+              'payment account cannot take payments yet.',
+              error: true,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _notice(String text, {bool error = false}) {
+    final color = error ? AppColors.danger : AppColors.charcoal500;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            error ? Icons.error_outline_rounded : Icons.info_outline_rounded,
+            size: 16,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text, style: TextStyle(fontSize: 12, color: color)),
+          ),
+        ],
+      ),
     );
   }
 }

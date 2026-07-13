@@ -275,11 +275,16 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     final cart = ref.watch(storeCartProvider);
     final branding = ref.watch(storeBrandingProvider(widget.slug)).valueOrNull;
     final symbol = branding?.currencySymbol ?? '₵';
-    final canPayOnline = branding?.canPayOnline ?? false;
-    final canPayCash = branding?.canPayCash ?? true;
-    // A real payment choice is offered only when the tenant enables both methods.
+    // Payment modes are per fulfilment type: a store can require prepayment for delivery
+    // and still let a dine-in customer pay cash at the counter. So these depend on the
+    // order type currently selected, and change when the customer switches it.
+    final canPayOnline = branding?.canPayOnlineFor(_orderType) ?? false;
+    final canPayCash = branding?.canPayCashFor(_orderType) ?? true;
+    // A real payment choice is offered only when both methods are open to this type.
     final bothAvailable = canPayCash && canPayOnline;
-    // Online-only tenant whose Paystack keys aren't usable yet → nothing to pay with.
+    // Nothing to pay with (online-only type whose Paystack keys aren't usable yet).
+    // The server invariant makes this unreachable via settings, but a key can break
+    // after the fact — so the checkout still has to say something honest.
     final noPaymentMethod = !canPayCash && !canPayOnline;
     // Clamp the user's pick to what's actually offered (no setState in build).
     final selectedMethod = bothAvailable

@@ -229,7 +229,10 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
     return errors.isEmpty;
   }
 
-  Future<void> _placeOrder() async {
+  /// [payMethod] is the CLAMPED choice from build(), not the raw `_paymentMethod` —
+  /// this screen used to submit whatever radio happened to be selected, including a
+  /// cash option it rendered even for stores that accept no cash at all.
+  Future<void> _placeOrder(String payMethod) async {
     FocusScope.of(context).unfocus();
     setState(() => _submitError = null);
     if (!_validate()) return;
@@ -259,12 +262,12 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
         deliveryDate: _deliveryDate,
         couponCode: (_coupon?.valid ?? false) ? _coupon?.code : null,
         sessionId: ref.read(storeSessionIdProvider),
-        paymentMethod: _paymentMethod,
+        paymentMethod: payMethod,
       );
 
       if (!mounted) return;
 
-      if (_paymentMethod == PayMethod.paystack) {
+      if (payMethod == PayMethod.paystack) {
         final result = await StorefrontPaystack.pay(
           context,
           ref,
@@ -319,9 +322,24 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
           orElse: () => null,
         );
     final symbol = branding?.currencySymbol ?? '₵';
-    final canPayOnline = branding?.canPayOnline ?? false;
+    // A gift always ships to the receiver's address, so it pays by DELIVERY's rules —
+    // the same type the server checks it against.
+    //
+    // This screen used to read canPayOnline and NOTHING ELSE: it rendered a "Pay on
+    // delivery" option unconditionally, and defaulted to it. A store with cash switched
+    // off therefore showed its gift customers a payment method it could not accept, and
+    // the order died on the server's backstop with a hard 400.
+    final canPayOnline = branding?.canPayOnlineFor(StoreOrderType.delivery) ?? false;
+    final canPayCash = branding?.canPayCashFor(StoreOrderType.delivery) ?? true;
+    final bothAvailable = canPayOnline && canPayCash;
+    final noPaymentMethod = !canPayOnline && !canPayCash;
+    // Clamp to what is actually on offer (no setState in build), exactly as the main
+    // checkout does.
+    final selectedMethod = bothAvailable
+        ? _paymentMethod
+        : (canPayOnline ? PayMethod.paystack : PayMethod.cash);
 
-    final payLabel = _paymentMethod == PayMethod.paystack
+    final payLabel = selectedMethod == PayMethod.paystack
         ? 'Pay & place gift order'
         : 'Place gift order';
 
@@ -477,18 +495,27 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
               _summaryCard(symbol, brand),
               const SizedBox(height: 14),
 
-              // 6. Payment method
-              if (canPayOnline) ...[
+              // 6. Payment method — only offer a choice when both are actually open.
+              // With one method it's forced (see selectedMethod) and no picker shows;
+              // with none, ordering is disabled rather than sent to a certain 400.
+              if (bothAvailable) ...[
                 _paymentCard(),
                 const SizedBox(height: 14),
-              ] else
+              ] else if (canPayCash) ...[
                 _cashOnlyNote(),
+                const SizedBox(height: 14),
+              ] else if (noPaymentMethod) ...[
+                _noPaymentNote(),
+                const SizedBox(height: 14),
+              ],
 
               const SizedBox(height: 4),
               SfPrimaryButton(
-                label: payLabel,
+                label: noPaymentMethod ? 'Ordering unavailable' : payLabel,
                 loading: _placing,
-                onPressed: _placing ? null : _placeOrder,
+                onPressed: (_placing || noPaymentMethod)
+                    ? null
+                    : () => _placeOrder(selectedMethod),
               ),
             ],
           ),
@@ -779,6 +806,34 @@ class _GiftCheckoutState extends ConsumerState<GiftCheckout> {
             icon: Icons.lock_rounded,
             selected: _paymentMethod == PayMethod.paystack,
             onTap: () => setState(() => _paymentMethod = PayMethod.paystack),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Neither method is available — the store has cash off and its online payments are
+  /// not usable. Say so, and disable ordering, rather than take an order that cannot
+  /// be paid for.
+  Widget _noPaymentNote() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Sf.danger.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(Sf.radiusInput),
+        border: Border.all(color: Sf.danger.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.error_outline_rounded, size: 18, color: Sf.danger),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'This store cannot take gift payments right now. Please try again later '
+              'or contact the store directly.',
+              style: Sf.body(12.5, color: Sf.ink600, height: 1.4),
+            ),
           ),
         ],
       ),

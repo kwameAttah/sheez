@@ -137,6 +137,23 @@ class MenuResponse {
 // Branding & features
 // ---------------------------------------------------------------------------
 
+/// What one fulfilment type can be paid with. `payLater` is the cash /
+/// mobile-money-on-collection option the checkout labels "Pay on delivery" /
+/// "Pay on pickup" / "Pay at the counter" depending on the type.
+class PaymentModes {
+  const PaymentModes({required this.online, required this.payLater});
+
+  final bool online;
+  final bool payLater;
+
+  /// An absent entry means ENABLED — a store whose settings predate per-type payment
+  /// modes sends no matrix at all, and must keep behaving exactly as it did.
+  factory PaymentModes.fromJson(Map<String, dynamic>? j) => PaymentModes(
+        online: j?['online'] != false,
+        payLater: j?['payLater'] != false,
+      );
+}
+
 class StoreBranding {
   const StoreBranding({
     required this.name,
@@ -150,6 +167,7 @@ class StoreBranding {
     this.paystackPublicKey,
     this.onlineProcessingFeePercent = 0,
     this.payOnDeliveryEnabled = true,
+    this.storefrontPayments = const {},
   });
 
   final String name;
@@ -172,18 +190,34 @@ class StoreBranding {
   final bool paystackGatewayEnabled;
   final String? paystackPublicKey;
 
-  /// Whether the storefront offers pay-on-delivery / collection (cash). Default
-  /// true; only an explicit admin opt-out disables it.
+  /// Whether the storefront offers pay-on-delivery / collection (cash) AT ALL — the
+  /// store-wide master. Default true; only an explicit admin opt-out disables it.
+  /// Prefer [canPayCashFor]: a store can accept cash for pickup but not for delivery.
   final bool payOnDeliveryEnabled;
 
-  /// Online payment is offered only when enabled AND a public key exists —
-  /// mirrors the web storefront's `onlinePayEnabled && paystackPublicKey`.
+  /// What each fulfilment type can be paid with, keyed `DELIVERY` / `PICKUP` /
+  /// `DINE_IN`. Empty when the server predates per-type modes — every lookup then
+  /// falls back to the masters, which is exactly the old behaviour.
+  final Map<String, PaymentModes> storefrontPayments;
+
+  /// The masters, for the paths that have no fulfilment type of their own (the gift
+  /// flow, and any older screen). Online also needs a usable public key — mirrors the
+  /// web storefront's `onlinePayEnabled && paystackPublicKey`.
   bool get canPayOnline =>
       onlinePayEnabled &&
       (paystackPublicKey != null && paystackPublicKey!.isNotEmpty);
-
-  /// Whether cash / pay-on-collection is offered at checkout.
   bool get canPayCash => payOnDeliveryEnabled;
+
+  /// Whether [type] can be paid online. The server has already folded key-readiness
+  /// into the matrix, but we still require a public key — without one there is nothing
+  /// to open a checkout with.
+  bool canPayOnlineFor(StoreOrderType type) =>
+      (storefrontPayments[type.wire]?.online ?? onlinePayEnabled) &&
+      (paystackPublicKey != null && paystackPublicKey!.isNotEmpty);
+
+  /// Whether [type] can be paid on collection (cash / momo on the day).
+  bool canPayCashFor(StoreOrderType type) =>
+      storefrontPayments[type.wire]?.payLater ?? payOnDeliveryEnabled;
 
   factory StoreBranding.fromJson(Map<String, dynamic> json) => StoreBranding(
         name: (json['name'] ?? 'Store').toString(),
@@ -199,6 +233,14 @@ class StoreBranding {
         onlineProcessingFeePercent:
             (json['onlineProcessingFeePercent'] as num?)?.toDouble() ?? 0,
         payOnDeliveryEnabled: json['payOnDeliveryEnabled'] != false,
+        storefrontPayments: switch (json['storefrontPayments']) {
+          final Map<String, dynamic> m => {
+              for (final e in m.entries)
+                e.key: PaymentModes.fromJson(e.value as Map<String, dynamic>?),
+            },
+          // Older server → no matrix → every lookup falls back to the masters.
+          _ => const <String, PaymentModes>{},
+        },
       );
 }
 

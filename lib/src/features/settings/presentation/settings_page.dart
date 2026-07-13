@@ -437,7 +437,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                             ),
                             SizedBox(height: 2),
                             Text(
-                              'Accept online payments (Paystack) & manage keys',
+                              'How customers pay, for each kind of order',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: AppColors.charcoal500,
