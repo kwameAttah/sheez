@@ -1,38 +1,56 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../pre_orders/data/pre_orders_models.dart';
+import '../../pre_orders/data/pre_orders_repository.dart';
 import '../data/payment_config_repository.dart';
 
-/// Admin config for accepting online payments (Paystack):
-///   - the online-pay enable switch,
-///   - the collecting account: the tenant's OWN Paystack keys, or GoFoodBase's
-///     CENTRAL gateway (which enables the automatic-payout sweep),
-///   - the online processing fee (%) added to the customer's charge.
+/// The single home for HOW customers pay this store:
+///   - the storefront, per fulfilment type (delivery / pickup / dine-in),
+///   - link-only pre-orders, when that module is on.
+///
+/// Deliberately NOT here: the collecting account (own Paystack keys vs GoFoodBase's
+/// central gateway) and the online processing fee. Both decide whose bank account the
+/// money lands in, and both are SYSTEM_ADMIN-only in the System Console.
 class PaymentSettingsPage extends ConsumerWidget {
   const PaymentSettingsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = ref.watch(paymentSettingsProvider);
+    // Pre-order payment options live in a different doc, behind a different route and a
+    // different permission (private_orders.manage). Only load them when the module is
+    // actually entitled — otherwise the request 404s and there is nothing to configure.
+    final entitled = ref.watch(privateOrderingEntitledProvider);
+    final preOrder =
+        entitled ? ref.watch(preOrdersConfigProvider) : const AsyncValue<PrivateOrderingConfig?>.data(null);
+
     return Scaffold(
       appBar: AppBar(title: const Text('Payments')),
       body: AsyncValueView<PaymentSettings>(
         value: status,
         onRetry: () => ref.invalidate(paymentSettingsProvider),
-        data: (s) => _Editor(settings: s),
+        data: (s) => _Editor(
+          settings: s,
+          // A pre-order config that is still loading (or failed) simply doesn't render
+          // its section — it must never block the storefront settings from being edited.
+          preOrder: preOrder.valueOrNull,
+        ),
       ),
     );
   }
 }
 
 class _Editor extends ConsumerStatefulWidget {
-  const _Editor({required this.settings});
+  const _Editor({required this.settings, this.preOrder});
   final PaymentSettings settings;
+  final PrivateOrderingConfig? preOrder;
 
   @override
   ConsumerState<_Editor> createState() => _EditorState();
@@ -44,6 +62,15 @@ class _EditorState extends ConsumerState<_Editor> {
   late final Map<Fulfillment, PaymentModes> _modes = {
     ...widget.settings.storefrontPayments,
   };
+
+  /// Pre-order payment options. Held separately because they live in a different doc
+  /// behind a different route — and only PUT when the admin actually touches them, so
+  /// a save that only changed the storefront can't 403 on a permission this admin may
+  /// not hold, and can't clobber the config from a stale draft.
+  late bool _preOrderPayLater = widget.preOrder?.payLaterEnabled ?? true;
+  late bool _preOrderOnline = widget.preOrder?.onlinePayEnabled ?? false;
+  bool _preOrderDirty = false;
+
   bool _saving = false;
 
   PaymentSettings get _s => widget.settings;
@@ -104,6 +131,15 @@ class _EditorState extends ConsumerState<_Editor> {
       return;
     }
 
+    // Pre-orders carry the same "don't strand the customer" rule, in their own config.
+    if (_preOrderDirty && !_preOrderPayLater && !_preOrderOnline) {
+      _toast(
+        'Keep at least one pre-order payment option on — pay later or online payment.',
+        error: true,
+      );
+      return;
+    }
+
     setState(() => _saving = true);
     try {
       // The online processing fee is NOT sent: it is platform revenue (a surcharge on
@@ -113,6 +149,18 @@ class _EditorState extends ConsumerState<_Editor> {
       await ref
           .read(paymentConfigRepositoryProvider)
           .update(storefrontPayments: _modes);
+
+      // Second doc, second route, second permission — and only touched if the admin
+      // actually changed it. Sending only these two keys means an unrelated pre-order
+      // setting (refund policy, checkout form) can never be overwritten from here.
+      if (_preOrderDirty) {
+        await ref.read(preOrdersRepositoryProvider).updateConfig({
+          'payLaterEnabled': _preOrderPayLater,
+          'onlinePayEnabled': _preOrderOnline,
+        });
+        ref.invalidate(preOrdersConfigProvider);
+      }
+
       ref.invalidate(paymentSettingsProvider);
       _toast('Payment settings saved');
     } on ApiException catch (e) {
@@ -148,6 +196,21 @@ class _EditorState extends ConsumerState<_Editor> {
             for (final f in Fulfillment.values) ...[
               _fulfillmentCard(f),
               const SizedBox(height: 12),
+            ],
+
+            // Pre-orders are a separate flow with their own payment options; they used
+            // to be configured on a different screen entirely, which meant "how my
+            // customers pay" lived in two unrelated places.
+            if (widget.preOrder != null) ...[
+              const SizedBox(height: 12),
+              Text('Pre-orders', style: AppTypography.display(size: 18)),
+              const SizedBox(height: 4),
+              const Text(
+                'How customers pay on your link-only pre-order pages.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+              ),
+              const SizedBox(height: 12),
+              _preOrderCard(),
             ],
             const SizedBox(height: 24),
           ],
@@ -225,6 +288,52 @@ class _EditorState extends ConsumerState<_Editor> {
               'payment account cannot take payments yet.',
               error: true,
             ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Pre-order payment options. Same two questions as the storefront, but they live in
+  /// their own config doc (`settings/private_ordering`) behind their own permission, so
+  /// they are only PUT when actually changed.
+  Widget _preOrderCard() {
+    final noneLeft = !_preOrderPayLater && !_preOrderOnline;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Pay online (Paystack)'),
+            subtitle: const Text(
+              'Also needs online payment on for the storefront above.',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: _preOrderOnline,
+            activeThumbColor: AppColors.brand500,
+            onChanged: (v) => setState(() {
+              _preOrderOnline = v;
+              _preOrderDirty = true;
+            }),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Pay later'),
+            subtitle: const Text(
+              'Customers pre-order now and pay on delivery or pickup.',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: _preOrderPayLater,
+            activeThumbColor: AppColors.brand500,
+            onChanged: (v) => setState(() {
+              _preOrderPayLater = v;
+              _preOrderDirty = true;
+            }),
+          ),
+          if (noneLeft) ...[
+            const SizedBox(height: 8),
+            _notice('Pre-order customers would have no way to pay.', error: true),
           ],
         ],
       ),

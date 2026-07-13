@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
@@ -64,24 +65,14 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       );
       return;
     }
-    // Keep at least one payment option on — mirrors the server invariant so the
-    // admin gets an instant, clear message instead of a 400.
-    if (!_draft.payLaterEnabled && !_draft.onlinePayEnabled) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-              'Keep at least one payment option on — allow pay later or online payment.'),
-          backgroundColor: AppColors.danger,
-        ),
-      );
-      return;
-    }
     setState(() => _saving = true);
     try {
+      // payLaterEnabled / onlinePayEnabled are DELIBERATELY not sent. They are owned by
+      // Settings → Payments now, and the server patches only the keys it receives — so
+      // omitting them means saving a refund policy here can never silently rewrite the
+      // payment options from a draft that was loaded before someone changed them.
       await ref.read(preOrdersRepositoryProvider).updateConfig({
         'enabled': _draft.enabled,
-        'payLaterEnabled': _draft.payLaterEnabled,
-        'onlinePayEnabled': _draft.onlinePayEnabled,
         'refundPolicy': _draft.refundPolicy.toJson(),
         'checkoutForm': _draft.checkoutForm.toJson(),
         'notifications': _draft.notifications
@@ -129,21 +120,22 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             _masterToggleCard(),
             const SizedBox(height: 16),
 
-            // ── Payment options ────────────────────────────────────────────
+            // Payment options moved to Settings → Payments, so that "how my customers
+            // pay" is answered in ONE place instead of two unrelated screens. This page
+            // no longer sends those fields either (see _save), so editing anything here
+            // can never overwrite them from a stale draft.
             _section('Payment options', null, [
-              _switchTile(
-                title: 'Allow pay later',
-                subtitle: 'Customers can place a pre-order and pay on delivery '
-                    'or pickup.',
-                value: _draft.payLaterEnabled,
-                onChanged: (v) => _update(_draft.copyWith(payLaterEnabled: v)),
-              ),
-              _switchTile(
-                title: 'Allow online payment (Paystack)',
-                subtitle: 'Also needs online payments switched on with Paystack '
-                    'keys under Settings → Payments.',
-                value: _draft.onlinePayEnabled,
-                onChanged: (v) => _update(_draft.copyWith(onlinePayEnabled: v)),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.account_balance_wallet_outlined),
+                title: const Text('Moved to Settings → Payments'),
+                subtitle: Text(
+                  'Pay later: ${_draft.payLaterEnabled ? 'on' : 'off'}   ·   '
+                  'Online payment: ${_draft.onlinePayEnabled ? 'on' : 'off'}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.go('/settings/payments'),
               ),
             ]),
             const SizedBox(height: 16),

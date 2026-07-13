@@ -38,7 +38,8 @@ class CheckoutSheet extends ConsumerStatefulWidget {
 }
 
 class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
-  PaymentMethod _method = PaymentMethod.cash;
+  /// Seeded from the tenant's `posDefaultPayment` in initState — see the note there.
+  late PaymentMethod _method;
   final _tendered = TextEditingController();
   final _custName = TextEditingController();
   final _custPhone = TextEditingController();
@@ -56,6 +57,14 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   @override
   void initState() {
     super.initState();
+    // Open on the method most of this shop's money actually comes in as.
+    //
+    // `posDefaultPayment` has been editable in Settings, saved to Firestore and seeded
+    // onto every new tenant for a long time — and read by nobody. The sheet hardcoded
+    // Cash, so an admin could set "Default payment: Mobile Money", get a success toast,
+    // and watch the POS open on Cash forever. Read it here, once, at open.
+    _method = ref.read(storeSettingsProvider).valueOrNull?.posDefaultPayment ??
+        PaymentMethod.cash;
     _tendered.text = widget.total.toStringAsFixed(2);
   }
 
@@ -382,6 +391,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     final settings = ref.watch(storeSettingsProvider).valueOrNull;
     final showCustomer = settings?.posShowCustomer ?? false;
     final splitEnabled = settings?.posShowSplitPayment ?? false;
+    final showMethod = settings?.posShowPaymentMethod ?? true;
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -428,20 +438,26 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
           if (_splitMode)
             ..._splitSection()
           else ...[
-            const Text('Payment method',
-                style: TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final m in PaymentMethod.values)
-                  ChoiceChip(
-                    label: Text(m.label),
-                    selected: _method == m,
-                    onSelected: (_) => setState(() => _method = m),
-                  ),
-              ],
-            ),
+            // Hidden when the tenant turns "Show payment method" off — a shop that only
+            // ever takes one kind of money doesn't want the tap. The sale is still
+            // recorded against `_method`, which is their configured default. (This
+            // switch has been in Settings all along, wired to nothing.)
+            if (showMethod) ...[
+              const Text('Payment method',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final m in PaymentMethod.values)
+                    ChoiceChip(
+                      label: Text(m.label),
+                      selected: _method == m,
+                      onSelected: (_) => setState(() => _method = m),
+                    ),
+                ],
+              ),
+            ],
             if (_method == PaymentMethod.cash) ...[
               const SizedBox(height: 16),
               TextField(

@@ -396,7 +396,14 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
   // Pre-select what the customer actually chose; the cashier can still override.
   late OrderType _fulfillment = widget.order.orderType ?? OrderType.dineIn;
   String? _tableId;
-  PaymentMethod _method = PaymentMethod.cash;
+
+  /// How the money actually arrived. The customer only chose "pay on collection" — they
+  /// never said WHETHER it would be cash, momo or card — so this opens on the shop's
+  /// configured default rather than always Cash. (`posDefaultPayment` was editable in
+  /// Settings and read by nothing until now.)
+  late PaymentMethod _method =
+      ref.read(storeSettingsProvider).valueOrNull?.posDefaultPayment ??
+          PaymentMethod.cash;
   late final TextEditingController _tendered = TextEditingController(
     text: widget.order.total.toStringAsFixed(2),
   );
@@ -482,6 +489,8 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
   @override
   Widget build(BuildContext context) {
     final showFulfillment = !kitchenOn && !order.isPaid;
+    final showMethod =
+        ref.watch(storeSettingsProvider).valueOrNull?.posShowPaymentMethod ?? true;
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.7,
@@ -601,20 +610,24 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
           ],
 
           if (!order.isPaid) ...[
-            const SizedBox(height: 20),
-            Text('Payment', style: AppTypography.display(size: 16)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final m in PaymentMethod.values)
-                  ChoiceChip(
-                    label: Text(m.label),
-                    selected: _method == m,
-                    onSelected: (_) => setState(() => _method = m),
-                  ),
-              ],
-            ),
+            // Same rule as the register: a shop that only takes one kind of money can
+            // hide the picker, and the sale records their default.
+            if (showMethod) ...[
+              const SizedBox(height: 20),
+              Text('Payment', style: AppTypography.display(size: 16)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final m in PaymentMethod.values)
+                    ChoiceChip(
+                      label: Text(m.label),
+                      selected: _method == m,
+                      onSelected: (_) => setState(() => _method = m),
+                    ),
+                ],
+              ),
+            ],
             if (_method == PaymentMethod.cash) ...[
               const SizedBox(height: 12),
               TextField(
