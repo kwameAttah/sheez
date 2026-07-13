@@ -106,21 +106,66 @@ class PayoutBalance {
       );
 }
 
+/// Can the platform's central Paystack account actually fund this shop's next
+/// payout? Transfers spend the central Paystack BALANCE (`source: 'balance'`)
+/// and Paystack debits its GH₵1 momo fee on top, so `available` must cover
+/// `pending + fee` or the transfer is rejected outright.
+///
+/// Platform staff only — the server sends `null` to shop owners, because this is
+/// the platform's own money across every tenant.
+class PayoutGatewayStatus {
+  const PayoutGatewayStatus({
+    required this.availableCents,
+    required this.currency,
+    required this.requiredCents,
+    required this.funded,
+    required this.blocked,
+    required this.readable,
+  });
+
+  final int availableCents;
+  final String currency;
+  final int requiredCents;
+  final bool funded;
+
+  /// Money is owed, a sweep is due, and the gateway cannot cover it.
+  final bool blocked;
+
+  /// False when Paystack could not be reached — show nothing rather than a lie.
+  final bool readable;
+
+  factory PayoutGatewayStatus.fromJson(Map<String, dynamic> j) => PayoutGatewayStatus(
+        availableCents: (j['availableCents'] as num?)?.toInt() ?? 0,
+        currency: (j['currency'] ?? 'GHS').toString(),
+        requiredCents: (j['requiredCents'] as num?)?.toInt() ?? 0,
+        funded: j['funded'] == true,
+        blocked: j['blocked'] == true,
+        readable: j['readable'] == true,
+      );
+}
+
 class PayoutStatus {
   const PayoutStatus({
     required this.config,
     required this.balance,
     required this.collectsCentrally,
+    this.gateway,
   });
 
   final PayoutConfig config;
   final PayoutBalance balance;
   final bool collectsCentrally;
 
+  /// Null for shop owners (the server withholds it) and on older responses.
+  final PayoutGatewayStatus? gateway;
+
   factory PayoutStatus.fromJson(Map<String, dynamic> j) => PayoutStatus(
         config: PayoutConfig.fromJson(j['config'] as Map<String, dynamic>),
         balance: PayoutBalance.fromJson(j['balance'] as Map<String, dynamic>),
         collectsCentrally: j['collectsCentrally'] == true,
+        gateway: j['gateway'] is Map<String, dynamic>
+            ? PayoutGatewayStatus.fromJson(j['gateway'] as Map<String, dynamic>)
+            : null,
       );
 }
 

@@ -171,6 +171,7 @@ class _EditorState extends ConsumerState<_Editor> {
   bool _checkingTransfers = false;
   String? _transferResult;
   bool _transferOk = false;
+  String? _transferSeverity;
 
   bool _retrying = false;
   String? _retryResult;
@@ -214,6 +215,7 @@ class _EditorState extends ConsumerState<_Editor> {
     setState(() {
       _checkingTransfers = true;
       _transferResult = null;
+      _transferSeverity = null; // else the previous run's amber sits next to the spinner
     });
     try {
       final r = await ref
@@ -222,6 +224,7 @@ class _EditorState extends ConsumerState<_Editor> {
       if (mounted) {
         setState(() {
           _transferOk = r.ok;
+          _transferSeverity = r.severity;
           _transferResult = r.message;
         });
       }
@@ -229,11 +232,54 @@ class _EditorState extends ConsumerState<_Editor> {
       if (mounted) {
         setState(() {
           _transferOk = false;
+          _transferSeverity = 'error';
           _transferResult = e.message;
         });
       }
     } finally {
       if (mounted) setState(() => _checkingTransfers = false);
+    }
+  }
+
+  /// "This shop is owed money and the platform's gateway cannot send it."
+  ///
+  /// Null unless that is actually true, so the banner appears only when there is
+  /// something to act on. Platform staff only — `gateway` is null for owners.
+  String? _blockedBanner() {
+    final g = widget.status.gateway;
+    if (g == null || !g.readable || !g.blocked) return null;
+    final pending = widget.status.balance.pendingCents;
+    // Derive the fee from what the server actually required, rather than hard-coding
+    // it — otherwise a change to TRANSFER_FEE_CENTS server-side would make this line
+    // contradict the requiredCents printed in the same sentence.
+    final feeCents = g.requiredCents - pending;
+    return 'Payouts are BLOCKED. The central Paystack balance is ${_money(g.availableCents)}, but this '
+        "shop's next payout needs ${_money(g.requiredCents)} "
+        '(${_money(pending)} + ${_money(feeCents)} Paystack transfer fee). '
+        'No money is at risk — the balance keeps accruing and goes out automatically once the gateway is '
+        'funded. Paystack Ghana auto-settles collections to the bank by default: ask support@paystack.com to '
+        'switch the central business to "Manual payouts", or top the balance up.';
+  }
+
+  /// The probe answers TWO questions and `ok` only carries one of them.
+  ///
+  /// An empty Paystack balance rejects the probe on balance rather than on
+  /// permission, which proves Transfers are enabled — `ok: true` — while being the
+  /// exact state in which every payout fails. So when the server says
+  /// `severity: 'warning'`, render amber, never the green tick that hid this for a
+  /// day. Endpoints that send no severity fall back to the old ok/not-ok colours.
+  ({IconData icon, Color color}) _severityStyle(String? severity, bool ok) {
+    switch (severity) {
+      case 'warning':
+        return (icon: Icons.warning_amber_rounded, color: AppColors.warning);
+      case 'error':
+        return (icon: Icons.error_outline_rounded, color: AppColors.danger);
+      case 'ok':
+        return (icon: Icons.check_circle_rounded, color: AppColors.success);
+      default:
+        return ok
+            ? (icon: Icons.check_circle_rounded, color: AppColors.success)
+            : (icon: Icons.error_outline_rounded, color: AppColors.danger);
     }
   }
 
@@ -266,16 +312,28 @@ class _EditorState extends ConsumerState<_Editor> {
                         color: AppColors.charcoal500,
                       ),
                     ),
-                    if (_transferResult != null) ...[
+                    // Standing warning: money is owed and the gateway cannot send it.
+                    // Shown without needing to press anything — the whole point is
+                    // that this condition used to be invisible.
+                    if (_blockedBanner() case final String blocked) ...[
                       const SizedBox(height: 10),
                       _banner(
-                        icon: _transferOk
-                            ? Icons.check_circle_rounded
-                            : Icons.error_outline_rounded,
-                        color: _transferOk
-                            ? AppColors.success
-                            : AppColors.danger,
-                        text: _transferResult!,
+                        icon: Icons.account_balance_rounded,
+                        color: AppColors.warning,
+                        text: blocked,
+                      ),
+                    ],
+                    if (_transferResult != null) ...[
+                      const SizedBox(height: 10),
+                      Builder(
+                        builder: (_) {
+                          final s = _severityStyle(_transferSeverity, _transferOk);
+                          return _banner(
+                            icon: s.icon,
+                            color: s.color,
+                            text: _transferResult!,
+                          );
+                        },
                       ),
                     ],
                     if (_retryResult != null) ...[
@@ -823,13 +881,26 @@ class _HistorySection extends ConsumerWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${p.network} · ${p.phone}'
-                                '${p.failureReason != null ? ' · ${p.failureReason}' : ''}',
+                                '${p.network} · ${p.phone}',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: AppColors.charcoal500,
                                 ),
                               ),
+                              // Its own line, in danger red. Glued onto the
+                              // destination in muted grey, "Your balance is not
+                              // enough to fulfil this request" read like metadata
+                              // rather than the reason the shop was not paid.
+                              if (p.failureReason != null) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  p.failureReason!,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.danger,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
