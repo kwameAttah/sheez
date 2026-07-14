@@ -432,53 +432,65 @@ class _EditorState extends ConsumerState<_Editor> {
               const SizedBox(height: 20),
             ],
 
-            // Balance. The two numbers the shop actually cares about: what is coming,
-            // and what has been paid so far.
+            // Balance.
+            //
+            // The SHOP gets one number: what it is owed. That is the only figure it
+            // can act on, and a page with one number on it cannot be misread. Staff
+            // get the lifetime total and the next-sweep instant too, because they are
+            // the ones answering "why hasn't this shop been paid?".
             AppCard(
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _stat(
-                          _isPlatformStaff ? 'Pending balance' : 'To be sent',
-                          _money(widget.status.balance.pendingCents),
+              child: _isPlatformStaff
+                  ? Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _stat(
+                                'Pending balance',
+                                _money(widget.status.balance.pendingCents),
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 34,
+                              color: AppColors.charcoal200,
+                            ),
+                            Expanded(
+                              child: _stat(
+                                'Paid out (lifetime)',
+                                _money(widget.status.balance.lifetimePaidCents),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      Container(width: 1, height: 34, color: AppColors.charcoal200),
-                      Expanded(
-                        child: _stat(
-                          _isPlatformStaff ? 'Paid out (lifetime)' : 'Total paid out',
-                          _money(widget.status.balance.lifetimePaidCents),
+                        const SizedBox(height: 14),
+                        const Divider(height: 1, color: AppColors.charcoal200),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.schedule_rounded,
+                              size: 16,
+                              color: AppColors.charcoal500,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _nextPayoutLabel(),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppColors.charcoal500,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                  // Next payout — the question every shop owner actually asks.
-                  const SizedBox(height: 14),
-                  const Divider(height: 1, color: AppColors.charcoal200),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.schedule_rounded,
-                        size: 16,
-                        color: AppColors.charcoal500,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _nextPayoutLabel(),
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: AppColors.charcoal500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                      ],
+                    )
+                  : _stat(
+                      'Pending payment',
+                      _money(widget.status.balance.pendingCents),
+                    ),
             ),
             const SizedBox(height: 24),
 
@@ -536,9 +548,10 @@ class _EditorState extends ConsumerState<_Editor> {
             const SizedBox(height: 24),
 
             // Whether payouts run at all is the platform's call: it is what turns the
-            // sweep on against GoFoodBase's own Paystack balance. So the owner gets a
-            // read-only answer to "am I being paid?" rather than a switch they cannot
-            // flip — the only thing they set on this page is the account above.
+            // sweep on against GoFoodBase's own Paystack balance. The owner sees none
+            // of it — not even a read-only "payouts are ON" line. Their page is three
+            // things: what they are owed, where it is sent, and what has been sent.
+            // Anything else is a lever they cannot pull or a status they cannot act on.
             if (_isPlatformStaff) ...[
               Text('Schedule', style: AppTypography.display(size: 18)),
               const SizedBox(height: 12),
@@ -556,21 +569,6 @@ class _EditorState extends ConsumerState<_Editor> {
                       ? (v) => setState(() => _enabled = v)
                       : null,
                 ),
-              ),
-              const SizedBox(height: 12),
-            ] else ...[
-              _banner(
-                icon: _enabled
-                    ? Icons.check_circle_rounded
-                    : Icons.info_outline_rounded,
-                color: _enabled ? AppColors.success : AppColors.charcoal500,
-                text: _enabled
-                    ? 'Automatic payouts are ON. GoFoodBase sets how often you are paid.'
-                    : _hasMomo
-                    ? 'Automatic payouts are OFF. GoFoodBase turns them on once your '
-                          'payout account is verified.'
-                    : 'Automatic payouts are OFF. Add the mobile-money account above '
-                          'and GoFoodBase will turn them on for you.',
               ),
               const SizedBox(height: 12),
             ],
