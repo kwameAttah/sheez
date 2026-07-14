@@ -29,12 +29,26 @@ import '../data/payout_repository.dart';
 /// /api/payout/config` is SYSTEM_ADMIN-gated to match, so an owner cannot reach it
 /// even by hand.
 ///
-/// [PayoutSettingsView] is the body, so the System Console can host it as a tab;
-/// [PayoutSettingsPage] wraps it for the /settings/payouts route, where an owner
-/// gets the account form and nothing else. `_isPlatformStaff` below is what draws
-/// the line in the UI; the server draws it again, and that one is the boundary.
+/// The split is by SURFACE, not by who is logged in.
+///
+/// * `/settings/payouts` ([PayoutSettingsPage]) is the SHOP's page: the pending
+///   balance, the payout account, and the payout history. That is the whole of it,
+///   for everyone — a platform admin opening a shop's own page should see the shop's
+///   page, not a control panel.
+/// * System console → Payouts ([PayoutSettingsView] with `showPlatformControls`) is
+///   where the levers live: the Paystack readiness probe, the enable switch, the
+///   cadence, the fee, the minimum, and every failed attempt.
+///
+/// One widget serves both. `showPlatformControls` picks the surface; the role check
+/// in `_isPlatformStaff` is kept as a second gate so the levers can never render for
+/// a non-admin. The server draws the same line and that one is the real boundary:
+/// `PUT /api/payout/config` and `POST /api/payout/run-now` are SYSTEM_ADMIN-gated,
+/// while `POST /api/payout/momo` — the shop's own account — is not.
 class PayoutSettingsView extends ConsumerWidget {
-  const PayoutSettingsView({super.key});
+  const PayoutSettingsView({super.key, this.showPlatformControls = false});
+
+  /// True only on the System console tab. Off everywhere else, including for admins.
+  final bool showPlatformControls;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,7 +56,8 @@ class PayoutSettingsView extends ConsumerWidget {
     return AsyncValueView<PayoutStatus>(
       value: status,
       onRetry: () => ref.invalidate(payoutStatusProvider),
-      data: (s) => _Editor(status: s),
+      data: (s) =>
+          _Editor(status: s, showPlatformControls: showPlatformControls),
     );
   }
 }
@@ -52,12 +67,11 @@ class PayoutSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Open to the shop owner: the payout account is THEIR mobile-money number and
-    // THEIR money, so they must be able to add it — and fix it when the number
-    // changes. The view renders only their half (account, balance, history); the
-    // schedule, fee, minimum, enable switch and platform Paystack ops are hidden and
-    // are SYSTEM_ADMIN-gated server-side, so this page can only ever change what is
-    // theirs. Platform staff get the full version on the System console instead.
+    // The shop's own page — pending balance, payout account, payout history — and
+    // nothing else, whoever is looking at it. The platform's controls are NOT here;
+    // they are on the System console. Note the payout account stays editable: it is
+    // the shop's own mobile-money number, and `POST /api/payout/momo` is the one
+    // write an owner may make.
     return Scaffold(
       appBar: AppBar(title: const Text('Payouts')),
       body: const PayoutSettingsView(),
@@ -74,8 +88,9 @@ const _networks = <(String, String)>[
 ];
 
 class _Editor extends ConsumerStatefulWidget {
-  const _Editor({required this.status});
+  const _Editor({required this.status, required this.showPlatformControls});
   final PayoutStatus status;
+  final bool showPlatformControls;
 
   @override
   ConsumerState<_Editor> createState() => _EditorState();
@@ -102,18 +117,24 @@ class _EditorState extends ConsumerState<_Editor> {
   bool get _canUse => widget.status.collectsCentrally;
   bool get _hasMomo => _config.momo != null;
 
-  /// The shop owner's ONE control here is the payout account — the momo destination
-  /// its money is transferred to, which is the shop's own bank detail. Everything
-  /// that decides how much of the shop's money the platform keeps and how often it
-  /// moves — whether payouts run at all, the schedule, the fee, the minimum — is the
-  /// platform's, and is set from the System console. Owners still SEE what is theirs:
-  /// their balance and their payout history.
+  /// Whether to render the platform's controls (Paystack probe, schedule, cadence,
+  /// fee, minimum, Save).
   ///
-  /// The server draws the same line (PUT /api/payout/config is SYSTEM_ADMIN-gated;
-  /// POST /api/payout/momo is not), so this is the matching UX, not the boundary.
+  /// Gated on the SURFACE first, then the role. `/settings/payouts` is the SHOP's
+  /// page — what it is owed, where that money goes, and what has been sent — and it
+  /// stays that way no matter who is looking at it, because platform staff opening a
+  /// shop's own page should see the shop's page. The levers live in exactly one
+  /// place: System console → Payouts.
+  ///
+  /// The role check stays as the second half of the AND, so the platform controls can
+  /// never render for a non-admin even if a future caller passes the flag by mistake.
+  /// The server draws the same line and that one is the real boundary (PUT
+  /// /api/payout/config and POST /api/payout/run-now are SYSTEM_ADMIN-gated; POST
+  /// /api/payout/momo, the shop's own account, is not).
   bool get _isPlatformStaff =>
+      widget.showPlatformControls &&
       ref.watch(authControllerProvider).valueOrNull?.user?.role ==
-      UserRole.systemAdmin;
+          UserRole.systemAdmin;
 
   @override
   void dispose() {
@@ -488,7 +509,7 @@ class _EditorState extends ConsumerState<_Editor> {
                       ],
                     )
                   : _stat(
-                      'Pending payment',
+                      'Pending balance',
                       _money(widget.status.balance.pendingCents),
                     ),
             ),
@@ -556,18 +577,24 @@ class _EditorState extends ConsumerState<_Editor> {
               Text('Schedule', style: AppTypography.display(size: 18)),
               const SizedBox(height: 12),
               AppCard(
-                child: SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Enable automatic payouts'),
-                  subtitle: const Text(
-                    'Off by default. The shop needs a mobile-money number on file first.',
-                    style: TextStyle(fontSize: 12),
+                // AppCard is a DecoratedBox, and a ListTile paints its ink splashes
+                // on the nearest Material ancestor — so without this the card's own
+                // background swallows them (and Flutter asserts about it in debug).
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Enable automatic payouts'),
+                    subtitle: const Text(
+                      'Off by default. The shop needs a mobile-money number on file first.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    value: _enabled,
+                    activeThumbColor: AppColors.brand500,
+                    onChanged: (_canUse && _hasMomo)
+                        ? (v) => setState(() => _enabled = v)
+                        : null,
                   ),
-                  value: _enabled,
-                  activeThumbColor: AppColors.brand500,
-                  onChanged: (_canUse && _hasMomo)
-                      ? (v) => setState(() => _enabled = v)
-                      : null,
                 ),
               ),
               const SizedBox(height: 12),

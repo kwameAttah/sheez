@@ -82,7 +82,11 @@ class SystemConsolePage extends ConsumerWidget {
               // Automatic payouts moves money OUT of the platform's Paystack
               // balance and sets the platform fee, so it belongs with the payment
               // configuration here — not on the shop owner's Settings page.
-              PayoutSettingsView(),
+              //
+              // This is the ONLY place `showPlatformControls` is turned on. The same
+              // widget on /settings/payouts renders the shop's view (balance, account,
+              // history) for everyone, admins included.
+              PayoutSettingsView(showPlatformControls: true),
               // Branch setup is tenant provisioning, like the feature flags above:
               // turning multi-branch on (and PER_BRANCH stock especially) rewires
               // the POS money path, so it is done FOR a shop, not BY one. This is
