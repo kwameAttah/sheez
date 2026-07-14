@@ -456,51 +456,56 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               ),
 
               // The shop's own money: what is coming, what has been paid, when the
-              // next one lands, and the momo number it all goes to. Platform staff
-              // don't get this tile: everything they'd come here for (whether payouts
-              // run, the schedule, the fee, the minimum) is on the System console's
-              // Payouts tab, and this would just be the same page twice.
-              if (!isPlatformStaff) ...[
-                const SizedBox(height: 16),
-                InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => context.go('/settings/payouts'),
-                  child: AppCard(
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.account_balance_wallet_rounded,
-                          color: AppColors.brand600,
-                        ),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Payouts',
-                                style: TextStyle(fontWeight: FontWeight.w600),
+              // next one lands, and the momo account it all goes to.
+              //
+              // Shown to platform staff as well as owners. It used to be
+              // owner-only, on the reasoning that staff have the System console's
+              // Payouts tab and this would be the same page twice — but a tile that
+              // silently vanishes for the person configuring the feature just reads
+              // as "the payouts page is missing". Staff land on the staff version of
+              // the page (the same widget, switching on role), so nothing is
+              // duplicated and nothing is leaked; it is a shortcut, not a second UI.
+              const SizedBox(height: 16),
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => context.go('/settings/payouts'),
+                child: AppCard(
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.account_balance_wallet_rounded,
+                        color: AppColors.brand600,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Payouts',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              isPlatformStaff
+                                  ? 'Balance, payout history and the momo account money is sent to'
+                                  : 'What you have been paid, what is still coming, and the momo account it goes to',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.charcoal500,
                               ),
-                              SizedBox(height: 2),
-                              Text(
-                                'What you have been paid, what is still coming, and the momo account it goes to',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.charcoal500,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: AppColors.charcoal400,
-                        ),
-                      ],
-                    ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.charcoal400,
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
               const SizedBox(height: 16),
               InkWell(
                 borderRadius: BorderRadius.circular(20),
