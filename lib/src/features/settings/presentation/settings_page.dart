@@ -455,11 +455,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 ),
               ),
 
-              // The shop's payout ACCOUNT — the momo number its money is sent to —
-              // is the shop's own bank detail, so the owner keeps this. Platform
-              // staff don't: everything they'd come here for (whether payouts run,
-              // the schedule, the fee, the minimum) is on the System console's
-              // Payouts tab, and this tile would just be the same page twice.
+              // The shop's own money: what is coming, what has been paid, when the
+              // next one lands, and the momo number it all goes to. Platform staff
+              // don't get this tile: everything they'd come here for (whether payouts
+              // run, the schedule, the fee, the minimum) is on the System console's
+              // Payouts tab, and this would just be the same page twice.
               if (!isPlatformStaff) ...[
                 const SizedBox(height: 16),
                 InkWell(
@@ -478,12 +478,12 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Payout account',
+                                'Payouts',
                                 style: TextStyle(fontWeight: FontWeight.w600),
                               ),
                               SizedBox(height: 2),
                               Text(
-                                'The mobile-money account your online takings are sent to',
+                                'What you have been paid, what is still coming, and the momo account it goes to',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: AppColors.charcoal500,

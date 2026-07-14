@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../models/enums.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../system/data/system_repository.dart';
+import '../application/payout_schedule.dart';
 import '../data/payout_repository.dart';
 
 /// Automatic Payouts — ONE view, TWO audiences, split by who owns the field.
@@ -57,7 +59,7 @@ class PayoutSettingsPage extends ConsumerWidget {
     // are SYSTEM_ADMIN-gated server-side, so this page can only ever change what is
     // theirs. Platform staff get the full version on the System console instead.
     return Scaffold(
-      appBar: AppBar(title: const Text('Payout account')),
+      appBar: AppBar(title: const Text('Payouts')),
       body: const PayoutSettingsView(),
     );
   }
@@ -430,22 +432,50 @@ class _EditorState extends ConsumerState<_Editor> {
               const SizedBox(height: 20),
             ],
 
-            // Balance
+            // Balance. The two numbers the shop actually cares about: what is coming,
+            // and what has been paid so far.
             AppCard(
-              child: Row(
+              child: Column(
                 children: [
-                  Expanded(
-                    child: _stat(
-                      'Pending balance',
-                      _money(widget.status.balance.pendingCents),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _stat(
+                          _isPlatformStaff ? 'Pending balance' : 'To be sent',
+                          _money(widget.status.balance.pendingCents),
+                        ),
+                      ),
+                      Container(width: 1, height: 34, color: AppColors.charcoal200),
+                      Expanded(
+                        child: _stat(
+                          _isPlatformStaff ? 'Paid out (lifetime)' : 'Total paid out',
+                          _money(widget.status.balance.lifetimePaidCents),
+                        ),
+                      ),
+                    ],
                   ),
-                  Container(width: 1, height: 34, color: AppColors.charcoal200),
-                  Expanded(
-                    child: _stat(
-                      'Paid out (lifetime)',
-                      _money(widget.status.balance.lifetimePaidCents),
-                    ),
+                  // Next payout — the question every shop owner actually asks.
+                  const SizedBox(height: 14),
+                  const Divider(height: 1, color: AppColors.charcoal200),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.schedule_rounded,
+                        size: 16,
+                        color: AppColors.charcoal500,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _nextPayoutLabel(),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.charcoal500,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -642,7 +672,7 @@ class _EditorState extends ConsumerState<_Editor> {
               const SizedBox(height: 24),
             ],
 
-            const _HistorySection(),
+            _HistorySection(isPlatformStaff: _isPlatformStaff),
           ],
         ),
 
@@ -686,6 +716,11 @@ class _EditorState extends ConsumerState<_Editor> {
       Text(value, style: AppTypography.display(size: 20)),
     ],
   );
+
+  /// See [payoutScheduleLabel] — computed from the live schedule, not from the
+  /// server's stored (and routinely stale) `nextSweepAt`.
+  String _nextPayoutLabel() =>
+      payoutScheduleLabel(_config, widget.status.balance);
 
   Widget _banner({
     required IconData icon,
@@ -833,7 +868,17 @@ class _MomoFormState extends ConsumerState<_MomoForm> {
 }
 
 class _HistorySection extends ConsumerWidget {
-  const _HistorySection();
+  const _HistorySection({required this.isPlatformStaff});
+
+  /// Failed and reversed attempts are hidden from the SHOP.
+  ///
+  /// A failure here is a platform problem (the gateway was unfunded, or Paystack
+  /// has not approved us for transfers) and the shop's money is never at risk — it
+  /// is restored to the pending balance and goes out on the next run. Showing the
+  /// owner a wall of red FAILED rows quoting Paystack at her would alarm her about
+  /// something she cannot act on and has not lost. She sees what was sent and what
+  /// is still coming; platform staff see every attempt, on the System console.
+  final bool isPlatformStaff;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -841,7 +886,10 @@ class _HistorySection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Recent payouts', style: AppTypography.display(size: 18)),
+        Text(
+          isPlatformStaff ? 'Recent payouts' : 'Payout history',
+          style: AppTypography.display(size: 18),
+        ),
         const SizedBox(height: 12),
         history.when(
           loading: () => const Center(
@@ -854,11 +902,16 @@ class _HistorySection extends ConsumerWidget {
             'Could not load payout history',
             style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
           ),
-          data: (items) {
+          data: (all) {
+            final items = isPlatformStaff
+                ? all
+                : all.where((p) => p.status != 'FAILED' && p.status != 'REVERSED').toList();
             if (items.isEmpty) {
-              return const Text(
-                'No payouts yet.',
-                style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+              return Text(
+                isPlatformStaff
+                    ? 'No payouts yet.'
+                    : "No payouts yet — your first one will appear here once it's sent.",
+                style: const TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
               );
             }
             return Column(
@@ -887,11 +940,26 @@ class _HistorySection extends ConsumerWidget {
                                   color: AppColors.charcoal500,
                                 ),
                               ),
+                              // WHEN. A payout the shop cannot date is a payout she
+                              // cannot reconcile against her momo statement. Show the
+                              // moment it actually landed (settledAt) for a completed
+                              // one, and when it was started for anything still moving.
+                              if (_when(p) case final String stamp) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  stamp,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.charcoal500,
+                                  ),
+                                ),
+                              ],
                               // Its own line, in danger red. Glued onto the
                               // destination in muted grey, "Your balance is not
                               // enough to fulfil this request" read like metadata
                               // rather than the reason the shop was not paid.
-                              if (p.failureReason != null) ...[
+                              // Staff-only — see the note on `isPlatformStaff`.
+                              if (isPlatformStaff && p.failureReason != null) ...[
                                 const SizedBox(height: 2),
                                 Text(
                                   p.failureReason!,
@@ -905,7 +973,7 @@ class _HistorySection extends ConsumerWidget {
                           ),
                         ),
                         Text(
-                          p.status,
+                          _statusLabel(p.status),
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
@@ -923,6 +991,27 @@ class _HistorySection extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  /// "Paid 14 Jul, 4:40 AM" once it has settled; otherwise when it was started.
+  /// Null when Firestore has not stamped a timestamp yet (a row mid-write).
+  String? _when(PayoutEntry p) {
+    if (p.status == 'SUCCESS' && p.settledAt != null) {
+      return 'Paid ${Formatters.smartDate(p.settledAt!)}';
+    }
+    if (p.createdAt != null) return Formatters.smartDate(p.createdAt!);
+    return null;
+  }
+
+  /// The shop reads this, so say it in her words. PENDING does not mean "stuck",
+  /// it means the money has left and Paystack is confirming it.
+  String _statusLabel(String s) {
+    if (isPlatformStaff) return s;
+    return switch (s) {
+      'SUCCESS' => 'PAID',
+      'PENDING' => 'SENDING',
+      _ => s,
+    };
   }
 
   Color _statusColor(String s) => switch (s) {
