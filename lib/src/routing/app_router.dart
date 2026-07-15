@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/config/app_config.dart';
 import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/change_password_page.dart';
 import '../features/audit/application/page_view_auditor.dart';
@@ -100,9 +101,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // restored), hold on the splash instead of flashing /login, and remember
       // where we were headed so the splash can return there once auth resolves.
       // Exception: the public landing (`/`) looks the same regardless of auth,
-      // so render it immediately rather than gating it behind the splash.
+      // so render it immediately rather than gating it behind the splash —
+      // but NOT on a custom domain, where the shared landing must never flash;
+      // there the root holds on the splash and resolves to /login or /dashboard.
       if (auth.isLoading && !auth.hasValue) {
-        if (onRoot) return null;
+        if (onRoot && !AppConfig.isCustomHost) return null;
         return '/splash?from=${Uri.encodeComponent(state.uri.toString())}';
       }
 
@@ -114,9 +117,13 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final onLogin = loc == '/login';
       final onChange = loc == '/change-password';
 
-      // Public landing page: signed-in users skip it and go to their dashboard;
-      // everyone else sees it.
-      if (onRoot) return loggedIn ? '/dashboard' : null;
+      // Public landing page: signed-in users skip it and go to their dashboard.
+      // On a tenant's custom domain (white-label) the shared goFoodBase landing
+      // must never render — the bare root goes straight to the login page.
+      if (onRoot) {
+        if (loggedIn) return '/dashboard';
+        return AppConfig.isCustomHost ? '/login' : null;
+      }
 
       if (!loggedIn) return onLogin ? null : '/login';
       if (mustChange) return onChange ? null : '/change-password';

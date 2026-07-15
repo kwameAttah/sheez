@@ -63,6 +63,32 @@ class AppConfig {
   static String preOrderUrl(String slug, String token, {String? customHost}) =>
       '${_publicBase(customHost)}/p/$slug/$token';
 
+  /// Hosts that serve the shared multi-tenant app (not a tenant's own domain).
+  static const Set<String> _firstPartyHosts = {
+    'gofoodbasev2.web.app',
+    'gofoodbasev2.firebaseapp.com',
+    'gofoodbase.web.app',
+    'gofoodbase.firebaseapp.com',
+    'localhost',
+    '127.0.0.1',
+  };
+
+  /// True when the web app is served from a tenant's custom domain
+  /// (white-label, e.g. `app.acme.com`). On a custom host the shared goFoodBase
+  /// landing page must never render — the router sends the bare root to /login
+  /// instead. Firebase preview channels (`*.web.app` / `*.firebaseapp.com`)
+  /// count as first-party; always false on native (no document origin).
+  static bool get isCustomHost {
+    if (!kIsWeb) return false;
+    final host = Uri.base.host.toLowerCase();
+    if (host.isEmpty) return false;
+    if (_firstPartyHosts.contains(host)) return false;
+    if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
+      return false;
+    }
+    return true;
+  }
+
   /// Base URL for the hirobase-admin portal's tenant API (subscription +
   /// invoices + Paystack). Includes the `/api/v1/tenant` suffix. The portal
   /// verifies the tenant's GoFoodBase Firebase ID token, so the same Firebase
