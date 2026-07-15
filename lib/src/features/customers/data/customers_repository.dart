@@ -142,6 +142,14 @@ class CustomersRepository {
           parse: (d) => CustomerGroup.fromJson(d as Map<String, dynamic>));
 
   Future<void> deleteGroup(String id) => _api.delete('/customer-groups/$id');
+
+  /// Bulk-adds existing customers to [groupId] (idempotent per customer).
+  /// Returns how many customer records were written.
+  Future<int> addCustomersToGroup(String groupId, List<String> customerIds) =>
+      _api.post<int>('/customer-groups/$groupId/members',
+          body: {'customerIds': customerIds},
+          parse: (d) =>
+              ((d as Map<String, dynamic>?)?['added'] as num?)?.toInt() ?? 0);
 }
 
 final customersRepositoryProvider = Provider<CustomersRepository>(
@@ -180,3 +188,14 @@ final customerTiersProvider = FutureProvider.autoDispose<List<CustomerTier>>(
 final customerGroupsProvider = FutureProvider.autoDispose<List<CustomerGroup>>(
   (ref) => ref.watch(customersRepositoryProvider).listGroups(),
 );
+
+/// Whether the customer list is in multi-select mode (checkboxes shown). Kept
+/// separate from [customerSelectionProvider] so the mode can be on with nothing
+/// selected yet.
+final customerSelectionModeProvider =
+    StateProvider.autoDispose<bool>((ref) => false);
+
+/// Ids of customers currently multi-selected for a bulk action (e.g. add to a
+/// group). Held apart from the paginated list so a selection can span pages.
+final customerSelectionProvider =
+    StateProvider.autoDispose<Set<String>>((ref) => const <String>{});

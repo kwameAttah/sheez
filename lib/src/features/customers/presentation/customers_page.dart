@@ -45,14 +45,24 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
     });
   }
 
+  /// Enter or leave multi-select. Leaving always clears the current selection so
+  /// a stale set can't linger behind the (hidden) checkboxes.
+  void _toggleSelectionMode(bool on) {
+    ref.read(customerSelectionModeProvider.notifier).state = on;
+    if (!on) ref.read(customerSelectionProvider.notifier).state = const {};
+  }
+
   @override
   Widget build(BuildContext context) {
+    final selectionMode = ref.watch(customerSelectionModeProvider);
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(context),
-        icon: const Icon(Icons.person_add_alt_rounded),
-        label: const Text('Customer'),
-      ),
+      floatingActionButton: selectionMode
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _edit(context),
+              icon: const Icon(Icons.person_add_alt_rounded),
+              label: const Text('Customer'),
+            ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, c) {
@@ -72,15 +82,26 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                                 style: AppTypography.display(size: 26)),
                           ),
                           IconButton(
-                            tooltip: 'Customer groups',
-                            icon: const Icon(Icons.sell_outlined),
-                            onPressed: () => context.push('/customers/groups'),
+                            tooltip: selectionMode
+                                ? 'Cancel selection'
+                                : 'Select multiple',
+                            icon: Icon(selectionMode
+                                ? Icons.close_rounded
+                                : Icons.checklist_rounded),
+                            onPressed: () => _toggleSelectionMode(!selectionMode),
                           ),
-                          IconButton(
-                            tooltip: 'Bulk import',
-                            icon: const Icon(Icons.upload_file_rounded),
-                            onPressed: () => showCustomerImportSheet(context),
-                          ),
+                          if (!selectionMode) ...[
+                            IconButton(
+                              tooltip: 'Customer groups',
+                              icon: const Icon(Icons.sell_outlined),
+                              onPressed: () => context.push('/customers/groups'),
+                            ),
+                            IconButton(
+                              tooltip: 'Bulk import',
+                              icon: const Icon(Icons.upload_file_rounded),
+                              onPressed: () => showCustomerImportSheet(context),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -101,6 +122,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                         onTap: (c) => _showProfile(context, c),
                       ),
                     ),
+                    const _SelectionBar(),
                     const _Pager(),
                   ],
                 ),
@@ -401,25 +423,281 @@ class _Pager extends ConsumerWidget {
   }
 }
 
-class _CustomerTile extends StatelessWidget {
+/// Contextual bar shown while multi-selecting: how many are picked, a shortcut
+/// to select the whole page, and the bulk "Add to group" action. Hidden unless
+/// selection mode is on.
+class _SelectionBar extends ConsumerWidget {
+  const _SelectionBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(customerSelectionModeProvider)) {
+      return const SizedBox.shrink();
+    }
+    final count = ref.watch(customerSelectionProvider.select((s) => s.length));
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.cream100)),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              count == 0 ? 'None selected' : '$count selected',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _selectPage(ref),
+            child: const Text('Select page'),
+          ),
+          const SizedBox(width: 6),
+          FilledButton.icon(
+            onPressed: count == 0 ? null : () => _addToGroup(context, ref),
+            icon: const Icon(Icons.sell_outlined, size: 18),
+            label: const Text('Add to group'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Add every customer on the current page to the selection.
+  void _selectPage(WidgetRef ref) {
+    final page = ref.read(customersListProvider).valueOrNull;
+    if (page == null) return;
+    ref.read(customerSelectionProvider.notifier).state = {
+      ...ref.read(customerSelectionProvider),
+      for (final c in page.items) c.id,
+    };
+  }
+
+  Future<void> _addToGroup(BuildContext context, WidgetRef ref) async {
+    final ids = ref.read(customerSelectionProvider);
+    if (ids.isEmpty) return;
+    final groupId = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _GroupPickerSheet(customerCount: ids.length),
+    );
+    if (groupId == null || !context.mounted) return;
+    try {
+      final added = await ref
+          .read(customersRepositoryProvider)
+          .addCustomersToGroup(groupId, ids.toList());
+      ref.read(customerSelectionProvider.notifier).state = const {};
+      ref.read(customerSelectionModeProvider.notifier).state = false;
+      ref.invalidate(customersListProvider);
+      ref.invalidate(customerGroupsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Added $added ${added == 1 ? 'customer' : 'customers'} to the group.',
+            ),
+          ),
+        );
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+}
+
+/// Bottom sheet to pick which group the selected customers join — an existing
+/// group, or a new one created inline. Pops the chosen group id.
+class _GroupPickerSheet extends ConsumerWidget {
+  const _GroupPickerSheet({required this.customerCount});
+  final int customerCount;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final groups = ref.watch(customerGroupsProvider);
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Add to group',
+                          style: AppTypography.display(size: 20)),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$customerCount ${customerCount == 1 ? 'customer' : 'customers'} selected',
+                        style: const TextStyle(
+                            fontSize: 12.5, color: AppColors.charcoal500),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Icons.add_rounded, color: AppColors.brand600),
+            title: const Text('New group',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            onTap: () => _createAndPick(context, ref),
+          ),
+          Flexible(
+            child: groups.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(20),
+                child: SkeletonLines(lines: 3),
+              ),
+              error: (_, __) => const Padding(
+                padding: EdgeInsets.all(20),
+                child: Text('Could not load groups.',
+                    style: TextStyle(color: AppColors.danger)),
+              ),
+              data: (list) => list.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.fromLTRB(20, 8, 20, 20),
+                      child: Text(
+                        'No groups yet — create one above.',
+                        style: TextStyle(
+                            fontSize: 13, color: AppColors.charcoal500),
+                      ),
+                    )
+                  : ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      children: [
+                        for (final g in list)
+                          ListTile(
+                            leading: const Icon(Icons.sell_outlined,
+                                color: AppColors.charcoal400),
+                            title: Text(g.name),
+                            subtitle: Text(
+                              '${g.customerCount ?? 0} ${(g.customerCount ?? 0) == 1 ? 'member' : 'members'}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onTap: () => Navigator.pop(context, g.id),
+                          ),
+                      ],
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _createAndPick(BuildContext context, WidgetRef ref) async {
+    final name = await _promptGroupName(context);
+    if (name == null || name.trim().isEmpty || !context.mounted) return;
+    try {
+      final group = await ref
+          .read(customersRepositoryProvider)
+          .createGroup(name: name.trim());
+      ref.invalidate(customerGroupsProvider);
+      if (context.mounted) Navigator.pop(context, group.id);
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+}
+
+Future<String?> _promptGroupName(BuildContext context) {
+  final controller = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('New group'),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(labelText: 'Group name'),
+        onSubmitted: (v) => Navigator.pop(ctx, v),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, controller.text),
+          child: const Text('Create'),
+        ),
+      ],
+    ),
+  );
+}
+
+class _CustomerTile extends ConsumerWidget {
   const _CustomerTile({required this.customer, required this.onTap});
   final Customer customer;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selectionMode = ref.watch(customerSelectionModeProvider);
+    // Only re-render this tile when its own membership flips, not on every toggle.
+    final selected = ref.watch(
+        customerSelectionProvider.select((s) => s.contains(customer.id)));
+
+    void toggle() {
+      final next = {...ref.read(customerSelectionProvider)};
+      if (!next.add(customer.id)) next.remove(customer.id);
+      ref.read(customerSelectionProvider.notifier).state = next;
+    }
+
+    void enterSelectingThis() {
+      ref.read(customerSelectionModeProvider.notifier).state = true;
+      ref.read(customerSelectionProvider.notifier).state = {
+        ...ref.read(customerSelectionProvider),
+        customer.id,
+      };
+    }
+
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
+      onTap: selectionMode ? toggle : onTap,
+      onLongPress: selectionMode ? null : enterSelectingThis,
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: selected ? AppColors.brand50 : Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.cream100),
+          border: Border.all(
+              color: selected ? AppColors.brand500 : AppColors.cream100),
         ),
         child: Row(
           children: [
+            if (selectionMode) ...[
+              Checkbox(
+                value: selected,
+                onChanged: (_) => toggle(),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              const SizedBox(width: 6),
+            ],
             CircleAvatar(
               backgroundColor: AppColors.brand50,
               child: Text(
