@@ -180,6 +180,7 @@ class _CampaignsTab extends ConsumerWidget {
                           style: const TextStyle(fontWeight: FontWeight.w600)),
                     ),
                     StatusChip(c.status.label, tone: _tone(c.status)),
+                    _actionsMenu(context, ref, c),
                   ]),
                   const SizedBox(height: 6),
                   Text(c.message,
@@ -311,19 +312,114 @@ class _CampaignsTab extends ConsumerWidget {
     }
   }
 
+  /// Overflow menu on each campaign card: Edit (drafts only) and Delete (any
+  /// campaign that never went out). Hidden entirely once a campaign is sending or
+  /// has sent, when neither action is allowed.
+  Widget _actionsMenu(BuildContext context, WidgetRef ref, SmsCampaign c) {
+    final canEdit = c.status == SmsCampaignStatus.draft;
+    // Mirrors the server guard: only draft/scheduled/cancelled campaigns (which
+    // own no sms_messages) can be deleted. Sent/sending ones keep their history.
+    final canDelete = c.status == SmsCampaignStatus.draft ||
+        c.status == SmsCampaignStatus.scheduled ||
+        c.status == SmsCampaignStatus.cancelled;
+    if (!canEdit && !canDelete) return const SizedBox.shrink();
+
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.more_vert_rounded,
+          size: 20, color: AppColors.charcoal500),
+      tooltip: 'Campaign actions',
+      onSelected: (v) {
+        if (v == 'edit') _edit(context, ref, c);
+        if (v == 'delete') _delete(context, ref, c);
+      },
+      itemBuilder: (_) => [
+        if (canEdit)
+          const PopupMenuItem(
+            value: 'edit',
+            child: Row(children: [
+              Icon(Icons.edit_outlined, size: 18, color: AppColors.charcoal600),
+              SizedBox(width: 10),
+              Text('Edit'),
+            ]),
+          ),
+        if (canDelete)
+          const PopupMenuItem(
+            value: 'delete',
+            child: Row(children: [
+              Icon(Icons.delete_outline_rounded,
+                  size: 18, color: AppColors.danger),
+              SizedBox(width: 10),
+              Text('Delete', style: TextStyle(color: AppColors.danger)),
+            ]),
+          ),
+      ],
+    );
+  }
+
   Future<void> _create(BuildContext context, WidgetRef ref) async {
     final outcome = await showCampaignComposer(context);
-    if (outcome == null || !context.mounted) return;
+    if (!context.mounted) return;
+    _applyOutcome(context, ref, outcome);
+  }
 
+  Future<void> _edit(BuildContext context, WidgetRef ref, SmsCampaign c) async {
+    final outcome = await showCampaignComposer(context, campaign: c);
+    if (!context.mounted) return;
+    _applyOutcome(context, ref, outcome);
+  }
+
+  /// Refreshes the list after the composer closes — and, for a send, the wallet
+  /// and dashboard too (a send debits the wallet, so those are now stale) — then
+  /// bounces to the Wallet tab when the user chose to top up.
+  void _applyOutcome(
+      BuildContext context, WidgetRef ref, CampaignOutcome? outcome) {
+    if (outcome == null) return;
     ref.invalidate(smsCampaignsProvider);
     if (outcome == CampaignOutcome.sent) {
-      // A send debits the wallet, so the balance on screen is now stale.
       ref.invalidate(smsWalletProvider);
       ref.invalidate(smsWalletTxnsProvider);
       ref.invalidate(smsDashboardProvider);
     }
     if (outcome == CampaignOutcome.topUp) {
       DefaultTabController.of(context).animateTo(_kWalletTabIndex);
+    }
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref, SmsCampaign c) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete campaign?'),
+        content: Text(
+          '“${c.name}” will be permanently deleted. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref.read(smsRepositoryProvider).deleteCampaign(c.id);
+      ref.invalidate(smsCampaignsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('“${c.name}” deleted.')),
+        );
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     }
   }
 }
@@ -492,7 +588,7 @@ class _TemplatesTab extends ConsumerWidget {
     final templates = ref.watch(smsTemplatesProvider);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _create(context, ref),
+        onPressed: () => _openEditor(context, ref),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Template'),
       ),
@@ -521,10 +617,17 @@ class _TemplatesTab extends ConsumerWidget {
                           style: const TextStyle(fontWeight: FontWeight.w600)),
                     ),
                     StatusChip(t.type.label, tone: StatusTone.neutral),
-                    if (!t.isSystem)
+                    if (!t.isSystem) ...[
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined,
+                            size: 20, color: AppColors.charcoal500),
+                        tooltip: 'Edit',
+                        onPressed: () => _openEditor(context, ref, template: t),
+                      ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline_rounded,
                             size: 20, color: AppColors.danger),
+                        tooltip: 'Delete',
                         onPressed: () async {
                           await ref
                               .read(smsRepositoryProvider)
@@ -532,6 +635,7 @@ class _TemplatesTab extends ConsumerWidget {
                           ref.invalidate(smsTemplatesProvider);
                         },
                       ),
+                    ],
                   ]),
                   const SizedBox(height: 4),
                   Text(t.content,
@@ -546,13 +650,17 @@ class _TemplatesTab extends ConsumerWidget {
     );
   }
 
-  Future<void> _create(BuildContext context, WidgetRef ref) async {
-    final name = TextEditingController();
-    final content = TextEditingController();
+  /// Create a new template, or edit an existing one when [template] is given.
+  /// Same dialog either way — it just starts pre-filled and saves via update.
+  Future<void> _openEditor(BuildContext context, WidgetRef ref,
+      {SmsTemplate? template}) async {
+    final isEdit = template != null;
+    final name = TextEditingController(text: template?.name ?? '');
+    final content = TextEditingController(text: template?.content ?? '');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('New template'),
+        title: Text(isEdit ? 'Edit template' : 'New template'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -578,10 +686,18 @@ class _TemplatesTab extends ConsumerWidget {
         ],
       ),
     );
-    if (ok != true || name.text.trim().isEmpty) return;
+    if (ok != true) return;
+    final trimmedName = name.text.trim();
+    final trimmedContent = content.text.trim();
+    if (trimmedName.isEmpty || trimmedContent.isEmpty) return;
     try {
-      await ref.read(smsRepositoryProvider).createTemplate(
-          name: name.text.trim(), content: content.text.trim());
+      final repo = ref.read(smsRepositoryProvider);
+      if (template != null) {
+        await repo.updateTemplate(template.id,
+            name: trimmedName, content: trimmedContent);
+      } else {
+        await repo.createTemplate(name: trimmedName, content: trimmedContent);
+      }
       ref.invalidate(smsTemplatesProvider);
     } on ApiException catch (e) {
       if (context.mounted) {

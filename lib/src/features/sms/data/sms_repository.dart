@@ -121,6 +121,17 @@ class SmsRepository {
           body: {'name': name, 'content': content, 'type': type.wire},
           parse: (d) => SmsTemplate.fromJson(d as Map<String, dynamic>));
 
+  /// Edits a template's name and/or message. The server 409s if [name] collides
+  /// with another template. Sends only the provided fields.
+  Future<SmsTemplate> updateTemplate(String id,
+          {String? name, String? content}) =>
+      _api.put<SmsTemplate>('/sms/templates/$id',
+          body: {
+            if (name != null) 'name': name,
+            if (content != null) 'content': content,
+          },
+          parse: (d) => SmsTemplate.fromJson(d as Map<String, dynamic>));
+
   Future<void> deleteTemplate(String id) => _api.delete('/sms/templates/$id');
 
   // ---- segments ----
@@ -154,6 +165,31 @@ class SmsRepository {
               'scheduledAt': scheduledAt.toUtc().toIso8601String(),
           },
           parse: (d) => SmsCampaign.fromJson(d as Map<String, dynamic>));
+
+  /// Edits a DRAFT campaign's content (name, message, audience, coupon). The
+  /// server rejects edits to any campaign that has left DRAFT. Pass a null
+  /// [couponId] to detach the coupon. Scheduling is a separate step
+  /// ([scheduleCampaign]) — a plain update sets a send time but leaves the
+  /// campaign a DRAFT, which would never actually send.
+  Future<SmsCampaign> updateCampaign(
+    String id, {
+    required String name,
+    required String message,
+    required List<String> segmentIds,
+    String? couponId,
+  }) =>
+      _api.put<SmsCampaign>('/sms/campaigns/$id',
+          body: {
+            'name': name,
+            'message': message,
+            'segmentIds': segmentIds,
+            'couponId': couponId,
+          },
+          parse: (d) => SmsCampaign.fromJson(d as Map<String, dynamic>));
+
+  /// Deletes a campaign that never went out (draft / scheduled / cancelled). The
+  /// server refuses to delete one that is sending or has already sent.
+  Future<void> deleteCampaign(String id) => _api.delete('/sms/campaigns/$id');
 
   /// Authoritative pre-send recipient/parts/cost preview + wallet balance.
   /// Used by the Send confirmation to show the bill and block on insufficient

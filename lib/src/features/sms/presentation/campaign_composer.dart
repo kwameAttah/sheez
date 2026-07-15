@@ -5,6 +5,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -15,6 +16,8 @@ import '../../../models/coupon.dart';
 import '../../../models/enums.dart';
 import '../../../models/sms.dart';
 import '../../coupons/data/coupons_repository.dart';
+import '../../pre_orders/data/pre_orders_models.dart';
+import '../../pre_orders/data/pre_orders_repository.dart';
 import '../../settings/data/settings_repository.dart';
 import '../data/sms_repository.dart';
 import 'merge_tags.dart';
@@ -35,6 +38,20 @@ final _campaignCouponsProvider =
   return page.items.where((c) => c.status == CouponStatus.active).toList();
 });
 
+/// Active private-ordering links this store can point customers to, so the
+/// "Order link" tag can offer them alongside the main storefront link. Empty
+/// unless the Pre-Orders module is BOTH entitled (platform feature) AND switched
+/// on (tenant toggle) — a store without private ordering simply gets the store
+/// link, and the fetch is skipped rather than 403-ing.
+final _campaignOrderLinksProvider =
+    FutureProvider.autoDispose<List<PrivateLink>>((ref) async {
+  if (!ref.watch(privateOrderingEntitledProvider)) return const [];
+  final config = await ref.watch(preOrdersConfigProvider.future);
+  if (!config.enabled) return const [];
+  final links = await ref.watch(preOrdersLinksProvider.future);
+  return links.where((l) => l.isActive).toList();
+});
+
 /// What the composer did, so the caller knows whether to refresh the wallet too.
 ///
 /// [topUp] means the user bailed out to go and top up: the composer cannot switch
@@ -42,13 +59,18 @@ final _campaignCouponsProvider =
 /// reports the intent and the Campaigns tab does the navigating.
 enum CampaignOutcome { draft, scheduled, sent, topUp }
 
-/// Opens the campaign composer. Returns what was created, or null if dismissed.
-Future<CampaignOutcome?> showCampaignComposer(BuildContext context) {
+/// Opens the campaign composer. Pass an existing [campaign] to edit it (only
+/// drafts are editable); omit it to compose a new one. Returns what the composer
+/// committed, or null if dismissed.
+Future<CampaignOutcome?> showCampaignComposer(
+  BuildContext context, {
+  SmsCampaign? campaign,
+}) {
   if (MediaQuery.sizeOf(context).width >= _kWideBreakpoint) {
     return showDialog<CampaignOutcome>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const _ComposerDialog(),
+      builder: (_) => _ComposerDialog(campaign: campaign),
     );
   }
   return showModalBottomSheet<CampaignOutcome>(
@@ -59,15 +81,17 @@ Future<CampaignOutcome?> showCampaignComposer(BuildContext context) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (_) => const FractionallySizedBox(
+    builder: (_) => FractionallySizedBox(
       heightFactor: 0.94,
-      child: CampaignComposer(wide: false),
+      child: CampaignComposer(wide: false, campaign: campaign),
     ),
   );
 }
 
 class _ComposerDialog extends StatelessWidget {
-  const _ComposerDialog();
+  const _ComposerDialog({this.campaign});
+
+  final SmsCampaign? campaign;
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +103,7 @@ class _ComposerDialog extends StatelessWidget {
       child: SizedBox(
         width: math.min(1120, size.width - 48),
         height: math.min(820, size.height - 48),
-        child: const CampaignComposer(wide: true),
+        child: CampaignComposer(wide: true, campaign: campaign),
       ),
     );
   }
@@ -94,9 +118,12 @@ class _ComposerDialog extends StatelessWidget {
 /// what the wallet is left with — and Send stays disabled until the wallet
 /// actually covers it.
 class CampaignComposer extends ConsumerStatefulWidget {
-  const CampaignComposer({super.key, required this.wide});
+  const CampaignComposer({super.key, required this.wide, this.campaign});
 
   final bool wide;
+
+  /// The draft being edited, or null when composing a new campaign.
+  final SmsCampaign? campaign;
 
   @override
   ConsumerState<CampaignComposer> createState() => _CampaignComposerState();
@@ -120,9 +147,21 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
   /// Guards against a slow early response overwriting a newer one.
   int _previewSeq = 0;
 
+  bool get _isEdit => widget.campaign != null;
+
   @override
   void initState() {
     super.initState();
+    // Editing: seed the fields from the draft so it opens pre-filled. The coupon
+    // is only re-attached once the active-coupons list loads (see _couponPicker),
+    // so a coupon that has since gone inactive can't crash the dropdown.
+    final c = widget.campaign;
+    if (c != null) {
+      _name.text = c.name;
+      _message.text = c.message;
+      _segmentIds.addAll(c.segmentIds);
+      _couponId = c.couponId;
+    }
     // Price immediately, so the wallet balance is on screen from the first frame
     // rather than appearing only once they have typed something.
     _loadPreview();
@@ -200,20 +239,33 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
-  /// Creates the campaign. Returns its id, or null if the call failed (the error
-  /// is already on screen).
-  Future<String?> _create({DateTime? scheduledAt}) async {
+  /// Writes the composer's current content and returns the campaign id, or null
+  /// if the call failed (the error is already on screen). Creates a new campaign
+  /// (optionally already scheduled via [scheduledAt]) or, in edit mode, updates
+  /// the existing draft in place.
+  Future<String?> _persist({DateTime? scheduledAt}) async {
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
-      final campaign = await ref.read(smsRepositoryProvider).createCampaign(
-            name: _name.text.trim(),
-            message: _message.text.trim(),
-            segmentIds: _segmentIds.toList(),
-            scheduledAt: scheduledAt,
-          );
+      final repo = ref.read(smsRepositoryProvider);
+      if (_isEdit) {
+        await repo.updateCampaign(
+          widget.campaign!.id,
+          name: _name.text.trim(),
+          message: _message.text.trim(),
+          segmentIds: _segmentIds.toList(),
+          couponId: _couponId,
+        );
+        return widget.campaign!.id;
+      }
+      final campaign = await repo.createCampaign(
+        name: _name.text.trim(),
+        message: _message.text.trim(),
+        segmentIds: _segmentIds.toList(),
+        scheduledAt: scheduledAt,
+      );
       return campaign.id;
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -224,14 +276,42 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
   }
 
   Future<void> _saveDraft() async {
-    if (await _create() == null) return;
-    _finish(CampaignOutcome.draft, 'Draft saved.');
+    if (await _persist() == null) return;
+    _finish(CampaignOutcome.draft, _isEdit ? 'Changes saved.' : 'Draft saved.');
   }
 
   Future<void> _schedule() async {
     final when = await _pickDateTime();
     if (when == null) return;
-    if (await _create(scheduledAt: when) == null) return;
+
+    if (_isEdit) {
+      // Save the edits first, then flip the draft to SCHEDULED via the dedicated
+      // endpoint. A plain update stores the send time but leaves it a DRAFT,
+      // which processScheduled never picks up — so scheduling has to go through
+      // scheduleCampaign, not the content update.
+      if (await _persist() == null) return;
+      setState(() {
+        _saving = true;
+        _error = null;
+      });
+      try {
+        await ref
+            .read(smsRepositoryProvider)
+            .scheduleCampaign(widget.campaign!.id, when);
+      } on ApiException catch (e) {
+        if (mounted) {
+          setState(() {
+            _saving = false;
+            _error = e.message;
+          });
+        }
+        return;
+      }
+      if (mounted) setState(() => _saving = false);
+    } else if (await _persist(scheduledAt: when) == null) {
+      return;
+    }
+
     _finish(
       CampaignOutcome.scheduled,
       'Scheduled for ${Formatters.dateTime(when)}.',
@@ -265,10 +345,10 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
     );
     if (confirmed != true) return;
 
-    // Create, then send. A send that fails (the server rate-limits to one per
+    // Save, then send. A send that fails (the server rate-limits to one per
     // minute) leaves the draft behind rather than losing the work — it shows up
     // in the list with a Send button.
-    final id = await _create();
+    final id = await _persist();
     if (id == null) return;
 
     setState(() {
@@ -282,7 +362,9 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = '${e.message} — saved as a draft, send it from the list.';
+        _error = _isEdit
+            ? '${e.message} — your changes were saved, send it from the list.'
+            : '${e.message} — saved as a draft, send it from the list.';
       });
     }
   }
@@ -338,6 +420,67 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
     _messageFocus.requestFocus();
     setState(() {});
     _schedulePreview();
+  }
+
+  /// One "Insert a tag" chip. Two tags are validated so the message can't point
+  /// at something that isn't there:
+  ///  • Coupon code is disabled until an active coupon exists — otherwise
+  ///    `{{coupon_code}}` is texted as literal braces (nothing resolves it).
+  ///  • Order link opens a picker when the store also has active private-ordering
+  ///    links, so the user chooses which to drop in (the storefront tag or a
+  ///    specific link's URL). With no private links it just inserts the tag.
+  Widget _tagChip(
+    MergeTag tag, {
+    required bool hasActiveCoupons,
+    required List<PrivateLink> orderLinks,
+  }) {
+    if (tag.requiresCoupon && !hasActiveCoupons) {
+      return Tooltip(
+        message: 'Create a coupon first — there is nothing for '
+            '${tag.token} to resolve to.',
+        child: ActionChip(
+          avatar: const Icon(Icons.add_rounded, size: 15),
+          label: Text(tag.label),
+          onPressed: null, // disabled: no active coupon to attach
+        ),
+      );
+    }
+
+    final picksLink = tag.token == '{{order_url}}' && orderLinks.isNotEmpty;
+    return Tooltip(
+      message: picksLink
+          ? 'Choose which link to add'
+          : '${tag.token} → ${tag.description}',
+      child: ActionChip(
+        avatar: Icon(picksLink ? Icons.expand_more_rounded : Icons.add_rounded,
+            size: 15),
+        label: Text(tag.label),
+        onPressed: _saving
+            ? null
+            : picksLink
+                ? () => _pickOrderLink(orderLinks)
+                : () => _insertTag(tag.token),
+      ),
+    );
+  }
+
+  /// Lets the user pick which order link to drop in: the storefront (the
+  /// `{{order_url}}` tag, resolved per recipient) or one of the store's active
+  /// private-ordering links (its literal URL).
+  Future<void> _pickOrderLink(List<PrivateLink> links) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (_) => _OrderLinkPickerSheet(links: links),
+    );
+    if (choice == null || !mounted) return;
+    _insertTag(choice);
   }
 
   Future<void> _pickTemplate() async {
@@ -403,7 +546,8 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('New campaign', style: AppTypography.display(size: 22)),
+                  Text(_isEdit ? 'Edit campaign' : 'New campaign',
+                      style: AppTypography.display(size: 22)),
                   const SizedBox(height: 2),
                   const Text(
                     'Write it, see what it costs, then send or schedule.',
@@ -424,6 +568,13 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
 
   Widget _composePane({bool scrollable = true}) {
     final parts = calculateSmsParts(_message.text);
+    // Gate the two tags that can point at something that doesn't exist: the
+    // coupon tag needs an active coupon to resolve, and the order-link tag offers
+    // a picker only when the store actually has private links to choose between.
+    final hasActiveCoupons =
+        ref.watch(_campaignCouponsProvider).valueOrNull?.isNotEmpty ?? false;
+    final orderLinks = ref.watch(_campaignOrderLinksProvider).valueOrNull ??
+        const <PrivateLink>[];
     final content = Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       child: Column(
@@ -482,14 +633,8 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
             runSpacing: 6,
             children: [
               for (final tag in kMergeTags)
-                Tooltip(
-                  message: '${tag.token} → ${tag.description}',
-                  child: ActionChip(
-                    avatar: const Icon(Icons.add_rounded, size: 15),
-                    label: Text(tag.label),
-                    onPressed: _saving ? null : () => _insertTag(tag.token),
-                  ),
-                ),
+                _tagChip(tag,
+                    hasActiveCoupons: hasActiveCoupons, orderLinks: orderLinks),
             ],
           ),
           const SizedBox(height: 20),
@@ -567,7 +712,11 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
             const SizedBox(height: 8),
             if (list.isNotEmpty)
               DropdownButtonFormField<String?>(
-                initialValue: _couponId,
+                // A draft's saved coupon may since have gone inactive and dropped
+                // out of `list`; showing it as the value would trip the "exactly
+                // one item" assertion, so fall back to "No coupon" when it's gone.
+                initialValue:
+                    list.any((c) => c.id == _couponId) ? _couponId : null,
                 isExpanded: true,
                 decoration: const InputDecoration(
                   isDense: true,
@@ -960,7 +1109,7 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
             children: [
               TextButton(
                 onPressed: canSaveDraft ? _saveDraft : null,
-                child: const Text('Save draft'),
+                child: Text(_isEdit ? 'Save changes' : 'Save draft'),
               ),
               OutlinedButton.icon(
                 onPressed: canSend ? _schedule : null,
@@ -1185,3 +1334,95 @@ IconData _segmentTypeIcon(String type) => switch (type) {
       'MANUAL' => Icons.touch_app_outlined,
       _ => Icons.people_outline,
     };
+
+/// Picks which order link to insert: the storefront (the `{{order_url}}` merge
+/// tag) or one of the store's active private-ordering links (its literal URL).
+/// Pops the chosen text, or null if dismissed.
+class _OrderLinkPickerSheet extends StatelessWidget {
+  const _OrderLinkPickerSheet({required this.links});
+
+  final List<PrivateLink> links;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Add an order link',
+                        style: AppTypography.display(size: 20)),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Pick which link customers should tap in this message.',
+                      style: TextStyle(
+                          fontSize: 12.5, color: AppColors.charcoal500),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 16),
+            children: [
+              ListTile(
+                leading: const Icon(Icons.storefront_outlined,
+                    color: AppColors.brand500),
+                title: const Text('Your online store',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text(
+                  'Inserts {{order_url}} — your storefront menu, filled in when '
+                  'it sends.',
+                  style: TextStyle(fontSize: 12.5),
+                ),
+                onTap: () => Navigator.pop(context, '{{order_url}}'),
+              ),
+              _sectionLabel('Pre-order links'),
+              for (final link in links)
+                ListTile(
+                  leading:
+                      const Icon(Icons.link_rounded, color: AppColors.brand500),
+                  title: Text(link.name,
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(link.url,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5)),
+                  onTap: () => Navigator.pop(context, link.url),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sectionLabel(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+        child: Text(
+          text.toUpperCase(),
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.charcoal500,
+            letterSpacing: 0.5,
+          ),
+        ),
+      );
+}

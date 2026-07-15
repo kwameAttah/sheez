@@ -222,6 +222,8 @@ class SmsCampaign {
     required this.actualCost,
     required this.createdAt,
     this.scheduledAt,
+    this.segmentIds = const [],
+    this.couponId,
   });
 
   final String id;
@@ -238,6 +240,15 @@ class SmsCampaign {
   final DateTime createdAt;
   final DateTime? scheduledAt;
 
+  /// Audience segment ids this campaign targets, pulled out of the server DTO's
+  /// `segments: [{ segment: { id, … } }]` shape. Lets the composer pre-select the
+  /// audience chips when editing a draft.
+  final List<String> segmentIds;
+
+  /// The attached coupon's id, if any (`coupon.id` in the DTO). Pre-selects the
+  /// coupon dropdown when editing a draft.
+  final String? couponId;
+
   factory SmsCampaign.fromJson(Map<String, dynamic> json) => SmsCampaign(
         id: json['id'].toString(),
         campaignNumber: (json['campaignNumber'] ?? '').toString(),
@@ -252,6 +263,12 @@ class SmsCampaign {
         actualCost: asDouble(json['actualCost']),
         createdAt: asDate(json['createdAt']),
         scheduledAt: asDateOrNull(json['scheduledAt']),
+        segmentIds: (json['segments'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map((s) => (s['segment'] as Map<String, dynamic>?)?['id']?.toString())
+            .whereType<String>()
+            .toList(),
+        couponId: (json['coupon'] as Map<String, dynamic>?)?['id']?.toString(),
       );
 }
 
