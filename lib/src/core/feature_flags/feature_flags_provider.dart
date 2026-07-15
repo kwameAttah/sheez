@@ -56,6 +56,18 @@ final privateOrderingEntitledProvider = Provider<bool>((ref) {
       );
 });
 
+/// Whether this tenant is entitled to Custom Domains (white-label — running the
+/// whole app on the tenant's own host). Mirrors the server `custom_domain`
+/// platform feature (the same key `domainService` gates provisioning on).
+/// Defaults to `false` while flags load / on failure, so the domain surfaces
+/// stay hidden until entitlement is known (paid add-on, opt-in).
+final customDomainEntitledProvider = Provider<bool>((ref) {
+  return ref.watch(featureFlagsProvider).maybeWhen(
+        data: (flags) => flags['custom_domain'] ?? false,
+        orElse: () => false,
+      );
+});
+
 /// Entitlement lookup for the default-ON module flags (gifts, feedback, SMS
 /// marketing, delivery, kitchen, finance). Unlike the opt-in
 /// [privateOrderingEntitledProvider], these default to `true` while the flags

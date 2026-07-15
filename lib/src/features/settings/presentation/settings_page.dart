@@ -14,6 +14,7 @@ import '../../../models/enums.dart';
 import '../../../models/store_settings.dart';
 import '../../../core/audio/sound_player.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../custom_domain/presentation/custom_domain_card.dart';
 import '../../media/presentation/media_picker.dart';
 import '../../pos/application/online_order_sounds.dart';
 import '../../system_update/application/app_update_provider.dart';
@@ -506,6 +507,10 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                   ),
                 ),
               ),
+              // Custom domain (white-label) — read-only status for the owner;
+              // provisioning lives in the System console. Self-hides unless the
+              // tenant is entitled or already has a domain on file.
+              const CustomDomainCard(),
               const SizedBox(height: 16),
               InkWell(
                 borderRadius: BorderRadius.circular(20),

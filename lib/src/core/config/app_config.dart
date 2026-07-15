@@ -44,13 +44,24 @@ class AppConfig {
     defaultValue: 'https://gofoodbasev2.web.app',
   );
 
+  /// The base origin customer-facing links are built on. Prefers the tenant's
+  /// active custom domain ([customHost], e.g. `app.acme.com`) so shared links
+  /// stay on the tenant's branded host; otherwise the shared public site.
+  static String _publicBase(String? customHost) =>
+      (customHost != null && customHost.isNotEmpty)
+          ? 'https://$customHost'
+          : publicSiteBaseUrl;
+
   /// The public ordering URL a customer lands on after scanning [slug]'s QR.
-  static String publicOrderUrl(String slug) => '$publicSiteBaseUrl/order/$slug';
+  /// Pass the tenant's active [customHost] (from `StoreSettings.customDomainHost`)
+  /// to brand the link with the tenant's own domain.
+  static String publicOrderUrl(String slug, {String? customHost}) =>
+      '${_publicBase(customHost)}/order/$slug';
 
   /// The link-only pre-ordering URL (`/p/:slug/:token`) — shared with selected
   /// customers and used as the Paystack return callback for a private order.
-  static String preOrderUrl(String slug, String token) =>
-      '$publicSiteBaseUrl/p/$slug/$token';
+  static String preOrderUrl(String slug, String token, {String? customHost}) =>
+      '${_publicBase(customHost)}/p/$slug/$token';
 
   /// Base URL for the hirobase-admin portal's tenant API (subscription +
   /// invoices + Paystack). Includes the `/api/v1/tenant` suffix. The portal

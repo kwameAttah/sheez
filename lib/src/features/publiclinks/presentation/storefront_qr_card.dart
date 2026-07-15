@@ -10,6 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../settings/data/settings_repository.dart';
 
 /// The merchant-facing QR + shareable link for the public ordering page.
 ///
@@ -33,7 +34,10 @@ class StorefrontQrCard extends ConsumerWidget {
       );
     }
 
-    final url = AppConfig.publicOrderUrl(slug);
+    // Brand the link with the tenant's active custom domain when it has one.
+    final customHost =
+        ref.watch(storeSettingsProvider).valueOrNull?.customDomainHost;
+    final url = AppConfig.publicOrderUrl(slug, customHost: customHost);
 
     return AppCard(
       child: Column(

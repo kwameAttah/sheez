@@ -94,6 +94,7 @@ class StoreSettings {
     this.publicOrderBranchMode = 'PICKER',
     this.publicOrderFields = kDefaultPublicOrderFields,
     this.passwordExpiryDays = 0,
+    this.customDomainHost,
   });
 
   final String id;
@@ -211,6 +212,12 @@ class StoreSettings {
   /// (the default). Admin-only setting; enforced server-side.
   final int passwordExpiryDays;
 
+  /// The tenant's ACTIVE custom-domain host (e.g. `app.acme.com`), or null when
+  /// the tenant has no active custom domain. Read-only for the tenant (set by
+  /// platform staff). Passed to [AppConfig.publicOrderUrl] / [AppConfig.preOrderUrl]
+  /// so the admin's QR / share / copy links point at the tenant's branded host.
+  final String? customDomainHost;
+
   factory StoreSettings.fromJson(Map<String, dynamic> json) => StoreSettings(
         id: (json['id'] ?? '').toString(),
         name: (json['name'] ?? 'goFoodBase').toString(),
@@ -270,6 +277,7 @@ class StoreSettings {
             (json['publicOrderBranchMode'] ?? 'PICKER').toString(),
         publicOrderFields: _parsePublicOrderFields(json['publicOrderFields']),
         passwordExpiryDays: asInt(json['passwordExpiryDays']),
+        customDomainHost: asStringOrNull(json['customDomainHost']),
       );
 
   /// Used by the receipt settings live preview to swap in the in-progress
@@ -334,5 +342,6 @@ class StoreSettings {
         publicOrderBranchMode: publicOrderBranchMode ?? this.publicOrderBranchMode,
         publicOrderFields: publicOrderFields ?? this.publicOrderFields,
         passwordExpiryDays: passwordExpiryDays,
+        customDomainHost: customDomainHost,
       );
 }

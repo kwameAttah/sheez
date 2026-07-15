@@ -14,6 +14,7 @@ import '../../../models/provider_test_result.dart';
 import '../../../models/sms.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../branches/presentation/branches_settings_page.dart';
+import '../../custom_domain/presentation/custom_domain_settings_view.dart';
 import '../../payouts/presentation/payout_settings_page.dart';
 import '../../settings/data/payment_config_repository.dart';
 import '../../sms/data/sms_repository.dart';
@@ -48,7 +49,7 @@ class SystemConsolePage extends ConsumerWidget {
     }
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         body: NestedScrollView(
           headerSliverBuilder: (_, __) => [
@@ -71,6 +72,7 @@ class SystemConsolePage extends ConsumerWidget {
                   Tab(text: 'API keys'),
                   Tab(text: 'Payouts'),
                   Tab(text: 'Branches'),
+                  Tab(text: 'Custom domain'),
                 ],
               ),
             ),
@@ -92,6 +94,10 @@ class SystemConsolePage extends ConsumerWidget {
               // the POS money path, so it is done FOR a shop, not BY one. This is
               // its ONLY home — there is no branch surface under /settings at all.
               BranchesSettingsView(),
+              // Custom domain (white-label): register the tenant's host, then
+              // verify once Firebase shows it connected + SSL live. Pairs with
+              // manual Hosting/Auth console steps (shown in the tab).
+              CustomDomainSettingsView(),
             ],
           ),
         ),

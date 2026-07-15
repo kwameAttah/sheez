@@ -175,7 +175,8 @@ class _EditorState extends ConsumerState<_Editor> {
               Text('Per-branch links', style: AppTypography.display(size: 15)),
               const SizedBox(height: 8),
               for (final b in branches)
-                _linkCard(b.name, '${AppConfig.publicOrderUrl(slug)}/${b.code}'),
+                _linkCard(b.name,
+                    '${AppConfig.publicOrderUrl(slug, customHost: widget.settings.customDomainHost)}/${b.code}'),
             ],
           ],
         ),
