@@ -1,7 +1,7 @@
 name: foodbase_mobile
 description: "Foodbase tenant POS & management app (mobile / tablet / desktop)."
 publish_to: "none"
-version: 1.0.57+58
+version: 1.0.58+59
 
 environment:
   # Uses modern Flutter APIs (Color.withValues, Switch.activeThumbColor), which
