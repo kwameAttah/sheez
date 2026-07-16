@@ -327,8 +327,18 @@ final ingredientPurchasesProvider =
     FutureProvider.autoDispose.family<List<IngredientPurchase>, String>(
   (ref, id) => ref.watch(kitchenRepositoryProvider).ingredientPurchases(id),
 );
+/// Server-side search query for the recipes list (prefix-matches recipe name).
+final recipeSearchProvider = StateProvider.autoDispose<String>((ref) => '');
+
+/// Current 1-based page for the recipes list. Reset to 1 whenever the search
+/// changes (see RecipesTab) so a stale page never outlives a new filter.
+final recipePageProvider = StateProvider.autoDispose<int>((ref) => 1);
+
 final recipesProvider = FutureProvider.autoDispose<Paginated<Recipe>>(
-  (ref) => ref.watch(kitchenRepositoryProvider).listRecipes(),
+  (ref) => ref.watch(kitchenRepositoryProvider).listRecipes(
+        search: ref.watch(recipeSearchProvider),
+        page: ref.watch(recipePageProvider),
+      ),
 );
 final preparationsProvider =
     FutureProvider.autoDispose<Paginated<Preparation>>(

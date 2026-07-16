@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,35 +16,97 @@ import '../../../products/data/products_repository.dart';
 import '../../../../core/widgets/searchable_picker.dart';
 import '../../data/kitchen_repository.dart';
 
-class RecipesTab extends ConsumerWidget {
+class RecipesTab extends ConsumerStatefulWidget {
   const RecipesTab({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RecipesTab> createState() => _RecipesTabState();
+}
+
+class _RecipesTabState extends ConsumerState<RecipesTab> {
+  final _controller = TextEditingController();
+  final _scroll = ScrollController();
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _controller.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      ref.read(recipeSearchProvider.notifier).state = value.trim();
+      ref.read(recipePageProvider.notifier).state = 1; // new filter → page 1
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final recipes = ref.watch(recipesProvider);
+
+    // Jump back to the top whenever the page number changes.
+    ref.listen<int>(recipePageProvider, (prev, next) {
+      if (prev != next && _scroll.hasClients) {
+        _scroll.animateTo(0,
+            duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      }
+    });
+
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _create(context),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Recipe'),
       ),
-      body: AsyncValueView<Paginated<Recipe>>(
-        value: recipes,
-        onRetry: () => ref.invalidate(recipesProvider),
-        isEmpty: (d) => d.items.isEmpty,
-        empty: const EmptyState(
-          title: 'No recipes',
-          message:
-              'A recipe links a menu item to its ingredients and yield — e.g. '
-              '1 bag of rice makes 25 plates. Tap "Recipe" to add one.',
-          icon: Icons.menu_book_outlined,
-        ),
-        data: (page) => ListView.separated(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
-          itemCount: page.items.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (_, i) => _RecipeTile(recipe: page.items[i]),
-        ),
+      // A bottom bar, so the FAB floats above the pager instead of over it.
+      bottomNavigationBar: const _RecipesPager(),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+            child: TextField(
+              controller: _controller,
+              onChanged: _onChanged,
+              decoration: InputDecoration(
+                hintText: 'Search recipes by name',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _controller.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () {
+                          _controller.clear();
+                          ref.read(recipeSearchProvider.notifier).state = '';
+                          ref.read(recipePageProvider.notifier).state = 1;
+                        },
+                      ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: AsyncValueView<Paginated<Recipe>>(
+              value: recipes,
+              onRetry: () => ref.invalidate(recipesProvider),
+              isEmpty: (d) => d.items.isEmpty,
+              empty: const EmptyState(
+                title: 'No recipes found',
+                message: 'Try a different search, or tap "Recipe" to add one.',
+                icon: Icons.menu_book_outlined,
+              ),
+              data: (page) => ListView.separated(
+                controller: _scroll,
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
+                itemCount: page.items.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (_, i) => _RecipeTile(recipe: page.items[i]),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -56,6 +120,52 @@ class RecipesTab extends ConsumerWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => const _RecipeEditor(),
+    );
+  }
+}
+
+/// Prev / "Page X of Y" / Next bar pinned under the recipes list. Hidden when
+/// there's only a single page. Mirrors the Products page pager.
+class _RecipesPager extends ConsumerWidget {
+  const _RecipesPager();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pagination = ref.watch(recipesProvider).valueOrNull?.pagination;
+    if (pagination == null || pagination.totalPages <= 1) {
+      return const SizedBox.shrink();
+    }
+    void go(int page) => ref.read(recipePageProvider.notifier).state = page;
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.cream200)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton.icon(
+              onPressed:
+                  pagination.page > 1 ? () => go(pagination.page - 1) : null,
+              icon: const Icon(Icons.chevron_left_rounded),
+              label: const Text('Prev'),
+            ),
+            Text('Page ${pagination.page} of ${pagination.totalPages}',
+                style: const TextStyle(color: AppColors.charcoal500)),
+            TextButton(
+              onPressed:
+                  pagination.hasMore ? () => go(pagination.page + 1) : null,
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('Next'),
+                Icon(Icons.chevron_right_rounded),
+              ]),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
