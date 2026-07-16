@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
@@ -168,9 +169,10 @@ class _CampaignsTab extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
           itemCount: page.items.length,
           separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (_, i) {
+          itemBuilder: (context, i) {
             final c = page.items[i];
             return AppCard(
+              onTap: () => context.push('/sms/campaigns/${c.id}/report'),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -192,7 +194,8 @@ class _CampaignsTab extends ConsumerWidget {
                   Row(children: [
                     Text(
                       '${c.totalSent}/${c.totalRecipients} sent · '
-                      '${c.totalDelivered} delivered',
+                      '${c.totalDelivered} delivered'
+                      '${c.totalClicks > 0 ? ' · ${c.totalClicks} clicks' : ''}',
                       style: const TextStyle(
                           fontSize: 12, color: AppColors.charcoal400),
                     ),

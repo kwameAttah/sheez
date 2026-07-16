@@ -44,6 +44,7 @@ import '../features/reports/presentation/shift_report_page.dart';
 import '../features/reports/presentation/stock_report_page.dart';
 import '../features/roles/presentation/roles_page.dart';
 import '../features/sms/presentation/sms_page.dart';
+import '../features/sms/presentation/campaign_report_page.dart';
 import '../features/users/presentation/users_page.dart';
 import '../features/inventory/presentation/inventory_page.dart';
 import '../features/kds/presentation/kds_page.dart';
@@ -355,6 +356,15 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                       title: 'SMS marketing',
                       icon: Icons.sms_outlined,
                       child: SmsPage()))),
+          GoRoute(
+              path: '/sms/campaigns/:id/report',
+              pageBuilder: (_, state) => NoTransitionPage(
+                  child: FeatureModuleGate(
+                      flagKey: 'sms_marketing',
+                      title: 'SMS marketing',
+                      icon: Icons.sms_outlined,
+                      child: CampaignReportPage(
+                          campaignId: state.pathParameters['id']!)))),
           GoRoute(
               path: '/gifts',
               pageBuilder: (_, __) => const NoTransitionPage(

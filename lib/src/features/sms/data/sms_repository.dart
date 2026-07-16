@@ -148,6 +148,34 @@ class SmsRepository {
       _api.getPaginated('/sms/campaigns',
           query: {'page': page, 'limit': 25}, parseItem: SmsCampaign.fromJson);
 
+  /// A single campaign with its live totals (for the report screen).
+  Future<SmsCampaign> getCampaign(String id) => _api.get<SmsCampaign>(
+        '/sms/campaigns/$id',
+        parse: (d) => SmsCampaign.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Per-recipient message ledger for a campaign (paginated).
+  Future<Paginated<SmsMessage>> campaignMessages(String id,
+          {int page = 1, String? status}) =>
+      _api.getPaginated('/sms/campaigns/$id/messages',
+          query: {
+            'page': page,
+            'limit': 50,
+            if (status != null) 'status': status,
+          },
+          parseItem: SmsMessage.fromJson);
+
+  /// On-demand Hubtel delivery poll — updates delivered/failed counts. Returns the
+  /// server's `{ checked, delivered, failed, pending }`.
+  Future<Map<String, dynamic>> checkDelivery(String id) =>
+      _api.post<Map<String, dynamic>>('/sms/campaigns/$id/check-delivery',
+          parse: (d) => (d as Map<String, dynamic>?) ?? const {});
+
+  /// Link-click report for a campaign (totals, country, device, per-link).
+  Future<SmsCampaignClicks> campaignClicks(String id) =>
+      _api.get<SmsCampaignClicks>('/sms/campaigns/$id/clicks',
+          parse: (d) => SmsCampaignClicks.fromJson(d as Map<String, dynamic>));
+
   /// Creates a campaign. Passing [scheduledAt] creates it already SCHEDULED (the
   /// server rejects a time in the past); omitting it creates a DRAFT.
   Future<SmsCampaign> createCampaign({
@@ -256,4 +284,22 @@ final smsSegmentsProvider = FutureProvider.autoDispose<List<CustomerSegment>>(
 final smsCampaignsProvider =
     FutureProvider.autoDispose<Paginated<SmsCampaign>>(
   (ref) => ref.watch(smsRepositoryProvider).campaigns(),
+);
+
+/// A single campaign's live totals, keyed by id (for the report screen).
+final smsCampaignProvider =
+    FutureProvider.autoDispose.family<SmsCampaign, String>(
+  (ref, id) => ref.watch(smsRepositoryProvider).getCampaign(id),
+);
+
+/// First page of a campaign's per-recipient messages, keyed by id.
+final smsCampaignMessagesProvider =
+    FutureProvider.autoDispose.family<Paginated<SmsMessage>, String>(
+  (ref, id) => ref.watch(smsRepositoryProvider).campaignMessages(id),
+);
+
+/// A campaign's link-click report, keyed by id.
+final smsCampaignClicksProvider =
+    FutureProvider.autoDispose.family<SmsCampaignClicks, String>(
+  (ref, id) => ref.watch(smsRepositoryProvider).campaignClicks(id),
 );

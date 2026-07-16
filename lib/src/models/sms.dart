@@ -224,6 +224,7 @@ class SmsCampaign {
     this.scheduledAt,
     this.segmentIds = const [],
     this.couponId,
+    this.totalClicks = 0,
   });
 
   final String id;
@@ -235,6 +236,10 @@ class SmsCampaign {
   final int totalSent;
   final int totalDelivered;
   final int totalFailed;
+
+  /// Total clicks on the campaign's tracked links (denormalized counter; the
+  /// detailed breakdown comes from [SmsCampaignClicks]).
+  final int totalClicks;
   final double estimatedCost;
   final double actualCost;
   final DateTime createdAt;
@@ -256,6 +261,7 @@ class SmsCampaign {
         message: (json['message'] ?? '').toString(),
         status: SmsCampaignStatus.fromWire(json['status'] as String?),
         totalRecipients: asInt(json['totalRecipients']),
+        totalClicks: asInt(json['totalClicks']),
         totalSent: asInt(json['totalSent']),
         totalDelivered: asInt(json['totalDelivered']),
         totalFailed: asInt(json['totalFailed']),
@@ -269,6 +275,112 @@ class SmsCampaign {
             .whereType<String>()
             .toList(),
         couponId: (json['coupon'] as Map<String, dynamic>?)?['id']?.toString(),
+      );
+}
+
+/// One per-recipient message in a campaign, for the campaign report's delivery
+/// list. Mirrors the server's `messageToDto`.
+class SmsMessage {
+  const SmsMessage({
+    required this.id,
+    required this.phone,
+    required this.status,
+    required this.messageParts,
+    required this.createdAt,
+    this.chargedAmount,
+    this.sentAt,
+    this.deliveredAt,
+    this.failedAt,
+    this.errorMessage,
+    this.customerName,
+  });
+
+  final String id;
+  final String phone;
+
+  /// `QUEUED` | `SENT` | `DELIVERED` | `FAILED` | `EXPIRED` | `REJECTED`.
+  final String status;
+  final int messageParts;
+  final DateTime createdAt;
+  final double? chargedAmount;
+  final DateTime? sentAt;
+  final DateTime? deliveredAt;
+  final DateTime? failedAt;
+  final String? errorMessage;
+  final String? customerName;
+
+  factory SmsMessage.fromJson(Map<String, dynamic> json) => SmsMessage(
+        id: json['id'].toString(),
+        phone: (json['phone'] ?? '').toString(),
+        status: (json['status'] ?? '').toString(),
+        messageParts: asInt(json['messageParts']),
+        createdAt: asDate(json['createdAt']),
+        chargedAmount:
+            json['chargedAmount'] == null ? null : asDouble(json['chargedAmount']),
+        sentAt: asDateOrNull(json['sentAt']),
+        deliveredAt: asDateOrNull(json['deliveredAt']),
+        failedAt: asDateOrNull(json['failedAt']),
+        errorMessage: asStringOrNull(json['errorMessage']),
+        customerName:
+            asStringOrNull((json['customer'] as Map<String, dynamic>?)?['name']),
+      );
+}
+
+/// A `{label, count}` slice of a campaign's clicks (by country or by device).
+class SmsClickBucket {
+  const SmsClickBucket({required this.label, required this.count});
+  final String label;
+  final int count;
+}
+
+/// Clicks on one tracked link within a campaign.
+class SmsLinkClicks {
+  const SmsLinkClicks({required this.destinationUrl, required this.clicks});
+  final String destinationUrl;
+  final int clicks;
+}
+
+/// Per-campaign link-click report (`GET /sms/campaigns/:id/clicks`). [hasLinks]
+/// is false for campaigns whose message had no tracked links (older sends).
+class SmsCampaignClicks {
+  const SmsCampaignClicks({
+    required this.hasLinks,
+    required this.totalClicks,
+    required this.uniqueClicks,
+    required this.byCountry,
+    required this.byDevice,
+    required this.byLink,
+  });
+
+  final bool hasLinks;
+  final int totalClicks;
+  final int uniqueClicks;
+  final List<SmsClickBucket> byCountry;
+  final List<SmsClickBucket> byDevice;
+  final List<SmsLinkClicks> byLink;
+
+  factory SmsCampaignClicks.fromJson(Map<String, dynamic> json) => SmsCampaignClicks(
+        hasLinks: asBool(json['hasLinks']),
+        totalClicks: asInt(json['totalClicks']),
+        uniqueClicks: asInt(json['uniqueClicks']),
+        byCountry: (json['byCountry'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map((m) => SmsClickBucket(
+                label: (m['country'] ?? 'Unknown').toString(),
+                count: asInt(m['count'])))
+            .toList(),
+        byDevice: (json['byDevice'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map((m) => SmsClickBucket(
+                label: (m['device'] ?? 'unknown').toString(),
+                count: asInt(m['count'])))
+            .toList(),
+        byLink: (json['byLink'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map((m) => SmsLinkClicks(
+                destinationUrl: (m['destinationUrl'] ?? '').toString(),
+                clicks: asInt(m['clicks'])))
+            .toList(),
       );
 }
 
