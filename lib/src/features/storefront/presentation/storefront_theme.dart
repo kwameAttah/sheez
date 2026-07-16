@@ -44,6 +44,10 @@ class Sf {
   static const radiusInput = 16.0;
   static const radiusPill = 999.0;
 
+  /// Max content width for customer-facing pages on desktop; wider viewports
+  /// get centered content with cream gutters instead of stretched cards.
+  static const contentMaxWidth = 1100.0;
+
   static const brandGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
@@ -54,6 +58,12 @@ class Sf {
   static const warmShadow = <BoxShadow>[
     BoxShadow(color: Color(0x14342818), blurRadius: 24, offset: Offset(0, 8)),
     BoxShadow(color: Color(0x0F342818), blurRadius: 6, offset: Offset(0, 2)),
+  ];
+
+  /// Deeper warm shadow for the pointer-hover lift on menu cards.
+  static const warmShadowHover = <BoxShadow>[
+    BoxShadow(color: Color(0x1F342818), blurRadius: 30, offset: Offset(0, 12)),
+    BoxShadow(color: Color(0x14342818), blurRadius: 8, offset: Offset(0, 3)),
   ];
 
   /// Glow under the primary terracotta CTA.
@@ -69,14 +79,13 @@ class Sf {
     Color color = ink900,
     double? height,
     double letterSpacing = -0.2,
-  }) =>
-      GoogleFonts.fraunces(
-        fontSize: size,
-        fontWeight: weight,
-        color: color,
-        height: height,
-        letterSpacing: letterSpacing,
-      );
+  }) => GoogleFonts.fraunces(
+    fontSize: size,
+    fontWeight: weight,
+    color: color,
+    height: height,
+    letterSpacing: letterSpacing,
+  );
 
   static TextStyle body(
     double size, {
@@ -84,14 +93,13 @@ class Sf {
     Color color = ink900,
     double? height,
     double? letterSpacing,
-  }) =>
-      GoogleFonts.hankenGrotesk(
-        fontSize: size,
-        fontWeight: weight,
-        color: color,
-        height: height,
-        letterSpacing: letterSpacing,
-      );
+  }) => GoogleFonts.hankenGrotesk(
+    fontSize: size,
+    fontWeight: weight,
+    color: color,
+    height: height,
+    letterSpacing: letterSpacing,
+  );
 
   /// Uppercase field/section caption.
   static TextStyle label(double size, {Color color = ink400}) =>

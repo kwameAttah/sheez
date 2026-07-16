@@ -24,9 +24,9 @@ class SfPriceText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-        Formatters.money(amount, symbol: symbol),
-        style: Sf.display(size, weight: weight, color: color, letterSpacing: 0),
-      );
+    Formatters.money(amount, symbol: symbol),
+    style: Sf.display(size, weight: weight, color: color, letterSpacing: 0),
+  );
 }
 
 /// Primary terracotta gradient CTA with optional loading state.
@@ -84,7 +84,11 @@ class SfPrimaryButton extends StatelessWidget {
                     child: Text(
                       label,
                       textAlign: TextAlign.center,
-                      style: Sf.body(16.5, weight: FontWeight.w700, color: Colors.white),
+                      style: Sf.body(
+                        16.5,
+                        weight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ],
@@ -99,22 +103,125 @@ class SfPrimaryButton extends StatelessWidget {
 
 /// White rounded card with the warm shadow + hairline border.
 class SfCard extends StatelessWidget {
-  const SfCard({super.key, required this.child, this.padding = const EdgeInsets.all(16)});
+  const SfCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+  });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: padding,
+    padding: padding,
+    decoration: BoxDecoration(
+      color: Sf.surface,
+      borderRadius: BorderRadius.circular(Sf.radiusCard),
+      border: Border.all(color: Sf.cream200),
+      boxShadow: Sf.warmShadow,
+    ),
+    child: child,
+  );
+}
+
+/// Geometry for the customer menu product grid, shared by the storefront and
+/// pre-order menu forks — the real grids AND their loading skeletons — so the
+/// two can't drift. Column count is width-based (same idiom as the POS
+/// `product_grid.dart`) and the photo scales 3:2 with the tile width instead
+/// of being a fixed 96px letterbox, so cards keep sane proportions at any
+/// viewport.
+class SfMenuGrid {
+  const SfMenuGrid._({
+    required this.columns,
+    required this.tileWidth,
+    required this.imageHeight,
+    required this.mainAxisExtent,
+  });
+
+  /// Grid padding: 18 at the sides (the menu content edge), 120 at the bottom
+  /// so the last row clears the floating cart bar.
+  static const padding = EdgeInsets.fromLTRB(18, 2, 18, 120);
+  static const spacing = 13.0;
+  static const _targetTileWidth = 200.0;
+  static const _imageAspect = 1.5; // 3:2 photo
+  /// 11 top pad + 36 two-line name + 7 gap + 34 price/stepper row + 13 bottom.
+  static const _textBlockHeight = 101.0;
+
+  final int columns;
+  final double tileWidth;
+  final double imageHeight;
+  final double mainAxisExtent;
+
+  /// [maxWidth] is the grid's incoming layout width, padding included.
+  factory SfMenuGrid.of(double maxWidth) {
+    final gridWidth = (maxWidth - padding.horizontal).clamp(
+      0.0,
+      double.infinity,
+    );
+    final columns = (gridWidth / _targetTileWidth).floor().clamp(2, 4);
+    final tileWidth = ((gridWidth - (columns - 1) * spacing) / columns).clamp(
+      1.0,
+      double.infinity,
+    );
+    final imageHeight = (tileWidth / _imageAspect).ceilToDouble();
+    return SfMenuGrid._(
+      columns: columns,
+      tileWidth: tileWidth,
+      imageHeight: imageHeight,
+      mainAxisExtent: imageHeight + _textBlockHeight,
+    );
+  }
+
+  SliverGridDelegateWithFixedCrossAxisCount get delegate =>
+      SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        mainAxisSpacing: spacing,
+        crossAxisSpacing: spacing,
+        mainAxisExtent: mainAxisExtent,
+      );
+}
+
+/// Menu product-card chrome shared by the storefront and pre-order forks:
+/// white surface, 20px radius, hairline cream border, warm shadow, clipped
+/// child — with a subtle pointer-hover lift on web/desktop. Visual only:
+/// taps belong to the controls inside [child], so no cursor or onTap here.
+class SfMenuCard extends StatefulWidget {
+  const SfMenuCard({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<SfMenuCard> createState() => _SfMenuCardState();
+}
+
+class _SfMenuCardState extends State<SfMenuCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        transform: _hovered
+            ? Matrix4.translationValues(0, -2, 0)
+            : Matrix4.identity(),
         decoration: BoxDecoration(
           color: Sf.surface,
-          borderRadius: BorderRadius.circular(Sf.radiusCard),
-          border: Border.all(color: Sf.cream200),
-          boxShadow: Sf.warmShadow,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: _hovered ? Sf.cream300 : Sf.cream200),
+          boxShadow: _hovered ? Sf.warmShadowHover : Sf.warmShadow,
         ),
-        child: child,
-      );
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
 }
 
 /// Product/gift image with a warm gradient + glyph fallback when there's no
@@ -175,7 +282,11 @@ class SfProductImage extends StatelessWidget {
           colors: g,
         ),
       ),
-      child: const Icon(Icons.restaurant_rounded, color: Colors.white70, size: 30),
+      child: const Icon(
+        Icons.restaurant_rounded,
+        color: Colors.white70,
+        size: 30,
+      ),
     );
   }
 }

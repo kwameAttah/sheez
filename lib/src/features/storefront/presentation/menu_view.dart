@@ -65,45 +65,52 @@ class _MenuViewState extends ConsumerState<MenuView> {
       color: Sf.cream50,
       child: SafeArea(
         bottom: false,
-        child: menuAsync.when(
-          loading: () => _Frame(
-            storeName: storeName,
-            logoUrl: logoUrl,
-            symbol: symbol,
-            cart: cart,
-            onCart: widget.onViewCart,
-            onSearch: _onSearch,
-            searchController: _searchController,
-            onBack: widget.onBack,
-            body: const _MenuSkeleton(),
-          ),
-          error: (_, __) => _Frame(
-            storeName: storeName,
-            logoUrl: logoUrl,
-            symbol: symbol,
-            cart: cart,
-            onCart: widget.onViewCart,
-            onSearch: _onSearch,
-            searchController: _searchController,
-            onBack: widget.onBack,
-            body: _ErrorState(
-              onRetry: () => ref.invalidate(storeMenuProvider(widget.slug)),
+        // Cap the whole menu experience on wide screens; header, controls,
+        // grid, and the floating cart bar share the same centered column.
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: Sf.contentMaxWidth),
+            child: menuAsync.when(
+              loading: () => _Frame(
+                storeName: storeName,
+                logoUrl: logoUrl,
+                symbol: symbol,
+                cart: cart,
+                onCart: widget.onViewCart,
+                onSearch: _onSearch,
+                searchController: _searchController,
+                onBack: widget.onBack,
+                body: const _MenuSkeleton(),
+              ),
+              error: (_, __) => _Frame(
+                storeName: storeName,
+                logoUrl: logoUrl,
+                symbol: symbol,
+                cart: cart,
+                onCart: widget.onViewCart,
+                onSearch: _onSearch,
+                searchController: _searchController,
+                onBack: widget.onBack,
+                body: _ErrorState(
+                  onRetry: () => ref.invalidate(storeMenuProvider(widget.slug)),
+                ),
+              ),
+              data: (menu) => _MenuBody(
+                menu: menu,
+                storeName: storeName,
+                logoUrl: logoUrl,
+                symbol: symbol,
+                cart: cart,
+                query: _query,
+                categoryId: _categoryId,
+                bucketsOnly: widget.bucketsOnly,
+                onBack: widget.onBack,
+                searchController: _searchController,
+                onSearch: _onSearch,
+                onSelectCategory: (id) => setState(() => _categoryId = id),
+                onCart: widget.onViewCart,
+              ),
             ),
-          ),
-          data: (menu) => _MenuBody(
-            menu: menu,
-            storeName: storeName,
-            logoUrl: logoUrl,
-            symbol: symbol,
-            cart: cart,
-            query: _query,
-            categoryId: _categoryId,
-            bucketsOnly: widget.bucketsOnly,
-            onBack: widget.onBack,
-            searchController: _searchController,
-            onSearch: _onSearch,
-            onSelectCategory: (id) => setState(() => _categoryId = id),
-            onCart: widget.onViewCart,
           ),
         ),
       ),
@@ -140,19 +147,43 @@ class _Frame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        _Header(
-          storeName: storeName,
-          logoUrl: logoUrl,
-          cartCount: cart.itemCount,
-          onCart: onCart,
-          onBack: onBack,
-        ),
-        _SearchField(controller: searchController, onChanged: onSearch),
-        const SizedBox(height: 12),
-        Expanded(child: body),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 840;
+        return Column(
+          children: [
+            _Header(
+              storeName: storeName,
+              logoUrl: logoUrl,
+              cartCount: cart.itemCount,
+              onCart: onCart,
+              onBack: onBack,
+            ),
+            if (wide)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 0, 12),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 380,
+                      child: _SearchField(
+                        controller: searchController,
+                        onChanged: onSearch,
+                        margin: EdgeInsets.zero,
+                      ),
+                    ),
+                    const Spacer(),
+                  ],
+                ),
+              )
+            else ...[
+              _SearchField(controller: searchController, onChanged: onSearch),
+              const SizedBox(height: 12),
+            ],
+            Expanded(child: body),
+          ],
+        );
+      },
     );
   }
 }
@@ -216,69 +247,91 @@ class _MenuBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final products = _visibleProducts;
 
-    return Stack(
-      children: [
-        Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // On wide screens the search field and category chips share one row;
+        // grid geometry (columns, tile size, photo height) comes from the
+        // shared SfMenuGrid spec.
+        final wide = constraints.maxWidth >= 840;
+        final spec = SfMenuGrid.of(constraints.maxWidth);
+        return Stack(
           children: [
-            _Header(
-              storeName: storeName,
-              logoUrl: logoUrl,
-              cartCount: cart.itemCount,
-              onCart: onCart,
-              onBack: onBack,
-            ),
-            _SearchField(controller: searchController, onChanged: onSearch),
-            _CategoryChips(
-              categories: _cats,
-              selectedId: categoryId,
-              onSelect: onSelectCategory,
-            ),
-            Expanded(
-              child: products.isEmpty
-                  ? const _EmptyState()
-                  : LayoutBuilder(
-                      builder: (context, constraints) {
-                        // 2 columns on phones, 3 on tablets, 4 on desktop.
-                        final columns = constraints.maxWidth >= 980
-                            ? 4
-                            : constraints.maxWidth >= 640
-                                ? 3
-                                : 2;
-                        return GridView.builder(
-                          padding: const EdgeInsets.fromLTRB(18, 2, 18, 120),
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: columns,
-                            mainAxisSpacing: 13,
-                            crossAxisSpacing: 13,
-                            // Tuned so the image + name (2 lines) + price
-                            // row fit.
-                            mainAxisExtent: 188,
+            Column(
+              children: [
+                _Header(
+                  storeName: storeName,
+                  logoUrl: logoUrl,
+                  cartCount: cart.itemCount,
+                  onCart: onCart,
+                  onBack: onBack,
+                ),
+                if (wide)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 0, 12),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 380,
+                          child: _SearchField(
+                            controller: searchController,
+                            onChanged: onSearch,
+                            margin: EdgeInsets.zero,
                           ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: _CategoryChips(
+                            categories: _cats,
+                            selectedId: categoryId,
+                            onSelect: onSelectCategory,
+                            padding: const EdgeInsets.fromLTRB(0, 7, 18, 7),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else ...[
+                  _SearchField(
+                    controller: searchController,
+                    onChanged: onSearch,
+                  ),
+                  _CategoryChips(
+                    categories: _cats,
+                    selectedId: categoryId,
+                    onSelect: onSelectCategory,
+                  ),
+                ],
+                Expanded(
+                  child: products.isEmpty
+                      ? const _EmptyState()
+                      : GridView.builder(
+                          padding: SfMenuGrid.padding,
+                          gridDelegate: spec.delegate,
                           itemCount: products.length,
                           itemBuilder: (_, i) => _ProductCard(
                             product: products[i],
                             symbol: symbol,
+                            imageHeight: spec.imageHeight,
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                ),
+              ],
             ),
+            if (!cart.isEmpty)
+              Positioned(
+                left: 18,
+                right: 18,
+                bottom: 18,
+                child: _CartBar(
+                  count: cart.itemCount,
+                  subtotal: cart.subtotal,
+                  symbol: symbol,
+                  onTap: onCart,
+                ),
+              ),
           ],
-        ),
-        if (!cart.isEmpty)
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 18,
-            child: _CartBar(
-              count: cart.itemCount,
-              subtotal: cart.subtotal,
-              symbol: symbol,
-              onTap: onCart,
-            ),
-          ),
-      ],
+        );
+      },
     );
   }
 }
@@ -326,10 +379,7 @@ class _Header extends StatelessWidget {
         gradient: brand.gradient,
         borderRadius: BorderRadius.circular(13),
       ),
-      child: Text(
-        _monogram,
-        style: Sf.display(16, color: Colors.white),
-      ),
+      child: Text(_monogram, style: Sf.display(16, color: Colors.white)),
     );
   }
 
@@ -346,8 +396,11 @@ class _Header extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               child: const Padding(
                 padding: EdgeInsets.all(6),
-                child:
-                    Icon(Icons.arrow_back_rounded, size: 22, color: Sf.ink700),
+                child: Icon(
+                  Icons.arrow_back_rounded,
+                  size: 22,
+                  color: Sf.ink700,
+                ),
               ),
             ),
             const SizedBox(width: 6),
@@ -377,7 +430,10 @@ class _Header extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: Sf.display(16.5, height: 1.1),
                 ),
-                Text('Pickup · Delivery', style: Sf.body(11.5, color: Sf.ink400)),
+                Text(
+                  'Pickup · Delivery',
+                  style: Sf.body(11.5, color: Sf.ink400),
+                ),
               ],
             ),
           ),
@@ -442,7 +498,11 @@ class _CartButton extends StatelessWidget {
                 ),
                 child: Text(
                   '$count',
-                  style: Sf.body(11, weight: FontWeight.w700, color: Colors.white),
+                  style: Sf.body(
+                    11,
+                    weight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ),
@@ -452,45 +512,114 @@ class _CartButton extends StatelessWidget {
   }
 }
 
-class _SearchField extends StatelessWidget {
-  const _SearchField({required this.controller, required this.onChanged});
+class _SearchField extends StatefulWidget {
+  const _SearchField({
+    required this.controller,
+    required this.onChanged,
+    this.margin = const EdgeInsets.fromLTRB(18, 0, 18, 12),
+  });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final EdgeInsetsGeometry margin;
+
+  @override
+  State<_SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends State<_SearchField> {
+  final _focusNode = FocusNode();
+  bool _hovered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocusChange);
+  }
+
+  void _onFocusChange() => setState(() {});
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChange);
+    _focusNode.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final brand = BrandScope.of(context);
+    final focused = _focusNode.hasFocus;
+    final borderColor = focused
+        ? brand.brand400
+        : _hovered
+        ? Sf.cream300
+        : Sf.cream200;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-        decoration: BoxDecoration(
-          color: Sf.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Sf.cream200),
-          boxShadow: Sf.warmShadow,
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.search_rounded, size: 20, color: Sf.ink400),
-            const SizedBox(width: 9),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                onChanged: onChanged,
-                cursorColor: brand.brand500,
-                style: Sf.body(14.5, color: Sf.ink900),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: 'Search the menu',
-                  hintStyle: Sf.body(14.5, color: Sf.ink400),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 11),
+      padding: widget.margin,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          decoration: BoxDecoration(
+            color: Sf.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor),
+            boxShadow: [
+              ...Sf.warmShadow,
+              if (focused)
+                BoxShadow(
+                  color: brand.brand500.withValues(alpha: 0.12),
+                  blurRadius: 10,
+                  offset: const Offset(0, 2),
+                ),
+            ],
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.search_rounded, size: 20, color: Sf.ink400),
+              const SizedBox(width: 9),
+              Expanded(
+                child: TextField(
+                  controller: widget.controller,
+                  focusNode: _focusNode,
+                  onChanged: widget.onChanged,
+                  cursorColor: brand.brand500,
+                  style: Sf.body(14.5, color: Sf.ink900),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    hintText: 'Search the menu',
+                    hintStyle: Sf.body(14.5, color: Sf.ink400),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                  ),
                 ),
               ),
-            ),
-          ],
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: widget.controller,
+                builder: (_, value, __) => value.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : InkWell(
+                        borderRadius: BorderRadius.circular(Sf.radiusPill),
+                        onTap: () {
+                          widget.controller.clear();
+                          widget.onChanged('');
+                        },
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: Sf.ink400,
+                          ),
+                        ),
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -502,11 +631,13 @@ class _CategoryChips extends StatelessWidget {
     required this.categories,
     required this.selectedId,
     required this.onSelect,
+    this.padding = const EdgeInsets.fromLTRB(18, 0, 18, 14),
   });
 
   final List<MenuCategory> categories;
   final String? selectedId;
   final ValueChanged<String?> onSelect;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -514,7 +645,7 @@ class _CategoryChips extends StatelessWidget {
       height: 50,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+        padding: padding,
         children: [
           _Chip(
             label: 'All',
@@ -590,66 +721,68 @@ class _Chip extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _ProductCard extends ConsumerWidget {
-  const _ProductCard({required this.product, required this.symbol});
+  const _ProductCard({
+    required this.product,
+    required this.symbol,
+    required this.imageHeight,
+  });
 
   final MenuProduct product;
   final String symbol;
 
+  /// Photo height computed by [SfMenuGrid] so it scales 3:2 with tile width.
+  final double imageHeight;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Sf.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Sf.cream200),
-        boxShadow: Sf.warmShadow,
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SfProductImage(
-              url: product.image,
-              seed: product.name,
-              height: 96,
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 11, 12, 13),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        product.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Sf.body(13.8, weight: FontWeight.w600, height: 1.25),
+    return SfMenuCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SfProductImage(
+            url: product.image,
+            seed: product.name,
+            height: imageHeight,
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 11, 12, 13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      product.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Sf.body(
+                        13.8,
+                        weight: FontWeight.w600,
+                        height: 1.25,
                       ),
                     ),
-                    const SizedBox(height: 7),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: SfPriceText(
-                            product.sellingPrice,
-                            symbol: symbol,
-                            size: 16,
-                          ),
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: SfPriceText(
+                          product.sellingPrice,
+                          symbol: symbol,
+                          size: 16,
                         ),
-                        const SizedBox(width: 8),
-                        _AddControl(product: product, symbol: symbol),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                      const SizedBox(width: 8),
+                      _AddControl(product: product, symbol: symbol),
+                    ],
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -671,18 +804,26 @@ class _AddControl extends ConsumerWidget {
     if (product.hasModifiers) {
       return _AddButton(
         onTap: () async {
-          final result = await showModifierSheet(context, product, symbol: symbol);
+          final result = await showModifierSheet(
+            context,
+            product,
+            symbol: symbol,
+          );
           if (result != null) {
-            ref.read(storeCartProvider.notifier).add(product, modifiers: result);
+            ref
+                .read(storeCartProvider.notifier)
+                .add(product, modifiers: result);
           }
         },
       );
     }
 
     final qty = ref.watch(
-      storeCartProvider.select((s) => s.lines
-          .where((l) => l.product.id == product.id)
-          .fold<int>(0, (sum, l) => sum + l.quantity)),
+      storeCartProvider.select(
+        (s) => s.lines
+            .where((l) => l.product.id == product.id)
+            .fold<int>(0, (sum, l) => sum + l.quantity),
+      ),
     );
 
     if (qty == 0) {
@@ -692,8 +833,10 @@ class _AddControl extends ConsumerWidget {
     }
     return _Stepper(
       quantity: qty,
-      onIncrement: () => ref.read(storeCartProvider.notifier).incrementSig(_sig),
-      onDecrement: () => ref.read(storeCartProvider.notifier).decrementSig(_sig),
+      onIncrement: () =>
+          ref.read(storeCartProvider.notifier).incrementSig(_sig),
+      onDecrement: () =>
+          ref.read(storeCartProvider.notifier).decrementSig(_sig),
     );
   }
 }
@@ -762,7 +905,11 @@ class _Stepper extends StatelessWidget {
             child: Text(
               '$quantity',
               textAlign: TextAlign.center,
-              style: Sf.body(14, weight: FontWeight.w700, color: brand.brand700),
+              style: Sf.body(
+                14,
+                weight: FontWeight.w700,
+                color: brand.brand700,
+              ),
             ),
           ),
           _StepButton(icon: Icons.add_rounded, onTap: onIncrement),
@@ -839,14 +986,21 @@ class _CartBar extends StatelessWidget {
                   ),
                   child: Text(
                     '$count',
-                    style:
-                        Sf.body(12.5, weight: FontWeight.w700, color: Colors.white),
+                    style: Sf.body(
+                      12.5,
+                      weight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 9),
                 Text(
                   'View cart',
-                  style: Sf.body(14, weight: FontWeight.w600, color: Colors.white),
+                  style: Sf.body(
+                    14,
+                    weight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
                 ),
                 const Spacer(),
                 SfPriceText(
@@ -856,8 +1010,11 @@ class _CartBar extends StatelessWidget {
                   color: Colors.white,
                 ),
                 const SizedBox(width: 6),
-                const Icon(Icons.chevron_right_rounded,
-                    size: 22, color: Colors.white),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: Colors.white,
+                ),
               ],
             ),
           ),
@@ -878,55 +1035,60 @@ class _MenuSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Skeletonizer(
-      enabled: true,
-      effect: const ShimmerEffect(
-        baseColor: Sf.cream200,
-        highlightColor: Sf.cream50,
-        duration: Duration(milliseconds: 1100),
-      ),
-      child: GridView.builder(
-        padding: const EdgeInsets.fromLTRB(18, 2, 18, 120),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 220,
-          mainAxisSpacing: 13,
-          crossAxisSpacing: 13,
-          mainAxisExtent: 188,
-        ),
-        itemCount: 6,
-        itemBuilder: (_, __) => DecoratedBox(
-          decoration: BoxDecoration(
-            color: Sf.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Sf.cream200),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Same geometry as the loaded grid so nothing jumps when data lands.
+        final spec = SfMenuGrid.of(constraints.maxWidth);
+        return Skeletonizer(
+          enabled: true,
+          effect: const ShimmerEffect(
+            baseColor: Sf.cream200,
+            highlightColor: Sf.cream50,
+            duration: Duration(milliseconds: 1100),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Container(
-                  decoration: const BoxDecoration(
-                    color: Sf.cream100,
-                    borderRadius:
-                        BorderRadius.vertical(top: Radius.circular(20)),
+          child: GridView.builder(
+            padding: SfMenuGrid.padding,
+            gridDelegate: spec.delegate,
+            itemCount: 8,
+            itemBuilder: (_, __) => DecoratedBox(
+              decoration: BoxDecoration(
+                color: Sf.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Sf.cream200),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: spec.imageHeight,
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        color: Sf.cream100,
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(20),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  const Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(12, 11, 12, 13),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Product name'),
+                          SizedBox(height: 8),
+                          Text('₵00'),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(12, 11, 12, 13),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Product name'),
-                    SizedBox(height: 8),
-                    Text('₵00'),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -986,15 +1148,25 @@ class _ErrorState extends StatelessWidget {
             const SizedBox(height: 18),
             OutlinedButton.icon(
               onPressed: onRetry,
-              icon: Icon(Icons.refresh_rounded, size: 18, color: brand.brand600),
+              icon: Icon(
+                Icons.refresh_rounded,
+                size: 18,
+                color: brand.brand600,
+              ),
               label: Text(
                 'Try again',
-                style: Sf.body(14.5, weight: FontWeight.w600, color: brand.brand600),
+                style: Sf.body(
+                  14.5,
+                  weight: FontWeight.w600,
+                  color: brand.brand600,
+                ),
               ),
               style: OutlinedButton.styleFrom(
                 side: const BorderSide(color: Sf.cream300),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(Sf.radiusInput),
                 ),

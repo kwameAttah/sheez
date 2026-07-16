@@ -79,8 +79,9 @@ class _PreOrderPageState extends ConsumerState<PreOrderPage> {
 
     final payRef = widget.payRef;
     if (payRef != null && payRef.isNotEmpty) {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _handlePayRef(payRef));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _handlePayRef(payRef),
+      );
     }
   }
 
@@ -93,8 +94,9 @@ class _PreOrderPageState extends ConsumerState<PreOrderPage> {
     final isBatch = payRef.startsWith('ORDB-');
     var code = '';
     try {
-      final verify =
-          await ref.read(preOrderRepositoryProvider(_creds)).verifyPayment(payRef);
+      final verify = await ref
+          .read(preOrderRepositoryProvider(_creds))
+          .verifyPayment(payRef);
       if (isBatch) {
         final orders = verify.batch?.orders ?? const [];
         // Open the first order; its siblings show under it on the tracking page.
@@ -154,10 +156,12 @@ class _PreOrderPageState extends ConsumerState<PreOrderPage> {
       children: [
         _Header(
           config: config,
-          showBack: _view == _View.menu ||
+          showBack:
+              _view == _View.menu ||
               _view == _View.checkout ||
               _view == _View.tracking,
-          onBack: () => _go(_view == _View.checkout ? _View.menu : _View.calendar),
+          onBack: () =>
+              _go(_view == _View.checkout ? _View.menu : _View.calendar),
           trackingActive: _view == _View.tracking,
           onToggleTrack: () =>
               _go(_view == _View.tracking ? _View.calendar : _View.tracking),
@@ -256,13 +260,13 @@ class _PreOrderPageState extends ConsumerState<PreOrderPage> {
   }
 
   Widget _calendarView() => _CalendarView(
-        creds: _creds,
-        month: _month,
-        selectedDate: _selectedDate,
-        onSelectDate: _selectDate,
-        onMonthChange: (m) => setState(() => _month = m),
-        onCheckout: () => _go(_View.checkout),
-      );
+    creds: _creds,
+    month: _month,
+    selectedDate: _selectedDate,
+    onSelectDate: _selectDate,
+    onMonthChange: (m) => setState(() => _month = m),
+    onCheckout: () => _go(_View.checkout),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -299,15 +303,15 @@ class _Header extends StatelessWidget {
   }
 
   Widget _monogramBox(BrandPalette brand) => Container(
-        width: 38,
-        height: 38,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          gradient: brand.gradient,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(_monogram, style: Sf.display(15, color: Colors.white)),
-      );
+    width: 38,
+    height: 38,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      gradient: brand.gradient,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Text(_monogram, style: Sf.display(15, color: Colors.white)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -318,64 +322,72 @@ class _Header extends StatelessWidget {
         color: Sf.surface,
         border: Border(bottom: BorderSide(color: Sf.cream200)),
       ),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: Row(
-            children: [
-              if (showBack) ...[
-                InkWell(
-                  onTap: onBack,
-                  borderRadius: BorderRadius.circular(10),
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(Icons.arrow_back_rounded,
-                        size: 22, color: Sf.ink700),
+          // Match the menu's content cap so the header content shares the
+          // same left/right edges as the banner, search, and grid below.
+          constraints: const BoxConstraints(maxWidth: Sf.contentMaxWidth),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Row(
+              children: [
+                if (showBack) ...[
+                  InkWell(
+                    onTap: onBack,
+                    borderRadius: BorderRadius.circular(10),
+                    child: const Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.arrow_back_rounded,
+                        size: 22,
+                        color: Sf.ink700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                if (logo != null && logo.isNotEmpty)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.network(
+                      logo,
+                      width: 38,
+                      height: 38,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _monogramBox(brand),
+                    ),
+                  )
+                else
+                  _monogramBox(brand),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        config.store.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Sf.display(16, height: 1.1),
+                      ),
+                      Text(
+                        '${config.linkName} · Pre-orders',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Sf.body(11.5, color: Sf.ink400),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 10),
+                _TrackToggle(
+                  label: trackingActive ? 'Order food' : 'Track order',
+                  onTap: onToggleTrack,
+                ),
               ],
-              if (logo != null && logo.isNotEmpty)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.network(
-                    logo,
-                    width: 38,
-                    height: 38,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _monogramBox(brand),
-                  ),
-                )
-              else
-                _monogramBox(brand),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      config.store.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Sf.display(16, height: 1.1),
-                    ),
-                    Text(
-                      '${config.linkName} · Pre-orders',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Sf.body(11.5, color: Sf.ink400),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              _TrackToggle(
-                label: trackingActive ? 'Order food' : 'Track order',
-                onTap: onToggleTrack,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -402,8 +414,10 @@ class _TrackToggle extends StatelessWidget {
             borderRadius: BorderRadius.circular(Sf.radiusInput),
             border: Border.all(color: Sf.cream300),
           ),
-          child: Text(label,
-              style: Sf.body(12.5, weight: FontWeight.w700, color: Sf.ink700)),
+          child: Text(
+            label,
+            style: Sf.body(12.5, weight: FontWeight.w700, color: Sf.ink700),
+          ),
         ),
       ),
     );
@@ -433,59 +447,63 @@ class _CalendarView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final async =
-        ref.watch(preOrderAvailabilityProvider((creds: creds, month: month)));
+    final async = ref.watch(
+      preOrderAvailabilityProvider((creds: creds, month: month)),
+    );
     final cart = ref.watch(preOrderCartProvider);
     // No opaque root: the landing calendar sits directly on the page backdrop
     // (tenant background image via SfBackdrop, or the plain cream50 Scaffold).
     return ListView(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.event_note_rounded,
-                          size: 18, color: Sf.ink600),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          cart.isEmpty
-                              ? 'Pick a day — you can order for several days at once'
-                              : 'Pick another day, or continue to checkout',
-                          style: Sf.body(14, color: Sf.ink600),
-                        ),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.event_note_rounded,
+                      size: 18,
+                      color: Sf.ink600,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        cart.isEmpty
+                            ? 'Pick a day — you can order for several days at once'
+                            : 'Pick another day, or continue to checkout',
+                        style: Sf.body(14, color: Sf.ink600),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  MonthAvailabilityCalendar(
-                    days: async.valueOrNull ?? const [],
-                    month: month,
-                    selected: _parseYmd(selectedDate),
-                    badges: cart.badges,
-                    onSelectDate: onSelectDate,
-                    onMonthChange: onMonthChange,
-                    isLoading: async.isLoading,
-                  ),
-                  if (!cart.isEmpty) ...[
-                    const SizedBox(height: 16),
-                    _CalendarCheckoutButton(
-                      dayCount: cart.orderedDates.length,
-                      itemCount: cart.totalItemCount,
-                      onTap: onCheckout,
                     ),
                   ],
+                ),
+                const SizedBox(height: 14),
+                MonthAvailabilityCalendar(
+                  days: async.valueOrNull ?? const [],
+                  month: month,
+                  selected: _parseYmd(selectedDate),
+                  badges: cart.badges,
+                  onSelectDate: onSelectDate,
+                  onMonthChange: onMonthChange,
+                  isLoading: async.isLoading,
+                ),
+                if (!cart.isEmpty) ...[
+                  const SizedBox(height: 16),
+                  _CalendarCheckoutButton(
+                    dayCount: cart.orderedDates.length,
+                    itemCount: cart.totalItemCount,
+                    onTap: onCheckout,
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
-        ],
-      );
+        ),
+      ],
+    );
   }
 }
 
@@ -523,10 +541,18 @@ class _CalendarCheckoutButton extends StatelessWidget {
                 Text(
                   'Continue to checkout · $itemCount item${itemCount == 1 ? '' : 's'}'
                   '${dayCount > 1 ? ' · $dayCount days' : ''}',
-                  style: Sf.body(14.5, weight: FontWeight.w700, color: Colors.white),
+                  style: Sf.body(
+                    14.5,
+                    weight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
                 ),
                 const SizedBox(width: 6),
-                const Icon(Icons.chevron_right_rounded, size: 22, color: Colors.white),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: Colors.white,
+                ),
               ],
             ),
           ),
