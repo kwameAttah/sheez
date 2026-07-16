@@ -9,7 +9,11 @@ import 'storefront_theme.dart';
 import 'storefront_widgets.dart';
 
 /// One collected answer, in the wire shape the repository expects.
-typedef _Response = ({String questionId, String? optionId, String? textResponse});
+typedef _Response = ({
+  String questionId,
+  String? optionId,
+  String? textResponse,
+});
 
 /// Screen 6 of the storefront — the guided feedback flow (mirrors
 /// `client/src/features/order/FeedbackFlow.tsx`).
@@ -39,32 +43,39 @@ class _FeedbackViewState extends ConsumerState<FeedbackView> {
     return ColoredBox(
       color: Sf.cream50,
       child: SafeArea(
-        child: form.when(
-          loading: () => Center(
-            child: CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation(brand.brand500),
+        // Capped like the other storefront form flows so questions don't
+        // stretch on desktop.
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: form.when(
+              loading: () => Center(
+                child: CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation(brand.brand500),
+                ),
+              ),
+              error: (_, __) => _MessageState(
+                icon: Icons.wifi_off_rounded,
+                title: "We couldn't load the feedback form.",
+                subtitle: 'Check your connection and try again.',
+                buttonLabel: 'Back to menu',
+                onPressed: widget.onDone,
+              ),
+              data: (data) => data == null || data.questions.isEmpty
+                  ? _MessageState(
+                      icon: Icons.chat_bubble_outline_rounded,
+                      title: 'No feedback form is available right now.',
+                      subtitle: 'Please check back later.',
+                      buttonLabel: 'Back to menu',
+                      onPressed: widget.onDone,
+                    )
+                  : _FeedbackFlow(
+                      slug: widget.slug,
+                      form: data,
+                      onDone: widget.onDone,
+                    ),
             ),
           ),
-          error: (_, __) => _MessageState(
-            icon: Icons.wifi_off_rounded,
-            title: "We couldn't load the feedback form.",
-            subtitle: 'Check your connection and try again.',
-            buttonLabel: 'Back to menu',
-            onPressed: widget.onDone,
-          ),
-          data: (data) => data == null || data.questions.isEmpty
-              ? _MessageState(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  title: 'No feedback form is available right now.',
-                  subtitle: 'Please check back later.',
-                  buttonLabel: 'Back to menu',
-                  onPressed: widget.onDone,
-                )
-              : _FeedbackFlow(
-                  slug: widget.slug,
-                  form: data,
-                  onDone: widget.onDone,
-                ),
         ),
       ),
     );
@@ -536,7 +547,11 @@ class _IconCard extends StatelessWidget {
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Sf.body(14, weight: FontWeight.w600, color: Sf.ink700),
+                    style: Sf.body(
+                      14,
+                      weight: FontWeight.w600,
+                      color: Sf.ink700,
+                    ),
                   ),
                 ],
               ),
@@ -595,7 +610,9 @@ class _RatingSelector extends StatelessWidget {
                       locked && n <= selected!
                           ? Icons.star_rounded
                           : Icons.star_outline_rounded,
-                      color: locked && n <= selected! ? brand.brand500 : Sf.cream300,
+                      color: locked && n <= selected!
+                          ? brand.brand500
+                          : Sf.cream300,
                     ),
                   ),
                 ),
@@ -674,7 +691,9 @@ class _TextAnswerState extends State<_TextAnswer> {
         Row(
           children: [
             if (!widget.isRequired) ...[
-              Expanded(child: _GhostButton(label: 'Skip', onPressed: widget.onSkip)),
+              Expanded(
+                child: _GhostButton(label: 'Skip', onPressed: widget.onSkip),
+              ),
               const SizedBox(width: 12),
             ],
             Expanded(
@@ -773,18 +792,20 @@ class _SubmittingState extends StatelessWidget {
   Widget build(BuildContext context) {
     final brand = BrandScope.of(context);
     return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation(brand.brand500),
-            ),
-            const SizedBox(height: 18),
-            Text('Submitting your feedback…',
-                style: Sf.body(14.5, color: Sf.ink600)),
-          ],
-        ),
-      );
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircularProgressIndicator(
+            valueColor: AlwaysStoppedAnimation(brand.brand500),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Submitting your feedback…',
+            style: Sf.body(14.5, color: Sf.ink600),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -797,35 +818,35 @@ class _ThankYouState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(26, 32, 26, 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Center(child: _SuccessBadge()),
-              const SizedBox(height: 24),
-              Text(
-                'Thank you for your feedback!',
-                textAlign: TextAlign.center,
-                style: Sf.display(26, height: 1.2),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Your feedback helps us improve. We appreciate you taking the time!',
-                textAlign: TextAlign.center,
-                style: Sf.body(14.5, color: Sf.ink600, height: 1.5),
-              ),
-              const SizedBox(height: 28),
-              SfPrimaryButton(
-                label: 'Back to menu',
-                icon: Icons.chevron_right_rounded,
-                onPressed: onDone,
-              ),
-            ],
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(26, 32, 26, 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Center(child: _SuccessBadge()),
+          const SizedBox(height: 24),
+          Text(
+            'Thank you for your feedback!',
+            textAlign: TextAlign.center,
+            style: Sf.display(26, height: 1.2),
           ),
-        ),
-      );
+          const SizedBox(height: 8),
+          Text(
+            'Your feedback helps us improve. We appreciate you taking the time!',
+            textAlign: TextAlign.center,
+            style: Sf.body(14.5, color: Sf.ink600, height: 1.5),
+          ),
+          const SizedBox(height: 28),
+          SfPrimaryButton(
+            label: 'Back to menu',
+            icon: Icons.chevron_right_rounded,
+            onPressed: onDone,
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// A simple centered icon + title + subtitle with a primary (and optional
@@ -852,31 +873,35 @@ class _MessageState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(26),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Icon(icon, color: Sf.ink400, size: 42),
-              const SizedBox(height: 16),
-              Text(title, textAlign: TextAlign.center, style: Sf.display(19, height: 1.25)),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: Sf.body(13.5, color: Sf.ink600, height: 1.5),
-              ),
-              const SizedBox(height: 22),
-              SfPrimaryButton(label: buttonLabel, onPressed: onPressed),
-              if (secondaryLabel != null && onSecondary != null) ...[
-                const SizedBox(height: 11),
-                _GhostButton(label: secondaryLabel!, onPressed: onSecondary!),
-              ],
-            ],
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(26),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Icon(icon, color: Sf.ink400, size: 42),
+          const SizedBox(height: 16),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: Sf.display(19, height: 1.25),
           ),
-        ),
-      );
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: Sf.body(13.5, color: Sf.ink600, height: 1.5),
+          ),
+          const SizedBox(height: 22),
+          SfPrimaryButton(label: buttonLabel, onPressed: onPressed),
+          if (secondaryLabel != null && onSecondary != null) ...[
+            const SizedBox(height: 11),
+            _GhostButton(label: secondaryLabel!, onPressed: onSecondary!),
+          ],
+        ],
+      ),
+    ),
+  );
 }
 
 /// Sage gradient check inside a soft pulsing ring (the confirmation view's
@@ -903,57 +928,57 @@ class _SuccessBadgeState extends State<_SuccessBadge>
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 124,
-        height: 124,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                final t = _controller.value;
-                return Opacity(
-                  opacity: (0.7 * (1 - t)).clamp(0.0, 1.0),
-                  child: Transform.scale(
-                    scale: 0.9 + 0.35 * t,
-                    child: Container(
-                      width: 104,
-                      height: 104,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Sf.sage600.withValues(alpha: 0.55),
-                          width: 2,
-                        ),
-                      ),
+    width: 124,
+    height: 124,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final t = _controller.value;
+            return Opacity(
+              opacity: (0.7 * (1 - t)).clamp(0.0, 1.0),
+              child: Transform.scale(
+                scale: 0.9 + 0.35 * t,
+                child: Container(
+                  width: 104,
+                  height: 104,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Sf.sage600.withValues(alpha: 0.55),
+                      width: 2,
                     ),
                   ),
-                );
-              },
-            ),
-            Container(
-              width: 104,
-              height: 104,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Sf.sage500, Sf.sage700],
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Color(0x66456B50),
-                    blurRadius: 34,
-                    offset: Offset(0, 16),
-                  ),
-                ],
               ),
-              child: const Icon(Icons.check_rounded, color: Colors.white, size: 52),
-            ),
-          ],
+            );
+          },
         ),
-      );
+        Container(
+          width: 104,
+          height: 104,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Sf.sage500, Sf.sage700],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x66456B50),
+                blurRadius: 34,
+                offset: Offset(0, 16),
+              ),
+            ],
+          ),
+          child: const Icon(Icons.check_rounded, color: Colors.white, size: 52),
+        ),
+      ],
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -968,15 +993,15 @@ class _FlowHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-        child: Row(
-          children: [
-            _BackButton(onPressed: onBack),
-            const SizedBox(width: 12),
-            Text('Feedback', style: Sf.display(18)),
-          ],
-        ),
-      );
+    padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+    child: Row(
+      children: [
+        _BackButton(onPressed: onBack),
+        const SizedBox(width: 12),
+        Text('Feedback', style: Sf.display(18)),
+      ],
+    ),
+  );
 }
 
 class _BackButton extends StatelessWidget {
@@ -986,23 +1011,27 @@ class _BackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Sf.surface,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
+    color: Sf.surface,
+    borderRadius: BorderRadius.circular(12),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onPressed,
+      child: Container(
+        width: 38,
+        height: 38,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          onTap: onPressed,
-          child: Container(
-            width: 38,
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Sf.cream200),
-            ),
-            child: const Icon(Icons.chevron_left_rounded, color: Sf.ink700, size: 26),
-          ),
+          border: Border.all(color: Sf.cream200),
         ),
-      );
+        child: const Icon(
+          Icons.chevron_left_rounded,
+          color: Sf.ink700,
+          size: 26,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Cream-outline ghost button (matches the confirmation view's `.btn-ghost`).
@@ -1014,24 +1043,24 @@ class _GhostButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Colors.transparent,
-        child: InkWell(
+    color: Colors.transparent,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(Sf.radiusInput),
+      onTap: onPressed,
+      child: Container(
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(Sf.radiusInput),
-          onTap: onPressed,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Sf.radiusInput),
-              border: Border.all(color: Sf.cream300),
-            ),
-            padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 18),
-            alignment: Alignment.center,
-            child: Text(
-              label,
-              style: Sf.body(15.5, weight: FontWeight.w600, color: Sf.ink700),
-            ),
-          ),
+          border: Border.all(color: Sf.cream300),
         ),
-      );
+        padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 18),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: Sf.body(15.5, weight: FontWeight.w600, color: Sf.ink700),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Multiline cream-filled text field styled to the storefront input look.
@@ -1050,32 +1079,35 @@ class _SfTextField extends StatelessWidget {
   Widget build(BuildContext context) {
     final brand = BrandScope.of(context);
     return TextField(
-        controller: controller,
-        autofocus: autofocus,
-        maxLines: 4,
-        minLines: 4,
-        textCapitalization: TextCapitalization.sentences,
-        style: Sf.body(15, color: Sf.ink900, height: 1.4),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: Sf.body(15, color: Sf.ink400),
-          filled: true,
-          fillColor: Sf.surface,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(Sf.radiusInput),
-            borderSide: const BorderSide(color: Sf.cream200),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(Sf.radiusInput),
-            borderSide: const BorderSide(color: Sf.cream200),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(Sf.radiusInput),
-            borderSide: BorderSide(color: brand.brand400, width: 1.5),
-          ),
+      controller: controller,
+      autofocus: autofocus,
+      maxLines: 4,
+      minLines: 4,
+      textCapitalization: TextCapitalization.sentences,
+      style: Sf.body(15, color: Sf.ink900, height: 1.4),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: Sf.body(15, color: Sf.ink400),
+        filled: true,
+        fillColor: Sf.surface,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
         ),
-      );
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(Sf.radiusInput),
+          borderSide: const BorderSide(color: Sf.cream200),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(Sf.radiusInput),
+          borderSide: const BorderSide(color: Sf.cream200),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(Sf.radiusInput),
+          borderSide: BorderSide(color: brand.brand400, width: 1.5),
+        ),
+      ),
+    );
   }
 }
 

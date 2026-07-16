@@ -11,9 +11,10 @@ import 'storefront_widgets.dart';
 /// Live tracking for one placed order, keyed by store slug + order number.
 final _orderTrackingProvider = FutureProvider.autoDispose
     .family<OrderTrackingResponse, ({String slug, String orderNumber})>(
-  (ref, args) =>
-      ref.watch(storefrontRepositoryProvider).trackOrder(args.slug, args.orderNumber),
-);
+      (ref, args) => ref
+          .watch(storefrontRepositoryProvider)
+          .trackOrder(args.slug, args.orderNumber),
+    );
 
 /// One step of the fulfilment timeline. Order matters — index is the progress
 /// position used to decide completed / current / future.
@@ -49,32 +50,40 @@ class TrackingView extends ConsumerWidget {
     final brand = BrandScope.of(context);
     final args = (slug: slug, orderNumber: orderNumber);
     final tracking = ref.watch(_orderTrackingProvider(args));
-    final symbol = ref.watch(storeBrandingProvider(slug)).maybeWhen(
-          data: (b) => b.currencySymbol,
-          orElse: () => '₵',
-        );
+    final symbol = ref
+        .watch(storeBrandingProvider(slug))
+        .maybeWhen(data: (b) => b.currencySymbol, orElse: () => '₵');
 
     return ColoredBox(
       color: Sf.cream50,
       child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _Header(orderNumber: orderNumber, onBack: onBack),
-            Expanded(
-              child: tracking.when(
-                loading: () => Center(
-                  child: CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation(brand.brand500),
+        // Capped like the pre-order tracking (560) so the timeline doesn't
+        // stretch on desktop.
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Header(orderNumber: orderNumber, onBack: onBack),
+                Expanded(
+                  child: tracking.when(
+                    loading: () => Center(
+                      child: CircularProgressIndicator(
+                        valueColor: AlwaysStoppedAnimation(brand.brand500),
+                      ),
+                    ),
+                    error: (_, __) => _ErrorState(
+                      onRetry: () =>
+                          ref.invalidate(_orderTrackingProvider(args)),
+                    ),
+                    data: (data) =>
+                        _TrackingBody(tracking: data, symbol: symbol),
                   ),
                 ),
-                error: (_, __) => _ErrorState(
-                  onRetry: () => ref.invalidate(_orderTrackingProvider(args)),
-                ),
-                data: (data) => _TrackingBody(tracking: data, symbol: symbol),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -89,23 +98,23 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-        child: Row(
-          children: [
-            if (onBack != null) ...[
-              _BackButton(onPressed: onBack!),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: Text(
-                'Order $orderNumber',
-                style: Sf.display(18),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+    padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+    child: Row(
+      children: [
+        if (onBack != null) ...[
+          _BackButton(onPressed: onBack!),
+          const SizedBox(width: 10),
+        ],
+        Expanded(
+          child: Text(
+            'Order $orderNumber',
+            style: Sf.display(18),
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }
 
 class _BackButton extends StatelessWidget {
@@ -115,23 +124,27 @@ class _BackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Sf.surface,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
+    color: Sf.surface,
+    borderRadius: BorderRadius.circular(12),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onPressed,
+      child: Container(
+        width: 38,
+        height: 38,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          onTap: onPressed,
-          child: Container(
-            width: 38,
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Sf.cream200),
-            ),
-            child: const Icon(Icons.chevron_left_rounded, color: Sf.ink700, size: 26),
-          ),
+          border: Border.all(color: Sf.cream200),
         ),
-      );
+        child: const Icon(
+          Icons.chevron_left_rounded,
+          color: Sf.ink700,
+          size: 26,
+        ),
+      ),
+    ),
+  );
 }
 
 class _ErrorState extends StatelessWidget {
@@ -141,30 +154,30 @@ class _ErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(26),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.wifi_off_rounded, color: Sf.ink400, size: 40),
-              const SizedBox(height: 14),
-              Text(
-                "We couldn't load your order.",
-                textAlign: TextAlign.center,
-                style: Sf.display(18),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Check your connection and try again.',
-                textAlign: TextAlign.center,
-                style: Sf.body(13.5, color: Sf.ink600, height: 1.5),
-              ),
-              const SizedBox(height: 20),
-              SfPrimaryButton(label: 'Try again', onPressed: onRetry),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(26),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.wifi_off_rounded, color: Sf.ink400, size: 40),
+          const SizedBox(height: 14),
+          Text(
+            "We couldn't load your order.",
+            textAlign: TextAlign.center,
+            style: Sf.display(18),
           ),
-        ),
-      );
+          const SizedBox(height: 6),
+          Text(
+            'Check your connection and try again.',
+            textAlign: TextAlign.center,
+            style: Sf.body(13.5, color: Sf.ink600, height: 1.5),
+          ),
+          const SizedBox(height: 20),
+          SfPrimaryButton(label: 'Try again', onPressed: onRetry),
+        ],
+      ),
+    ),
+  );
 }
 
 class _TrackingBody extends StatelessWidget {
@@ -177,21 +190,21 @@ class _TrackingBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-        children: [
-          Text(
-            _cancelled ? 'Order cancelled' : _statusHeadline(tracking.status),
-            style: Sf.display(21),
-          ),
-          const SizedBox(height: 18),
-          if (_cancelled)
-            _CancelledCard(orderType: tracking.orderType)
-          else
-            _Timeline(tracking: tracking),
-          const SizedBox(height: 22),
-          _SummaryCard(tracking: tracking, symbol: symbol),
-        ],
-      );
+    padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+    children: [
+      Text(
+        _cancelled ? 'Order cancelled' : _statusHeadline(tracking.status),
+        style: Sf.display(21),
+      ),
+      const SizedBox(height: 18),
+      if (_cancelled)
+        _CancelledCard(orderType: tracking.orderType)
+      else
+        _Timeline(tracking: tracking),
+      const SizedBox(height: 22),
+      _SummaryCard(tracking: tracking, symbol: symbol),
+    ],
+  );
 
   /// Humanize a status into a present-tense headline (e.g. PREPARING →
   /// "Preparing your order").
@@ -244,7 +257,8 @@ class _Timeline extends StatelessWidget {
       case _Step.ready:
         return tracking.readyAt;
       case _Step.dispatched:
-        return tracking.deliveredAt; // dispatch precedes delivery; best signal we have
+        return tracking
+            .deliveredAt; // dispatch precedes delivery; best signal we have
       case _Step.delivered:
         return tracking.deliveredAt;
     }
@@ -264,8 +278,8 @@ class _Timeline extends StatelessWidget {
             state: i < progress
                 ? _NodeState.done
                 : i == progress
-                    ? _NodeState.now
-                    : _NodeState.future,
+                ? _NodeState.now
+                : _NodeState.future,
             isLast: i == steps.length - 1,
             // The connector below a node is "done" once the next node is reached.
             connectorDone: i < progress,
@@ -409,52 +423,54 @@ class _PulsingNodeState extends State<_PulsingNode>
   Widget build(BuildContext context) {
     final brand = BrandScope.of(context);
     return SizedBox(
-        width: 28,
-        height: 28,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                final t = _controller.value;
-                return Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: brand.brand500.withValues(alpha: (0.5 * (1 - t)).clamp(0.0, 1.0)),
-                        blurRadius: 0,
-                        spreadRadius: 9 * t,
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: brand.brand50,
-                border: Border.all(color: brand.brand500, width: 2),
-              ),
-              alignment: Alignment.center,
-              child: Container(
-                width: 11,
-                height: 11,
+      width: 28,
+      height: 28,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final t = _controller.value;
+              return Container(
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: brand.brand500,
+                  boxShadow: [
+                    BoxShadow(
+                      color: brand.brand500.withValues(
+                        alpha: (0.5 * (1 - t)).clamp(0.0, 1.0),
+                      ),
+                      blurRadius: 0,
+                      spreadRadius: 9 * t,
+                    ),
+                  ],
                 ),
+              );
+            },
+          ),
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: brand.brand50,
+              border: Border.all(color: brand.brand500, width: 2),
+            ),
+            alignment: Alignment.center,
+            child: Container(
+              width: 11,
+              height: 11,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: brand.brand500,
               ),
             ),
-          ],
-        ),
-      );
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -465,36 +481,36 @@ class _CancelledCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: Sf.danger.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(Sf.radiusCard),
-          border: Border.all(color: Sf.danger.withValues(alpha: 0.25)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.cancel_rounded, color: Sf.danger, size: 26),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'This order was cancelled',
-                    style: Sf.body(15, weight: FontWeight.w600, color: Sf.danger),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'If this looks wrong, please contact the store.',
-                    style: Sf.body(13, color: Sf.ink600, height: 1.45),
-                  ),
-                ],
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: Sf.danger.withValues(alpha: 0.06),
+      borderRadius: BorderRadius.circular(Sf.radiusCard),
+      border: Border.all(color: Sf.danger.withValues(alpha: 0.25)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.cancel_rounded, color: Sf.danger, size: 26),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'This order was cancelled',
+                style: Sf.body(15, weight: FontWeight.w600, color: Sf.danger),
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                'If this looks wrong, please contact the store.',
+                style: Sf.body(13, color: Sf.ink600, height: 1.45),
+              ),
+            ],
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }
 
 class _SummaryCard extends StatelessWidget {
@@ -505,60 +521,77 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SfCard(
-        child: Column(
-          children: [
-            for (final item in tracking.items)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${item.name} × ${item.quantity}',
-                        style: Sf.body(13.5, color: Sf.ink600),
-                      ),
-                    ),
-                    SfPriceText(item.total, symbol: symbol, size: 13.5, color: Sf.ink600),
-                  ],
+    child: Column(
+      children: [
+        for (final item in tracking.items)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${item.name} × ${item.quantity}',
+                    style: Sf.body(13.5, color: Sf.ink600),
+                  ),
                 ),
-              ),
-            const SizedBox(height: 6),
-            _SummaryRow(label: 'Subtotal', amount: tracking.subtotal, symbol: symbol),
-            if (tracking.deliveryFee > 0)
-              _SummaryRow(
-                label: 'Delivery',
-                amount: tracking.deliveryFee,
-                symbol: symbol,
-              ),
-            if (tracking.tax > 0)
-              _SummaryRow(label: 'Tax', amount: tracking.tax, symbol: symbol),
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Container(
-                padding: const EdgeInsets.only(top: 10),
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: Sf.cream100)),
+                SfPriceText(
+                  item.total,
+                  symbol: symbol,
+                  size: 13.5,
+                  color: Sf.ink600,
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Total',
-                        style: Sf.body(14, weight: FontWeight.w600, color: Sf.ink900),
-                      ),
-                    ),
-                    SfPriceText(tracking.total, symbol: symbol, size: 16),
-                  ],
-                ),
-              ),
+              ],
             ),
-          ],
+          ),
+        const SizedBox(height: 6),
+        _SummaryRow(
+          label: 'Subtotal',
+          amount: tracking.subtotal,
+          symbol: symbol,
         ),
-      );
+        if (tracking.deliveryFee > 0)
+          _SummaryRow(
+            label: 'Delivery',
+            amount: tracking.deliveryFee,
+            symbol: symbol,
+          ),
+        if (tracking.tax > 0)
+          _SummaryRow(label: 'Tax', amount: tracking.tax, symbol: symbol),
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Container(
+            padding: const EdgeInsets.only(top: 10),
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: Sf.cream100)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Total',
+                    style: Sf.body(
+                      14,
+                      weight: FontWeight.w600,
+                      color: Sf.ink900,
+                    ),
+                  ),
+                ),
+                SfPriceText(tracking.total, symbol: symbol, size: 16),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _SummaryRow extends StatelessWidget {
-  const _SummaryRow({required this.label, required this.amount, required this.symbol});
+  const _SummaryRow({
+    required this.label,
+    required this.amount,
+    required this.symbol,
+  });
 
   final String label;
   final double amount;
@@ -566,12 +599,20 @@ class _SummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Expanded(child: Text(label, style: Sf.body(14, color: Sf.ink600))),
-            SfPriceText(amount, symbol: symbol, size: 14, color: Sf.ink600, weight: FontWeight.w500),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(label, style: Sf.body(14, color: Sf.ink600)),
         ),
-      );
+        SfPriceText(
+          amount,
+          symbol: symbol,
+          size: 14,
+          color: Sf.ink600,
+          weight: FontWeight.w500,
+        ),
+      ],
+    ),
+  );
 }

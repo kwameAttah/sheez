@@ -28,8 +28,11 @@ class CheckoutView extends ConsumerStatefulWidget {
 
   /// Called once the order is created. [pendingPaymentReference] is set when an
   /// online payment is awaiting confirmation (web Paystack / closed checkout).
-  final void Function(PublicOrderResponse order, {String? pendingPaymentReference})
-      onConfirmed;
+  final void Function(
+    PublicOrderResponse order, {
+    String? pendingPaymentReference,
+  })
+  onConfirmed;
 
   @override
   ConsumerState<CheckoutView> createState() => _CheckoutViewState();
@@ -72,7 +75,11 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     _orderType = OrderTypePref.load();
     // Fire-and-forget analytics.
     final repo = ref.read(storefrontRepositoryProvider);
-    repo.trackEvent(widget.slug, 'CHECKOUT_START', ref.read(storeSessionIdProvider));
+    repo.trackEvent(
+      widget.slug,
+      'CHECKOUT_START',
+      ref.read(storeSessionIdProvider),
+    );
   }
 
   @override
@@ -105,7 +112,10 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
       : 0;
 
   String _symbol() =>
-      ref.read(storeBrandingProvider(widget.slug)).valueOrNull?.currencySymbol ??
+      ref
+          .read(storeBrandingProvider(widget.slug))
+          .valueOrNull
+          ?.currencySymbol ??
       '₵';
 
   void _setOrderType(StoreOrderType t) {
@@ -129,7 +139,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     });
     final fee = _deliveryFee();
     try {
-      final res = await ref.read(storefrontRepositoryProvider).validateCoupon(
+      final res = await ref
+          .read(storefrontRepositoryProvider)
+          .validateCoupon(
             widget.slug,
             code: code,
             cartSubtotal: cart.subtotal,
@@ -164,7 +176,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
 
   bool _validate() {
     _fieldErrors.clear();
-    if (_name.text.trim().isEmpty) _fieldErrors['name'] = 'Please enter your name';
+    if (_name.text.trim().isEmpty) {
+      _fieldErrors['name'] = 'Please enter your name';
+    }
     if (_phone.text.trim().isEmpty) {
       _fieldErrors['phone'] = 'Please enter your phone number';
     }
@@ -196,7 +210,8 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     });
     final repo = ref.read(storefrontRepositoryProvider);
     try {
-      final order = _createdOrder ??
+      final order =
+          _createdOrder ??
           await repo.createOrder(
             widget.slug,
             orderType: _orderType,
@@ -215,7 +230,11 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
             paymentMethod: payMethod,
           );
       _createdOrder = order;
-      repo.trackEvent(widget.slug, 'ORDER_PLACED', ref.read(storeSessionIdProvider));
+      repo.trackEvent(
+        widget.slug,
+        'ORDER_PLACED',
+        ref.read(storeSessionIdProvider),
+      );
 
       if (payMethod == PayMethod.cash) {
         ref.read(storeCartProvider.notifier).clear();
@@ -265,10 +284,10 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
   }
 
   String get _cashLabel => switch (_orderType) {
-        StoreOrderType.delivery => 'Pay on delivery',
-        StoreOrderType.pickup => 'Pay on pickup',
-        StoreOrderType.dineIn => 'Pay at the counter',
-      };
+    StoreOrderType.delivery => 'Pay on delivery',
+    StoreOrderType.pickup => 'Pay on pickup',
+    StoreOrderType.dineIn => 'Pay at the counter',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -290,7 +309,8 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     final selectedMethod = bothAvailable
         ? _payMethod
         : (canPayOnline ? PayMethod.paystack : PayMethod.cash);
-    final zones = ref.watch(storeDeliveryZonesProvider(widget.slug)).valueOrNull ??
+    final zones =
+        ref.watch(storeDeliveryZonesProvider(widget.slug)).valueOrNull ??
         const <DeliveryZone>[];
     final showZones = _orderType == StoreOrderType.delivery && zones.isNotEmpty;
     final selectedZone = _selectedZoneFrom(zones);
@@ -298,12 +318,14 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
         ? (selectedZone?.deliveryFee ?? 0)
         : 0.0;
     final goodsTotal =
-        (cart.subtotal - _discount).clamp(0, double.infinity).toDouble() + deliveryFee;
+        (cart.subtotal - _discount).clamp(0, double.infinity).toDouble() +
+        deliveryFee;
     // Online processing fee — added only when the customer is paying online.
     final feePercent = branding?.onlineProcessingFeePercent ?? 0;
     final payingOnline = selectedMethod == PayMethod.paystack;
-    final processingFee =
-        (payingOnline && feePercent > 0) ? goodsTotal * feePercent / 100 : 0.0;
+    final processingFee = (payingOnline && feePercent > 0)
+        ? goodsTotal * feePercent / 100
+        : 0.0;
     final total = goodsTotal + processingFee;
 
     if (cart.isEmpty) {
@@ -314,54 +336,72 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
       children: [
         _TopBar(title: 'Review & checkout', onBack: widget.onBack),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
-            children: [
-              _OrderTypeSelector(value: _orderType, onChanged: _setOrderType),
-              const SizedBox(height: 14),
-              _linesCard(cart, symbol),
-              const SizedBox(height: 14),
-              _contactCard(),
-              if (showZones) ...[
-                const SizedBox(height: 14),
-                _zoneCard(zones, symbol),
-              ],
-              const SizedBox(height: 12),
-              _disclosure(
-                icon: Icons.sticky_note_2_outlined,
-                label: 'Add a note for the kitchen',
-                expanded: _showNotes,
-                onTap: () => setState(() => _showNotes = !_showNotes),
-                child: TextField(
-                  controller: _notes,
-                  maxLines: 2,
-                  decoration: _input('Anything we should know?'),
-                ),
+          // Checkout is a form flow — cap it at a readable column on desktop
+          // (mirrors the pre-order checkout's 560 cap).
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+                children: [
+                  _OrderTypeSelector(
+                    value: _orderType,
+                    onChanged: _setOrderType,
+                  ),
+                  const SizedBox(height: 14),
+                  _linesCard(cart, symbol),
+                  const SizedBox(height: 14),
+                  _contactCard(),
+                  if (showZones) ...[
+                    const SizedBox(height: 14),
+                    _zoneCard(zones, symbol),
+                  ],
+                  const SizedBox(height: 12),
+                  _disclosure(
+                    icon: Icons.sticky_note_2_outlined,
+                    label: 'Add a note for the kitchen',
+                    expanded: _showNotes,
+                    onTap: () => setState(() => _showNotes = !_showNotes),
+                    child: TextField(
+                      controller: _notes,
+                      maxLines: 2,
+                      decoration: _input('Anything we should know?'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _disclosure(
+                    icon: Icons.local_offer_outlined,
+                    label: 'Have a coupon?',
+                    expanded: _showCoupon,
+                    onTap: () => setState(() => _showCoupon = !_showCoupon),
+                    child: _couponField(cart, symbol),
+                  ),
+                  const SizedBox(height: 14),
+                  // Show the picker only when both methods are on (a real choice). With
+                  // just one method it's forced (see selectedMethod) and no card shows —
+                  // preserving today's "online off → cash, no card" behaviour.
+                  if (bothAvailable) _paymentCard(),
+                  if (bothAvailable) const SizedBox(height: 14),
+                  if (noPaymentMethod) _noPaymentNotice(),
+                  if (noPaymentMethod) const SizedBox(height: 14),
+                  _summaryCard(
+                    cart,
+                    symbol,
+                    total,
+                    deliveryFee,
+                    _orderType == StoreOrderType.delivery
+                        ? selectedZone?.name
+                        : null,
+                    processingFee,
+                    feePercent,
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_error!, style: Sf.body(13.5, color: Sf.danger)),
+                  ],
+                ],
               ),
-              const SizedBox(height: 10),
-              _disclosure(
-                icon: Icons.local_offer_outlined,
-                label: 'Have a coupon?',
-                expanded: _showCoupon,
-                onTap: () => setState(() => _showCoupon = !_showCoupon),
-                child: _couponField(cart, symbol),
-              ),
-              const SizedBox(height: 14),
-              // Show the picker only when both methods are on (a real choice). With
-              // just one method it's forced (see selectedMethod) and no card shows —
-              // preserving today's "online off → cash, no card" behaviour.
-              if (bothAvailable) _paymentCard(),
-              if (bothAvailable) const SizedBox(height: 14),
-              if (noPaymentMethod) _noPaymentNotice(),
-              if (noPaymentMethod) const SizedBox(height: 14),
-              _summaryCard(cart, symbol, total, deliveryFee,
-                  _orderType == StoreOrderType.delivery ? selectedZone?.name : null,
-                  processingFee, feePercent),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(_error!, style: Sf.body(13.5, color: Sf.danger)),
-              ],
-            ],
+            ),
           ),
         ),
         _ctaBar(cart, symbol, total, selectedMethod, !noPaymentMethod),
@@ -385,13 +425,17 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(line.product.name,
-                            style: Sf.body(14.5, weight: FontWeight.w600)),
+                        Text(
+                          line.product.name,
+                          style: Sf.body(14.5, weight: FontWeight.w600),
+                        ),
                         if (line.modifierLabel != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 3),
-                            child: Text(line.modifierLabel!,
-                                style: Sf.body(11.5, color: Sf.ink400)),
+                            child: Text(
+                              line.modifierLabel!,
+                              style: Sf.body(11.5, color: Sf.ink400),
+                            ),
                           ),
                       ],
                     ),
@@ -406,13 +450,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
                         .incrementSig(line.signature),
                   ),
                   const SizedBox(width: 12),
-                  SizedBox(
-                    width: 58,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: SfPriceText(line.lineTotal, symbol: symbol, size: 15),
-                    ),
-                  ),
+                  // Intrinsic width — a fixed 58px box wrapped "GH₵500.00"
+                  // onto two lines.
+                  SfPriceText(line.lineTotal, symbol: symbol, size: 15),
                 ],
               ),
             ),
@@ -428,10 +468,13 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
         children: [
           _field('Your name', _name, hint: 'e.g. Ama Mensah', errorKey: 'name'),
           const SizedBox(height: 12),
-          _field('Phone number', _phone,
-              hint: '024 000 0000',
-              keyboard: TextInputType.phone,
-              errorKey: 'phone'),
+          _field(
+            'Phone number',
+            _phone,
+            hint: '024 000 0000',
+            keyboard: TextInputType.phone,
+            errorKey: 'phone',
+          ),
           AnimatedSize(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
@@ -439,10 +482,13 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
             child: _orderType.needsAddress
                 ? Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: _field('Delivery address', _address,
-                        hint: 'House · area · landmark',
-                        maxLines: 2,
-                        errorKey: 'address'),
+                    child: _field(
+                      'Delivery address',
+                      _address,
+                      hint: 'House · area · landmark',
+                      maxLines: 2,
+                      errorKey: 'address',
+                    ),
                   )
                 : const SizedBox(width: double.infinity),
           ),
@@ -484,21 +530,24 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
   InputDecoration _input(String? hint, {bool hasError = false}) {
     final brand = BrandScope.of(context);
     return InputDecoration(
-        hintText: hint,
-        hintStyle: Sf.body(14.5, color: Sf.ink400),
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        filled: true,
-        fillColor: Sf.cream50,
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(Sf.radiusInput),
-          borderSide: BorderSide(color: hasError ? Sf.danger : Sf.cream200),
+      hintText: hint,
+      hintStyle: Sf.body(14.5, color: Sf.ink400),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      filled: true,
+      fillColor: Sf.cream50,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Sf.radiusInput),
+        borderSide: BorderSide(color: hasError ? Sf.danger : Sf.cream200),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Sf.radiusInput),
+        borderSide: BorderSide(
+          color: hasError ? Sf.danger : brand.brand400,
+          width: 1.5,
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(Sf.radiusInput),
-          borderSide: BorderSide(color: hasError ? Sf.danger : brand.brand400, width: 1.5),
-        ),
-      );
+      ),
+    );
   }
 
   Widget _disclosure({
@@ -523,9 +572,22 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               children: [
                 Icon(icon, size: 19, color: Sf.ink600),
                 const SizedBox(width: 9),
-                Expanded(child: Text(label, style: Sf.body(14, weight: FontWeight.w600, color: Sf.ink600))),
-                Icon(expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                    color: Sf.ink400),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: Sf.body(
+                      14,
+                      weight: FontWeight.w600,
+                      color: Sf.ink600,
+                    ),
+                  ),
+                ),
+                Icon(
+                  expanded
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  color: Sf.ink400,
+                ),
               ],
             ),
           ),
@@ -560,12 +622,20 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
             Expanded(
               child: Text(
                 '${c.code ?? 'Coupon'} applied · −${_money(_discount, symbol)}',
-                style: Sf.body(13.5, weight: FontWeight.w600, color: Sf.sage700),
+                style: Sf.body(
+                  13.5,
+                  weight: FontWeight.w600,
+                  color: Sf.sage700,
+                ),
               ),
             ),
             InkWell(
               onTap: _removeCoupon,
-              child: const Icon(Icons.close_rounded, size: 18, color: Sf.ink400),
+              child: const Icon(
+                Icons.close_rounded,
+                size: 18,
+                color: Sf.ink400,
+              ),
             ),
           ],
         ),
@@ -593,12 +663,23 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
                   foregroundColor: brand.brand600,
                   side: BorderSide(color: brand.brand400),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(Sf.radiusInput)),
+                    borderRadius: BorderRadius.circular(Sf.radiusInput),
+                  ),
                 ),
                 child: _validatingCoupon
                     ? const SizedBox(
-                        width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text('Apply', style: Sf.body(14, weight: FontWeight.w700, color: brand.brand600)),
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(
+                        'Apply',
+                        style: Sf.body(
+                          14,
+                          weight: FontWeight.w700,
+                          color: brand.brand600,
+                        ),
+                      ),
               ),
             ),
           ],
@@ -623,10 +704,12 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     final query = _zoneSearch.text.trim().toLowerCase();
     final visible = searchable && query.isNotEmpty
         ? zones
-            .where((z) =>
-                z.name.toLowerCase().contains(query) ||
-                z.areas.any((a) => a.toLowerCase().contains(query)))
-            .toList()
+              .where(
+                (z) =>
+                    z.name.toLowerCase().contains(query) ||
+                    z.areas.any((a) => a.toLowerCase().contains(query)),
+              )
+              .toList()
         : zones;
 
     Widget optionList = Column(
@@ -639,8 +722,10 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
         if (visible.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text('No area matches “${_zoneSearch.text.trim()}”.',
-                style: Sf.body(12.5, color: Sf.ink400)),
+            child: Text(
+              'No area matches “${_zoneSearch.text.trim()}”.',
+              style: Sf.body(12.5, color: Sf.ink400),
+            ),
           ),
       ],
     );
@@ -657,7 +742,11 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
         children: [
           Row(
             children: [
-              const Icon(Icons.local_shipping_outlined, size: 18, color: Sf.ink600),
+              const Icon(
+                Icons.local_shipping_outlined,
+                size: 18,
+                color: Sf.ink600,
+              ),
               const SizedBox(width: 8),
               Text('DELIVERY ZONE', style: Sf.label(11.5)),
             ],
@@ -669,14 +758,20 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               onChanged: (_) => setState(() {}),
               style: Sf.body(14.5),
               decoration: _input('Search your area…').copyWith(
-                prefixIcon:
-                    const Icon(Icons.search_rounded, size: 20, color: Sf.ink400),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: Sf.ink400,
+                ),
                 suffixIcon: _zoneSearch.text.isEmpty
                     ? null
                     : InkWell(
                         onTap: () => setState(() => _zoneSearch.clear()),
-                        child: const Icon(Icons.close_rounded,
-                            size: 18, color: Sf.ink400),
+                        child: const Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: Sf.ink400,
+                        ),
                       ),
               ),
             ),
@@ -712,8 +807,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
           color: selected ? brand.brand50 : Sf.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-              color: selected ? brand.brand500 : Sf.cream200,
-              width: selected ? 1.5 : 1),
+            color: selected ? brand.brand500 : Sf.cream200,
+            width: selected ? 1.5 : 1,
+          ),
         ),
         child: Row(
           children: [
@@ -721,19 +817,30 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(zone.name, style: Sf.body(14.5, weight: FontWeight.w600)),
+                  Text(
+                    zone.name,
+                    style: Sf.body(14.5, weight: FontWeight.w600),
+                  ),
                   if (bits.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 3),
-                      child: Text(bits.join(' · '),
-                          style: Sf.body(11.5, color: Sf.ink400)),
+                      child: Text(
+                        bits.join(' · '),
+                        style: Sf.body(11.5, color: Sf.ink400),
+                      ),
                     ),
                 ],
               ),
             ),
             const SizedBox(width: 10),
-            Text(zone.deliveryFee > 0 ? _money(zone.deliveryFee, symbol) : 'Free',
-                style: Sf.body(14, weight: FontWeight.w700, color: brand.brand700)),
+            Text(
+              zone.deliveryFee > 0 ? _money(zone.deliveryFee, symbol) : 'Free',
+              style: Sf.body(
+                14,
+                weight: FontWeight.w700,
+                color: brand.brand700,
+              ),
+            ),
             const SizedBox(width: 10),
             Container(
               width: 20,
@@ -741,7 +848,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                    color: selected ? brand.brand500 : Sf.cream300, width: 2),
+                  color: selected ? brand.brand500 : Sf.cream300,
+                  width: 2,
+                ),
                 color: selected ? brand.brand500 : Colors.transparent,
               ),
               child: selected
@@ -814,7 +923,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
           color: selected ? brand.brand50 : Sf.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-              color: selected ? brand.brand500 : Sf.cream200, width: selected ? 1.5 : 1),
+            color: selected ? brand.brand500 : Sf.cream200,
+            width: selected ? 1.5 : 1,
+          ),
         ),
         child: Row(
           children: [
@@ -843,7 +954,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                    color: selected ? brand.brand500 : Sf.cream300, width: 2),
+                  color: selected ? brand.brand500 : Sf.cream300,
+                  width: 2,
+                ),
                 color: selected ? brand.brand500 : Colors.transparent,
               ),
               child: selected
@@ -856,8 +969,15 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     );
   }
 
-  Widget _summaryCard(StoreCartState cart, String symbol, double total,
-      double deliveryFee, String? zoneName, double processingFee, double feePercent) {
+  Widget _summaryCard(
+    StoreCartState cart,
+    String symbol,
+    double total,
+    double deliveryFee,
+    String? zoneName,
+    double processingFee,
+    double feePercent,
+  ) {
     final feeLabel = feePercent > 0
         ? 'Online processing fee (${_trimPct(feePercent)}%)'
         : 'Online processing fee';
@@ -866,11 +986,18 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
         children: [
           _summaryRow('Subtotal', _money(cart.subtotal, symbol)),
           if (_discount > 0)
-            _summaryRow('Discount', '−${_money(_discount, symbol)}', color: Sf.sage700),
+            _summaryRow(
+              'Discount',
+              '−${_money(_discount, symbol)}',
+              color: Sf.sage700,
+            ),
           if (deliveryFee > 0)
-            _summaryRow(zoneName != null ? 'Delivery · $zoneName' : 'Delivery',
-                _money(deliveryFee, symbol)),
-          if (processingFee > 0) _summaryRow(feeLabel, _money(processingFee, symbol)),
+            _summaryRow(
+              zoneName != null ? 'Delivery · $zoneName' : 'Delivery',
+              _money(deliveryFee, symbol),
+            ),
+          if (processingFee > 0)
+            _summaryRow(feeLabel, _money(processingFee, symbol)),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Divider(height: 1, color: Sf.cream100),
@@ -899,40 +1026,62 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
 
   Widget _summaryRow(String label, String value, {Color? color}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label, style: Sf.body(14, color: Sf.ink600)),
-            Text(value, style: Sf.body(14, weight: FontWeight.w600, color: color ?? Sf.ink900)),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: Sf.body(14, color: Sf.ink600)),
+        Text(
+          value,
+          style: Sf.body(
+            14,
+            weight: FontWeight.w600,
+            color: color ?? Sf.ink900,
+          ),
         ),
-      );
+      ],
+    ),
+  );
 
-  Widget _ctaBar(StoreCartState cart, String symbol, double total,
-      String payMethod, bool canOrder) {
+  Widget _ctaBar(
+    StoreCartState cart,
+    String symbol,
+    double total,
+    String payMethod,
+    bool canOrder,
+  ) {
     final paying = payMethod == PayMethod.paystack;
     return Container(
       padding: EdgeInsets.fromLTRB(
-          18, 12, 18, 12 + MediaQuery.of(context).padding.bottom),
+        18,
+        12,
+        18,
+        12 + MediaQuery.of(context).padding.bottom,
+      ),
       decoration: const BoxDecoration(
         color: Sf.cream50,
         border: Border(top: BorderSide(color: Sf.cream200)),
       ),
-      child: SfPrimaryButton(
-        label: !canOrder
-            ? 'Ordering unavailable'
-            : paying
+      // Bar background spans the viewport; the button matches the 560-cap
+      // content column above (560 − 18px padding each side).
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 524),
+          child: SfPrimaryButton(
+            label: !canOrder
+                ? 'Ordering unavailable'
+                : paying
                 ? 'Pay & place order · ${_money(total, symbol)}'
                 : 'Place order · ${_money(total, symbol)}',
-        loading: _placing,
-        onPressed: canOrder ? () => _placeOrder(cart, payMethod) : null,
+            loading: _placing,
+            onPressed: canOrder ? () => _placeOrder(cart, payMethod) : null,
+          ),
+        ),
       ),
     );
   }
 
-  String _money(num v, String symbol) =>
-      '$symbol${v.toStringAsFixed(2)}';
+  String _money(num v, String symbol) => '$symbol${v.toStringAsFixed(2)}';
 }
 
 // ---------------------------------------------------------------------------
@@ -946,7 +1095,12 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 18, 10),
+    padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+    // 524 = the checkout column's inner width, so the back chip and title
+    // line up with the cards below on desktop.
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 524),
         child: Row(
           children: [
             InkWell(
@@ -967,7 +1121,9 @@ class _TopBar extends StatelessWidget {
             Text(title, style: Sf.display(18)),
           ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _OrderTypeSelector extends StatelessWidget {
@@ -1002,9 +1158,11 @@ class _OrderTypeSelector extends StatelessWidget {
                   child: Text(
                     t.label,
                     textAlign: TextAlign.center,
-                    style: Sf.body(14,
-                        weight: FontWeight.w600,
-                        color: value == t ? Sf.ink900 : Sf.ink600),
+                    style: Sf.body(
+                      14,
+                      weight: FontWeight.w600,
+                      color: value == t ? Sf.ink900 : Sf.ink600,
+                    ),
                   ),
                 ),
               ),
@@ -1016,7 +1174,11 @@ class _OrderTypeSelector extends StatelessWidget {
 }
 
 class _Stepper extends StatelessWidget {
-  const _Stepper({required this.quantity, required this.onMinus, required this.onPlus});
+  const _Stepper({
+    required this.quantity,
+    required this.onMinus,
+    required this.onPlus,
+  });
   final int quantity;
   final VoidCallback onMinus;
   final VoidCallback onPlus;
@@ -1036,9 +1198,15 @@ class _Stepper extends StatelessWidget {
           _btn(Icons.remove_rounded, onMinus, brand),
           SizedBox(
             width: 24,
-            child: Text('$quantity',
-                textAlign: TextAlign.center,
-                style: Sf.body(14, weight: FontWeight.w700, color: brand.brand700)),
+            child: Text(
+              '$quantity',
+              textAlign: TextAlign.center,
+              style: Sf.body(
+                14,
+                weight: FontWeight.w700,
+                color: brand.brand700,
+              ),
+            ),
           ),
           _btn(Icons.add_rounded, onPlus, brand),
         ],
@@ -1047,10 +1215,13 @@ class _Stepper extends StatelessWidget {
   }
 
   Widget _btn(IconData icon, VoidCallback onTap, BrandPalette brand) => InkWell(
-        onTap: onTap,
-        child: SizedBox(
-            width: 30, height: 32, child: Icon(icon, size: 18, color: brand.brand700)),
-      );
+    onTap: onTap,
+    child: SizedBox(
+      width: 30,
+      height: 32,
+      child: Icon(icon, size: 18, color: brand.brand700),
+    ),
+  );
 }
 
 class _EmptyCheckout extends StatelessWidget {
@@ -1059,21 +1230,27 @@ class _EmptyCheckout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.shopping_basket_outlined, size: 48, color: Sf.ink400),
-              const SizedBox(height: 14),
-              Text('Your cart is empty', style: Sf.display(20)),
-              const SizedBox(height: 6),
-              Text('Add a few items to get started.',
-                  style: Sf.body(14, color: Sf.ink600)),
-              const SizedBox(height: 20),
-              SfPrimaryButton(label: 'Browse the menu', onPressed: onBack),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.shopping_basket_outlined,
+            size: 48,
+            color: Sf.ink400,
           ),
-        ),
-      );
+          const SizedBox(height: 14),
+          Text('Your cart is empty', style: Sf.display(20)),
+          const SizedBox(height: 6),
+          Text(
+            'Add a few items to get started.',
+            style: Sf.body(14, color: Sf.ink600),
+          ),
+          const SizedBox(height: 20),
+          SfPrimaryButton(label: 'Browse the menu', onPressed: onBack),
+        ],
+      ),
+    ),
+  );
 }

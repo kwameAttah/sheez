@@ -68,8 +68,10 @@ class _ConfirmationViewState extends ConsumerState<ConfirmationView> {
       if (result.verified) {
         setState(() => _verified = true);
       } else {
-        setState(() =>
-            _verifyMessage = 'Payment not confirmed yet — try again in a moment.');
+        setState(
+          () => _verifyMessage =
+              'Payment not confirmed yet — try again in a moment.',
+        );
       }
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -83,10 +85,9 @@ class _ConfirmationViewState extends ConsumerState<ConfirmationView> {
   Widget build(BuildContext context) {
     final brand = BrandScope.of(context);
     final order = widget.order;
-    final symbol = ref.watch(storeBrandingProvider(widget.slug)).maybeWhen(
-          data: (b) => b.currencySymbol,
-          orElse: () => '₵',
-        );
+    final symbol = ref
+        .watch(storeBrandingProvider(widget.slug))
+        .maybeWhen(data: (b) => b.currencySymbol, orElse: () => '₵');
 
     final pending = _pending;
     final heading = pending
@@ -100,74 +101,82 @@ class _ConfirmationViewState extends ConsumerState<ConfirmationView> {
       color: Sf.cream50,
       child: SafeArea(
         child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(26, 32, 26, 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(child: _StatusBadge(pending: pending)),
-                const SizedBox(height: 24),
-                Text(
-                  heading,
-                  textAlign: TextAlign.center,
-                  style: Sf.display(27),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  subline,
-                  textAlign: TextAlign.center,
-                  style: Sf.body(14.5, color: Sf.ink600, height: 1.5),
-                ),
-                const SizedBox(height: 24),
-                SfCard(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    children: [
+          // Capped like the pre-order confirmation (520) so the success card
+          // doesn't stretch on desktop.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(26, 32, 26, 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(child: _StatusBadge(pending: pending)),
+                  const SizedBox(height: 24),
+                  Text(
+                    heading,
+                    textAlign: TextAlign.center,
+                    style: Sf.display(27),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    subline,
+                    textAlign: TextAlign.center,
+                    style: Sf.body(14.5, color: Sf.ink600, height: 1.5),
+                  ),
+                  const SizedBox(height: 24),
+                  SfCard(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      children: [
+                        Text(
+                          order.orderNumber,
+                          textAlign: TextAlign.center,
+                          style: Sf.display(20, letterSpacing: 0.2),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${order.itemCount} items · ${order.orderType.label}',
+                          textAlign: TextAlign.center,
+                          style: Sf.body(13, color: Sf.ink400),
+                        ),
+                        const SizedBox(height: 14),
+                        SfPriceText(
+                          order.total,
+                          symbol: symbol,
+                          size: 30,
+                          color: brand.brand600,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  if (pending) ...[
+                    SfPrimaryButton(
+                      label: "I've paid — verify",
+                      loading: _verifying,
+                      onPressed: _verifying ? null : _verify,
+                    ),
+                    if (_verifyMessage != null) ...[
+                      const SizedBox(height: 12),
                       Text(
-                        order.orderNumber,
+                        _verifyMessage!,
                         textAlign: TextAlign.center,
-                        style: Sf.display(20, letterSpacing: 0.2),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${order.itemCount} items · ${order.orderType.label}',
-                        textAlign: TextAlign.center,
-                        style: Sf.body(13, color: Sf.ink400),
-                      ),
-                      const SizedBox(height: 14),
-                      SfPriceText(
-                        order.total,
-                        symbol: symbol,
-                        size: 30,
-                        color: brand.brand600,
+                        style: Sf.body(13, color: Sf.danger, height: 1.4),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 22),
-                if (pending) ...[
-                  SfPrimaryButton(
-                    label: "I've paid — verify",
-                    loading: _verifying,
-                    onPressed: _verifying ? null : _verify,
-                  ),
-                  if (_verifyMessage != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      _verifyMessage!,
-                      textAlign: TextAlign.center,
-                      style: Sf.body(13, color: Sf.danger, height: 1.4),
+                  ] else
+                    SfPrimaryButton(
+                      label: 'Track my order',
+                      onPressed: () => widget.onTrack(order.orderNumber),
                     ),
-                  ],
-                ] else
-                  SfPrimaryButton(
-                    label: 'Track my order',
-                    onPressed: () => widget.onTrack(order.orderNumber),
+                  const SizedBox(height: 11),
+                  _GhostButton(
+                    label: 'Order again',
+                    onPressed: widget.onOrderAgain,
                   ),
-                const SizedBox(height: 11),
-                _GhostButton(label: 'Order again', onPressed: widget.onOrderAgain),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -251,7 +260,10 @@ class _StatusBadgeState extends State<_StatusBadge>
                     height: 104,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: ringColor.withValues(alpha: 0.55), width: 2),
+                      border: Border.all(
+                        color: ringColor.withValues(alpha: 0.55),
+                        width: 2,
+                      ),
                     ),
                   ),
                 ),
@@ -265,7 +277,11 @@ class _StatusBadgeState extends State<_StatusBadge>
               shape: BoxShape.circle,
               gradient: gradient,
               boxShadow: [
-                BoxShadow(color: glow, blurRadius: 34, offset: const Offset(0, 16)),
+                BoxShadow(
+                  color: glow,
+                  blurRadius: 34,
+                  offset: const Offset(0, 16),
+                ),
               ],
             ),
             child: Icon(
@@ -289,22 +305,22 @@ class _GhostButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Colors.transparent,
-        child: InkWell(
+    color: Colors.transparent,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(Sf.radiusInput),
+      onTap: onPressed,
+      child: Container(
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(Sf.radiusInput),
-          onTap: onPressed,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Sf.radiusInput),
-              border: Border.all(color: Sf.cream300),
-            ),
-            padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 18),
-            alignment: Alignment.center,
-            child: Text(
-              label,
-              style: Sf.body(15.5, weight: FontWeight.w600, color: Sf.ink700),
-            ),
-          ),
+          border: Border.all(color: Sf.cream300),
         ),
-      );
+        padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 18),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: Sf.body(15.5, weight: FontWeight.w600, color: Sf.ink700),
+        ),
+      ),
+    ),
+  );
 }
