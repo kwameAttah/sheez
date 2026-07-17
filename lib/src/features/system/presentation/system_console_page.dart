@@ -22,6 +22,7 @@ import '../../payouts/presentation/payout_settings_page.dart';
 import '../../settings/data/payment_config_repository.dart';
 import '../../sms/data/sms_repository.dart';
 import '../data/system_repository.dart';
+import 'receipt_template_view.dart';
 import 'subscription_admin_view.dart';
 
 /// Platform-staff console: per-tenant feature flags + third-party API keys.
@@ -53,7 +54,7 @@ class SystemConsolePage extends ConsumerWidget {
     }
 
     return DefaultTabController(
-      length: 7,
+      length: 8,
       child: Scaffold(
         body: NestedScrollView(
           headerSliverBuilder: (_, __) => [
@@ -79,6 +80,7 @@ class SystemConsolePage extends ConsumerWidget {
                   Tab(text: 'Branches'),
                   Tab(text: 'Custom domain'),
                   Tab(text: 'SMS wallet'),
+                  Tab(text: 'Receipt'),
                 ],
               ),
             ),
@@ -109,6 +111,10 @@ class SystemConsolePage extends ConsumerWidget {
               // manual Hosting/Auth console steps (shown in the tab).
               CustomDomainSettingsView(),
               _SmsWalletTab(),
+              // Global subscription-receipt template + platform email sender.
+              // The receipt PDF is emailed to the customer (and copied to an
+              // admin inbox) after a successful subscription payment.
+              ReceiptTemplateView(),
             ],
           ),
         ),

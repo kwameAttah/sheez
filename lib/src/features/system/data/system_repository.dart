@@ -194,6 +194,69 @@ class MessageCosts {
   }
 }
 
+/// The global subscription-receipt template + platform email sender
+/// (`platform_config/singleton.receiptConfig`). One config for all stores. The
+/// Resend key is returned masked; colours are fixed to the hirobase brand.
+class ReceiptTemplate {
+  const ReceiptTemplate({
+    required this.fromName,
+    required this.businessName,
+    this.fromEmail,
+    this.adminEmail,
+    this.logoUrl,
+    this.headerNote,
+    this.footerNote,
+    this.resendApiKey,
+    required this.hasResendKey,
+    required this.canSend,
+    required this.showLogo,
+    required this.showStoreName,
+    required this.showPlan,
+    required this.showPeriod,
+    required this.showReference,
+    required this.showFooter,
+  });
+
+  final String fromName;
+  final String businessName;
+  final String? fromEmail;
+  final String? adminEmail;
+  final String? logoUrl;
+  final String? headerNote;
+  final String? footerNote;
+  final String? resendApiKey; // masked
+  final bool hasResendKey;
+
+  /// Key + verified from-address present — the sender can actually deliver mail.
+  final bool canSend;
+
+  final bool showLogo;
+  final bool showStoreName;
+  final bool showPlan;
+  final bool showPeriod;
+  final bool showReference;
+  final bool showFooter;
+
+  factory ReceiptTemplate.fromJson(Map<String, dynamic> json) => ReceiptTemplate(
+        fromName: (json['fromName'] ?? 'hirobase').toString(),
+        businessName: (json['businessName'] ?? 'hirobase').toString(),
+        fromEmail: asStringOrNull(json['fromEmail']),
+        adminEmail: asStringOrNull(json['adminEmail']),
+        logoUrl: asStringOrNull(json['logoUrl']),
+        headerNote: asStringOrNull(json['headerNote']),
+        footerNote: asStringOrNull(json['footerNote']),
+        resendApiKey: asStringOrNull(json['resendApiKey']),
+        hasResendKey: json['hasResendKey'] == true,
+        canSend: json['canSend'] == true,
+        showLogo: json['showLogo'] != false,
+        showStoreName: json['showStoreName'] != false,
+        showPlan: json['showPlan'] != false,
+        showPeriod: json['showPeriod'] != false,
+        showReference: json['showReference'] != false,
+        showFooter: json['showFooter'] != false,
+      );
+}
+
 /// System console API — SYSTEM_ADMIN-only endpoints (the server enforces the
 /// role; the console page additionally refuses to render for anyone else).
 class SystemRepository {
@@ -421,6 +484,62 @@ class SystemRepository {
         },
         parse: (d) => SubscriptionSummary.fromJson(d as Map<String, dynamic>),
       );
+
+  // ── Subscription receipt template (global) ──
+  Future<ReceiptTemplate> receiptTemplate() => _api.get<ReceiptTemplate>(
+        '/system/receipt-config',
+        parse: (d) => ReceiptTemplate.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Upsert the receipt template. Every field is optional (absent = keep). For
+  /// the Resend key, an empty string clears it; a non-empty string sets it.
+  Future<ReceiptTemplate> updateReceiptTemplate({
+    String? resendApiKey,
+    String? fromEmail,
+    String? fromName,
+    String? adminEmail,
+    String? logoUrl,
+    String? businessName,
+    String? headerNote,
+    String? footerNote,
+    bool? showLogo,
+    bool? showStoreName,
+    bool? showPlan,
+    bool? showPeriod,
+    bool? showReference,
+    bool? showFooter,
+  }) =>
+      _api.put<ReceiptTemplate>(
+        '/system/receipt-config',
+        body: {
+          if (resendApiKey != null) 'resendApiKey': resendApiKey,
+          if (fromEmail != null) 'fromEmail': fromEmail,
+          if (fromName != null) 'fromName': fromName,
+          if (adminEmail != null) 'adminEmail': adminEmail,
+          if (logoUrl != null) 'logoUrl': logoUrl,
+          if (businessName != null) 'businessName': businessName,
+          if (headerNote != null) 'headerNote': headerNote,
+          if (footerNote != null) 'footerNote': footerNote,
+          if (showLogo != null) 'showLogo': showLogo,
+          if (showStoreName != null) 'showStoreName': showStoreName,
+          if (showPlan != null) 'showPlan': showPlan,
+          if (showPeriod != null) 'showPeriod': showPeriod,
+          if (showReference != null) 'showReference': showReference,
+          if (showFooter != null) 'showFooter': showFooter,
+        },
+        parse: (d) => ReceiptTemplate.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Email a sample receipt PDF to [to] so the admin can preview the template.
+  /// Returns the server's `{ ok, message }`.
+  Future<({bool ok, String message})> testReceipt(String to) => _api.post(
+        '/system/receipt-config/test-send',
+        body: {'to': to},
+        parse: (d) {
+          final m = d as Map<String, dynamic>;
+          return (ok: m['ok'] == true, message: (m['message'] ?? '').toString());
+        },
+      );
 }
 
 final systemRepositoryProvider = Provider<SystemRepository>(
@@ -450,4 +569,8 @@ final messageCostsProvider = FutureProvider.autoDispose<MessageCosts>(
 final systemSubscriptionProvider =
     FutureProvider.autoDispose<SubscriptionSummary>(
   (ref) => ref.watch(systemRepositoryProvider).systemSubscription(),
+);
+
+final receiptTemplateProvider = FutureProvider.autoDispose<ReceiptTemplate>(
+  (ref) => ref.watch(systemRepositoryProvider).receiptTemplate(),
 );
