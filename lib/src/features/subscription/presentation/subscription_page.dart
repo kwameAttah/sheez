@@ -85,14 +85,13 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
     return email;
   }
 
-  Future<void> _pay(String billingCycle) async {
+  Future<void> _pay() async {
     if (_busy) return;
     final email = await _resolveEmail();
     if (email == null) return;
     setState(() => _busy = true);
     try {
       final init = await ref.read(subscriptionRepositoryProvider).startCheckout(
-            billingCycle: billingCycle,
             email: email,
             callbackUrl: _callbackUrl,
           );
@@ -341,6 +340,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
       );
     }
     final verb = s.isTrial ? 'Subscribe' : 'Extend';
+    final term = '${s.minMonths} month${s.minMonths == 1 ? '' : 's'}';
+    final price = s.minTermPrice ?? s.monthlyPrice;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -354,20 +355,14 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
           SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed: _busy ? null : () => _pay('MONTHLY'),
-              child: Text('$verb 1 month — ${_money(s.monthlyPrice!)}'),
-            ),
-          ),
-          if (s.annualPrice != null && s.annualPrice! > 0) ...[
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: _busy ? null : () => _pay('ANNUAL'),
-                child: Text('$verb 1 year — ${_money(s.annualPrice!)}'),
+              onPressed: _busy ? null : _pay,
+              child: Text(
+                price != null
+                    ? '$verb $term — ${_money(price)}'
+                    : '$verb $term',
               ),
             ),
-          ],
+          ),
         ],
       ),
     );

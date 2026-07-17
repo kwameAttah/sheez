@@ -35,9 +35,8 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
   DateTime? _trialEndsAt;
   DateTime? _periodStart;
   DateTime? _periodEnd;
-  String _billingCycle = 'MONTHLY';
   final _monthlyPrice = TextEditingController();
-  final _annualPrice = TextEditingController();
+  final _minMonths = TextEditingController(text: '1');
   final _warnDays = TextEditingController(text: '7');
   final _graceDays = TextEditingController(text: '7');
   final _warnMessage = TextEditingController();
@@ -45,9 +44,21 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
   bool _seeded = false;
 
   @override
+  void initState() {
+    super.initState();
+    // Live-update the "tenants pay GHS X" hint as the price/term are typed.
+    _monthlyPrice.addListener(_recompute);
+    _minMonths.addListener(_recompute);
+  }
+
+  void _recompute() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
     _monthlyPrice.dispose();
-    _annualPrice.dispose();
+    _minMonths.dispose();
     _warnDays.dispose();
     _graceDays.dispose();
     _warnMessage.dispose();
@@ -61,9 +72,8 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
     _trialEndsAt = s.trialEndsAt ?? s.expiresAt;
     _periodStart = s.currentPeriodStart;
     _periodEnd = s.currentPeriodEnd ?? (s.isTrial ? null : s.expiresAt);
-    _billingCycle = s.billingCycle == 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
     _monthlyPrice.text = s.monthlyPrice?.toStringAsFixed(2) ?? '';
-    _annualPrice.text = s.annualPrice?.toStringAsFixed(2) ?? '';
+    _minMonths.text = s.minMonths.toString();
     _warnDays.text = s.warnDays.toString();
     _graceDays.text = s.graceDays.toString();
     _warnMessage.text = s.warnMessage ?? '';
@@ -74,6 +84,26 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(message),
         backgroundColor: danger ? AppColors.danger : null));
+  }
+
+  /// Live "tenants pay GHS X for N months" preview under the price fields.
+  Widget _minTermHint() {
+    final monthly = double.tryParse(_monthlyPrice.text.trim());
+    final months = int.tryParse(_minMonths.text.trim());
+    if (monthly == null || monthly <= 0 || months == null || months < 1) {
+      return const SizedBox.shrink();
+    }
+    final total = (monthly * months).toStringAsFixed(2);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        'Tenants pay GHS $total to renew for $months month${months == 1 ? '' : 's'}.',
+        style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: AppColors.charcoal700),
+      ),
+    );
   }
 
   double? _price(TextEditingController c, String label) {
@@ -94,12 +124,15 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
       return;
     }
     double? monthly;
-    double? annual;
     try {
-      monthly = _price(_monthlyPrice, 'monthly price');
-      annual = _price(_annualPrice, 'annual price');
+      monthly = _price(_monthlyPrice, 'price per month');
     } on FormatException catch (e) {
       _snack(e.message, danger: true);
+      return;
+    }
+    final int minMonths = int.tryParse(_minMonths.text.trim()) ?? 0;
+    if (minMonths < 1 || minMonths > 60) {
+      _snack('Minimum subscription must be between 1 and 60 months', danger: true);
       return;
     }
     if (_mode == 'TRIAL' && _trialEndsAt == null) {
@@ -124,9 +157,8 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
             periodStart:
                 _mode == 'SUBSCRIPTION' ? _isoDay(_periodStart!) : null,
             periodEnd: _mode == 'SUBSCRIPTION' ? _isoDay(_periodEnd!) : null,
-            billingCycle: _billingCycle,
             monthlyPrice: monthly,
-            annualPrice: annual,
+            minMonths: minMonths,
             warnDays: warnDays,
             graceDays: graceDays,
             warnMessage: _warnMessage.text.trim().isEmpty
@@ -250,40 +282,27 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
               _periodEnd,
               (d) => setState(() => _periodEnd = d),
             ),
-            const SizedBox(height: 14),
-            _labeled(
-              'Billing cycle label',
-              DropdownButtonFormField<String>(
-                value: _billingCycle,
-                items: const [
-                  DropdownMenuItem(value: 'MONTHLY', child: Text('Monthly')),
-                  DropdownMenuItem(value: 'ANNUAL', child: Text('Annual')),
-                ],
-                onChanged: (v) =>
-                    setState(() => _billingCycle = v ?? 'MONTHLY'),
-                decoration: _inputDecoration(null),
-              ),
-            ),
           ],
           const Divider(height: 32),
-          Text('Renewal prices', style: AppTypography.display(size: 14)),
+          Text('Renewal pricing', style: AppTypography.display(size: 14)),
           const SizedBox(height: 4),
           const Text(
-            'What the store pays on its Subscription page to extend. Leave '
-            'annual blank to offer monthly only; leave both blank to disable '
-            'self-service renewal.',
+            'The store renews on its Subscription page in blocks of the minimum '
+            'term, charged at the per-month rate × months. Leave the price blank '
+            'to disable self-service renewal.',
             style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
           ),
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                  child: _numField(_monthlyPrice, '1 month', '₵ ', 'e.g. 250')),
+                  child: _numField(_monthlyPrice, 'Price per month', '₵ ', 'e.g. 250')),
               const SizedBox(width: 12),
               Expanded(
-                  child: _numField(_annualPrice, '1 year', '₵ ', 'blank = off')),
+                  child: _numField(_minMonths, 'Minimum term (months)', '', 'e.g. 6')),
             ],
           ),
+          _minTermHint(),
           const Divider(height: 32),
           Text('Expiry enforcement', style: AppTypography.display(size: 14)),
           const SizedBox(height: 4),

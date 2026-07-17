@@ -15,17 +15,15 @@ class SubscriptionRepository {
         parse: (d) => SubscriptionSummary.fromJson(d as Map<String, dynamic>),
       );
 
-  /// Start a Paystack checkout for one billing cycle (MONTHLY | ANNUAL) at the
-  /// price configured for this store in the System console.
+  /// Start a Paystack checkout for the store's minimum term at the price
+  /// configured in the System console.
   Future<PaystackInit> startCheckout({
-    required String billingCycle,
     required String email,
     required String callbackUrl,
   }) =>
       _api.post(
         '/subscription/checkout',
         body: {
-          'billingCycle': billingCycle,
           'email': email,
           'callbackUrl': callbackUrl,
         },

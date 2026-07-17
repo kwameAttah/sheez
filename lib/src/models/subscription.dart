@@ -38,8 +38,9 @@ class SubscriptionSummary {
     required this.warningActive,
     required this.inGrace,
     required this.blocked,
+    required this.minMonths,
     this.monthlyPrice,
-    this.annualPrice,
+    this.minTermPrice,
     required this.canPay,
     required this.testMode,
     required this.payments,
@@ -80,9 +81,14 @@ class SubscriptionSummary {
   final bool inGrace;
   final bool blocked;
 
-  /// Renewal prices in GHS. Null = that cycle isn't offered.
+  /// Smallest purchasable renewal, in months (admin-configured; default 1).
+  final int minMonths;
+
+  /// Per-month rate in GHS (seeds the admin editor). Null = unset.
   final double? monthlyPrice;
-  final double? annualPrice;
+
+  /// What the tenant actually pays to renew = monthly × minMonths, in GHS.
+  final double? minTermPrice;
 
   /// Gateway ready + a monthly price configured.
   final bool canPay;
@@ -134,8 +140,9 @@ class SubscriptionSummary {
       warningActive: j['warningActive'] == true,
       inGrace: j['inGrace'] == true,
       blocked: j['blocked'] == true,
+      minMonths: _int(j['minMonths'], 1),
       monthlyPrice: prices['monthly'] == null ? null : _double(prices['monthly']),
-      annualPrice: prices['annual'] == null ? null : _double(prices['annual']),
+      minTermPrice: prices['minTerm'] == null ? null : _double(prices['minTerm']),
       canPay: j['canPay'] == true,
       testMode: j['testMode'] == true,
       payments: ((j['payments'] as List?) ?? const [])
