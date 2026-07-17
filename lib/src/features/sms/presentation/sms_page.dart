@@ -315,9 +315,9 @@ class _CampaignsTab extends ConsumerWidget {
     }
   }
 
-  /// Overflow menu on each campaign card: Edit (drafts only) and Delete (any
-  /// campaign that never went out). Hidden entirely once a campaign is sending or
-  /// has sent, when neither action is allowed.
+  /// Overflow menu on each campaign card: Duplicate (any campaign, into a fresh
+  /// draft), Edit (drafts only) and Delete (any campaign that never went out).
+  /// Duplicate is always available, so the menu shows on every card.
   Widget _actionsMenu(BuildContext context, WidgetRef ref, SmsCampaign c) {
     final canEdit = c.status == SmsCampaignStatus.draft;
     // Mirrors the server guard: only draft/scheduled/cancelled campaigns (which
@@ -325,13 +325,13 @@ class _CampaignsTab extends ConsumerWidget {
     final canDelete = c.status == SmsCampaignStatus.draft ||
         c.status == SmsCampaignStatus.scheduled ||
         c.status == SmsCampaignStatus.cancelled;
-    if (!canEdit && !canDelete) return const SizedBox.shrink();
 
     return PopupMenuButton<String>(
       icon: const Icon(Icons.more_vert_rounded,
           size: 20, color: AppColors.charcoal500),
       tooltip: 'Campaign actions',
       onSelected: (v) {
+        if (v == 'duplicate') _duplicate(context, ref, c);
         if (v == 'edit') _edit(context, ref, c);
         if (v == 'delete') _delete(context, ref, c);
       },
@@ -345,6 +345,15 @@ class _CampaignsTab extends ConsumerWidget {
               Text('Edit'),
             ]),
           ),
+        const PopupMenuItem(
+          value: 'duplicate',
+          child: Row(children: [
+            Icon(Icons.content_copy_rounded,
+                size: 18, color: AppColors.charcoal600),
+            SizedBox(width: 10),
+            Text('Duplicate'),
+          ]),
+        ),
         if (canDelete)
           const PopupMenuItem(
             value: 'delete',
@@ -416,6 +425,23 @@ class _CampaignsTab extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('“${c.name}” deleted.')),
+        );
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
+  Future<void> _duplicate(BuildContext context, WidgetRef ref, SmsCampaign c) async {
+    try {
+      final copy = await ref.read(smsRepositoryProvider).duplicateCampaign(c.id);
+      ref.invalidate(smsCampaignsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Duplicated as “${copy.name}” (draft).')),
         );
       }
     } on ApiException catch (e) {

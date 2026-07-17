@@ -246,6 +246,12 @@ class SmsRepository {
   /// server refuses to delete one that is sending or has already sent.
   Future<void> deleteCampaign(String id) => _api.delete('/sms/campaigns/$id');
 
+  /// Duplicates a campaign into a fresh draft (works for any source status) and
+  /// returns the new draft.
+  Future<SmsCampaign> duplicateCampaign(String id) =>
+      _api.post<SmsCampaign>('/sms/campaigns/$id/duplicate',
+          parse: (d) => SmsCampaign.fromJson(d as Map<String, dynamic>));
+
   /// Authoritative pre-send recipient/parts/cost preview + wallet balance.
   /// Used by the Send confirmation to show the bill and block on insufficient
   /// balance.
