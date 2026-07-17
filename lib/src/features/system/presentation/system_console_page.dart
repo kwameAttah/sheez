@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/network/api_exception.dart';
@@ -9,12 +10,14 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/skeletons.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../models/enums.dart';
 import '../../../models/provider_test_result.dart';
 import '../../../models/sms.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../branches/presentation/branches_settings_page.dart';
 import '../../custom_domain/presentation/custom_domain_settings_view.dart';
+import '../../media/data/media_repository.dart';
 import '../../payouts/presentation/payout_settings_page.dart';
 import '../../settings/data/payment_config_repository.dart';
 import '../../sms/data/sms_repository.dart';
@@ -50,7 +53,7 @@ class SystemConsolePage extends ConsumerWidget {
     }
 
     return DefaultTabController(
-      length: 6,
+      length: 7,
       child: Scaffold(
         body: NestedScrollView(
           headerSliverBuilder: (_, __) => [
@@ -75,6 +78,7 @@ class SystemConsolePage extends ConsumerWidget {
                   Tab(text: 'Payouts'),
                   Tab(text: 'Branches'),
                   Tab(text: 'Custom domain'),
+                  Tab(text: 'SMS wallet'),
                 ],
               ),
             ),
@@ -104,10 +108,270 @@ class SystemConsolePage extends ConsumerWidget {
               // verify once Firebase shows it connected + SSL live. Pairs with
               // manual Hosting/Auth console steps (shown in the tab).
               CustomDomainSettingsView(),
+              _SmsWalletTab(),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+// ---------------- SMS wallet (manual top-up) ----------------
+
+/// Platform staff manually credit the CURRENT store's SMS wallet for a payment
+/// made outside the app (bank transfer, mobile money, cash), with an optional
+/// note and a proof-of-payment image. No Paystack.
+class _SmsWalletTab extends ConsumerStatefulWidget {
+  const _SmsWalletTab();
+
+  @override
+  ConsumerState<_SmsWalletTab> createState() => _SmsWalletTabState();
+}
+
+class _SmsWalletTabState extends ConsumerState<_SmsWalletTab> {
+  final _amount = TextEditingController();
+  final _note = TextEditingController();
+  String? _proofUrl;
+  String? _proofName;
+  bool _uploading = false;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _snack(String msg, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: danger ? AppColors.danger : null,
+    ));
+  }
+
+  Future<void> _attachProof() async {
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 70,
+        maxWidth: 1600,
+      );
+      if (file == null) return;
+      setState(() => _uploading = true);
+      final bytes = await file.readAsBytes();
+      final media = await ref.read(mediaRepositoryProvider).upload(
+            bytes,
+            file.name,
+            mimeType: file.mimeType,
+            folder: 'sms-topup-proofs',
+            alt: 'SMS top-up proof of payment',
+          );
+      if (mounted) {
+        setState(() {
+          _proofUrl = media.url;
+          _proofName = file.name;
+        });
+      }
+    } on ApiException catch (e) {
+      _snack(e.detailedMessage, danger: true);
+    } catch (_) {
+      _snack('Could not attach the image.', danger: true);
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    final amount = double.tryParse(_amount.text.trim());
+    if (amount == null || amount <= 0) {
+      _snack('Enter a valid amount.', danger: true);
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      await ref.read(systemRepositoryProvider).manualSmsTopUp(
+            amount: amount,
+            note: _note.text.trim(),
+            proofUrl: _proofUrl,
+          );
+      ref.invalidate(smsWalletProvider);
+      _amount.clear();
+      _note.clear();
+      setState(() {
+        _proofUrl = null;
+        _proofName = null;
+      });
+      _snack('Wallet topped up by ${Formatters.money(amount)}.');
+    } on ApiException catch (e) {
+      _snack(e.detailedMessage, danger: true);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wallet = ref.watch(smsWalletProvider);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+      children: [
+        AppCard(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('SMS wallet balance',
+                        style: TextStyle(
+                            fontSize: 12.5, color: AppColors.charcoal500)),
+                    const SizedBox(height: 4),
+                    wallet.when(
+                      data: (w) => Text(Formatters.money(w.balance),
+                          style: AppTypography.display(size: 26)),
+                      loading: () =>
+                          Text('…', style: AppTypography.display(size: 26)),
+                      error: (_, __) =>
+                          Text('—', style: AppTypography.display(size: 26)),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Refresh',
+                icon: const Icon(Icons.refresh_rounded),
+                onPressed: () => ref.invalidate(smsWalletProvider),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        Text('Manual top-up', style: AppTypography.display(size: 18)),
+        const SizedBox(height: 4),
+        const Text(
+          'Credit this store’s SMS wallet for a payment made outside the app '
+          '(bank transfer, mobile money, cash). No Paystack — attach the proof of '
+          'payment or add a note so the credit is auditable.',
+          style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 12),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Amount (GHS)',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.charcoal700)),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _amount,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'e.g. 50',
+                  prefixText: '₵ ',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('Note (optional)',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.charcoal700)),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _note,
+                minLines: 2,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'e.g. MoMo from 024… on 17 Jul, ref 12345',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('Proof of payment (optional)',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.charcoal700)),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _uploading ? null : _attachProof,
+                    icon: _uploading
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child:
+                                CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.attach_file_rounded, size: 18),
+                    label:
+                        Text(_proofUrl == null ? 'Attach image' : 'Replace'),
+                  ),
+                  if (_proofUrl != null) ...[
+                    const SizedBox(width: 10),
+                    const Icon(Icons.check_circle_rounded,
+                        size: 18, color: AppColors.success),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(_proofName ?? 'Attached',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12.5, color: AppColors.charcoal600)),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove',
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () => setState(() {
+                        _proofUrl = null;
+                        _proofName = null;
+                      }),
+                    ),
+                  ],
+                ],
+              ),
+              if (_proofUrl != null) ...[
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.network(
+                    _proofUrl!,
+                    height: 140,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  onPressed: _submitting ? null : _submit,
+                  child: _submitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white))
+                      : const Text('Top up wallet'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

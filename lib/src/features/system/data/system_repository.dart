@@ -342,6 +342,24 @@ class SystemRepository {
         parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
       );
 
+  /// Manually credit the current store's SMS wallet for an offline payment
+  /// (bank transfer, mobile money, cash). No Paystack; an optional note and a
+  /// proof-of-payment image URL record why.
+  Future<void> manualSmsTopUp({
+    required double amount,
+    String? note,
+    String? proofUrl,
+  }) =>
+      _api.post<void>(
+        '/system/sms-wallet/manual-topup',
+        body: {
+          'amount': amount,
+          if (note != null && note.isNotEmpty) 'note': note,
+          if (proofUrl != null && proofUrl.isNotEmpty) 'proofUrl': proofUrl,
+        },
+        parse: (_) {},
+      );
+
   Future<MessageCosts> messageCosts() => _api.get<MessageCosts>(
         '/system/message-costs',
         parse: (d) => MessageCosts.fromJson(d as Map<String, dynamic>),
@@ -382,7 +400,7 @@ class SystemRepository {
     String? periodEnd,
     String billingCycle = 'MONTHLY',
     double? monthlyPrice,
-    double? annualPrice,
+    required int minMonths,
     required int warnDays,
     required int graceDays,
     String? warnMessage,
@@ -396,7 +414,7 @@ class SystemRepository {
           if (periodEnd != null) 'periodEnd': periodEnd,
           'billingCycle': billingCycle,
           'monthlyPrice': monthlyPrice,
-          'annualPrice': annualPrice,
+          'minMonths': minMonths,
           'warnDays': warnDays,
           'graceDays': graceDays,
           'warnMessage': warnMessage,
