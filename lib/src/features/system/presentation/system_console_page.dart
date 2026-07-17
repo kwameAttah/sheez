@@ -266,40 +266,60 @@ class _ApiKeysTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
       children: const [
         Text(
           'Third-party credentials for this store. Keys are stored encrypted, '
-          'shown masked, and can only be changed here — owners see status '
-          'only. Leave a field blank to keep the saved value; save an empty '
-          'field group to clear it.',
+          'shown masked, and can only be changed here — owners see status only.',
           style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
         ),
-        SizedBox(height: 16),
-        // The SMS switch + sender ID — moved off the shop owner's SMS page. A
-        // sender ID has to be telco-approved on the Hubtel account before it
-        // delivers anything, and turning sending on for a store whose sender is
-        // unapproved just burns wallet credit on messages that are accepted and
-        // never arrive. That is a gateway decision, not a shop one.
-        _SmsSendingCard(),
-        SizedBox(height: 20),
-        _HubtelKeysCard(),
-        SizedBox(height: 20),
-        _PaystackKeysCard(),
-        SizedBox(height: 20),
-        // Where this store's money goes — moved off the owner's Settings page.
-        _PaymentAccountCard(),
-        SizedBox(height: 20),
-        // Platform revenue — also moved off the owner's Settings page.
-        _ProcessingFeeCard(),
-        SizedBox(height: 20),
-        // GoFoodBase's own Paystack account. Must be live before any store can be
-        // switched to "Use GoFoodBase's account".
-        _PlatformPaystackCard(),
-        SizedBox(height: 20),
-        _EmailConfigCard(),
-        SizedBox(height: 20),
-        _MessageCostsCard(),
+        SizedBox(height: 22),
+        // ── Messaging: the platform provider switch + health up top, then the
+        //    per-store overrides. The sender ID + enable switch live here (not on
+        //    the owner's SMS page) because an unapproved sender is accepted by the
+        //    gateway and never delivered — a gateway decision, not a shop one.
+        _ConsoleGroup(
+          label: 'Messaging',
+          children: [
+            _SmsHealthBanner(),
+            SizedBox(height: 20),
+            _PlatformSmsCard(),
+            SizedBox(height: 20),
+            _SmsSendingCard(),
+            SizedBox(height: 20),
+            _StoreSmsProviderCard(),
+            SizedBox(height: 20),
+            _HubtelKeysCard(),
+            SizedBox(height: 20),
+            _BmsKeysCard(),
+          ],
+        ),
+        SizedBox(height: 30),
+        // ── Payments: this store's own keys, where its money goes, the platform
+        //    fee, and GoFoodBase's own gateway (which must be live before a store
+        //    can be switched to "Use GoFoodBase's account").
+        _ConsoleGroup(
+          label: 'Payments',
+          children: [
+            _PaystackKeysCard(),
+            SizedBox(height: 20),
+            _PaymentAccountCard(),
+            SizedBox(height: 20),
+            _ProcessingFeeCard(),
+            SizedBox(height: 20),
+            _PlatformPaystackCard(),
+          ],
+        ),
+        SizedBox(height: 30),
+        _ConsoleGroup(
+          label: 'Email',
+          children: [_EmailConfigCard()],
+        ),
+        SizedBox(height: 30),
+        _ConsoleGroup(
+          label: 'Costs',
+          children: [_MessageCostsCard()],
+        ),
       ],
     );
   }
@@ -1177,6 +1197,555 @@ class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
             label: 'Webhook secret (optional)',
             hint: 'used to verify Paystack webhooks'),
       ],
+    );
+  }
+}
+
+/// The PLATFORM (central) SMS gateway — `platform_config/singleton.smsGatewayKeys`.
+///
+/// Where the platform-wide ACTIVE PROVIDER (Hubtel or BMS) is chosen, and where
+/// both providers' central keys live. Every store sends through this unless it
+/// has set its own keys. Switching the active provider here is the "Hubtel is
+/// slow — move everyone to BMS" lever.
+class _PlatformSmsCard extends ConsumerStatefulWidget {
+  const _PlatformSmsCard();
+
+  @override
+  ConsumerState<_PlatformSmsCard> createState() => _PlatformSmsCardState();
+}
+
+class _PlatformSmsCardState extends ConsumerState<_PlatformSmsCard> {
+  final _hubtelClientId = TextEditingController();
+  final _hubtelClientSecret = TextEditingController();
+  final _hubtelSenderId = TextEditingController();
+  final _bmsApiKey = TextEditingController();
+  final _bmsSenderId = TextEditingController();
+  bool _obscure = true;
+  bool _saving = false;
+  bool _testing = false;
+  bool? _enabledOverride;
+  String? _providerOverride;
+  _SectionStatus? _testResult;
+
+  @override
+  void dispose() {
+    _hubtelClientId.dispose();
+    _hubtelClientSecret.dispose();
+    _hubtelSenderId.dispose();
+    _bmsApiKey.dispose();
+    _bmsSenderId.dispose();
+    super.dispose();
+  }
+
+  void _snack(String msg, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: danger ? AppColors.danger : null,
+    ));
+  }
+
+  Future<void> _save(SmsGateway current) async {
+    final provider = _providerOverride ?? current.provider;
+    final enabled = _enabledOverride ?? current.isEnabled;
+    final hubId = _hubtelClientId.text.trim();
+    final hubSecret = _hubtelClientSecret.text.trim();
+    final hubSender = _hubtelSenderId.text.trim();
+    final bmsKey = _bmsApiKey.text.trim();
+    final bmsSender = _bmsSenderId.text.trim();
+    setState(() => _saving = true);
+    try {
+      await ref.read(systemRepositoryProvider).updateSmsGateway(
+            provider: provider,
+            isEnabled: enabled,
+            hubtelClientId: hubId.isNotEmpty ? hubId : null,
+            hubtelClientSecret: hubSecret.isNotEmpty ? hubSecret : null,
+            hubtelSenderId: hubSender.isNotEmpty ? hubSender : null,
+            bmsApiKey: bmsKey.isNotEmpty ? bmsKey : null,
+            bmsSenderId: bmsSender.isNotEmpty ? bmsSender : null,
+          );
+      ref.invalidate(smsGatewayProvider);
+      // Every store resolves its sending account through this gateway.
+      ref.invalidate(smsConfigProvider);
+      _hubtelClientId.clear();
+      _hubtelClientSecret.clear();
+      _hubtelSenderId.clear();
+      _bmsApiKey.clear();
+      _bmsSenderId.clear();
+      setState(() {
+        _enabledOverride = null;
+        _providerOverride = null;
+      });
+      _snack('Platform SMS gateway saved');
+    } on ApiException catch (e) {
+      _snack(e.detailedMessage, danger: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _test() async {
+    final to = await _promptRecipient(context,
+        title: 'Send test SMS',
+        label: 'Phone number',
+        hint: '0244123456',
+        keyboardType: TextInputType.phone);
+    if (to == null || to.trim().isEmpty) return;
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    try {
+      final r = await ref.read(systemRepositoryProvider).testSmsGateway(to.trim());
+      if (mounted) setState(() => _testResult = _testStatus(r));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  Widget _providerChip(String label, String value, String selected) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected == value,
+      onSelected: (_) => setState(() => _providerOverride = value),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gateway = ref.watch(smsGatewayProvider);
+    final current = gateway.valueOrNull;
+    final provider = _providerOverride ?? (current?.provider ?? 'HUBTEL');
+    final enabled = _enabledOverride ?? (current?.isEnabled ?? false);
+
+    return _KeySection(
+      title: 'Platform SMS gateway',
+      description:
+          'The account every store sends through unless it sets its own keys. '
+          'Choose the active provider here — switch to BMS when Hubtel is slow.',
+      status: gateway.whenOrNull(
+        data: (g) {
+          final name = g.isBms ? 'BMS' : 'Hubtel';
+          if (g.isLive) {
+            return _SectionStatus(
+              icon: Icons.check_circle_rounded,
+              color: AppColors.success,
+              label: 'Live — every store sends via $name',
+            );
+          }
+          if (g.activeHasCredentials) {
+            return _SectionStatus(
+              icon: Icons.info_outline_rounded,
+              color: AppColors.warning,
+              label: '$name keys are saved but the gateway is switched OFF',
+            );
+          }
+          return _SectionStatus(
+            icon: Icons.error_outline_rounded,
+            color: AppColors.danger,
+            label: 'No $name credentials — SMS is down for every central store',
+          );
+        },
+      ),
+      saving: _saving,
+      onSave: current == null ? () {} : () => _save(current),
+      onTest: _test,
+      testing: _testing,
+      testResult: _testResult,
+      fields: [
+        const Text('Active provider',
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 8),
+        Row(children: [
+          _providerChip('Hubtel', 'HUBTEL', provider),
+          const SizedBox(width: 8),
+          _providerChip('BMS', 'BMS', provider),
+        ]),
+        const SizedBox(height: 12),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: enabled,
+          activeThumbColor: AppColors.brand500,
+          title: const Text('Gateway enabled',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: const Text(
+            'Off means no store can send through the central gateway, even with keys on file.',
+            style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+          ),
+          onChanged: (v) => setState(() => _enabledOverride = v),
+        ),
+        const Divider(height: 24),
+        const Text('Hubtel',
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 10),
+        _KeyField(
+            controller: _hubtelSenderId,
+            label: 'Sender ID (max 11 characters)',
+            hint: current?.hubtelSenderId ?? 'GoFoodBase'),
+        const SizedBox(height: 14),
+        _KeyField(
+            controller: _hubtelClientId,
+            label: 'Client ID',
+            hint: current?.hubtelClientId ?? 'Hubtel client id'),
+        const SizedBox(height: 14),
+        _KeyField(
+          controller: _hubtelClientSecret,
+          label: 'Client secret',
+          hint: 'Hubtel client secret',
+          obscure: _obscure,
+          trailing: IconButton(
+            icon: Icon(_obscure
+                ? Icons.visibility_rounded
+                : Icons.visibility_off_rounded),
+            onPressed: () => setState(() => _obscure = !_obscure),
+          ),
+        ),
+        const Divider(height: 24),
+        const Text('BMS (mNotify)',
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 10),
+        _KeyField(
+            controller: _bmsSenderId,
+            label: 'Sender ID (max 11 characters)',
+            hint: current?.bmsSenderId ?? 'GoFoodBase'),
+        const SizedBox(height: 14),
+        _KeyField(
+            controller: _bmsApiKey,
+            label: 'API key',
+            hint: current?.bmsApiKey ?? 'BMS / mNotify API key'),
+      ],
+    );
+  }
+}
+
+/// This store's SMS-provider override — follow the platform, or pin this one
+/// store to Hubtel or BMS. Pinning needs a resolvable key for that provider
+/// (the store's own or the platform's), or the server refuses the switch.
+class _StoreSmsProviderCard extends ConsumerStatefulWidget {
+  const _StoreSmsProviderCard();
+
+  @override
+  ConsumerState<_StoreSmsProviderCard> createState() =>
+      _StoreSmsProviderCardState();
+}
+
+class _StoreSmsProviderCardState extends ConsumerState<_StoreSmsProviderCard> {
+  bool _saving = false;
+
+  void _snack(String msg, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: danger ? AppColors.danger : null,
+    ));
+  }
+
+  Future<void> _select(String? provider) async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(smsRepositoryProvider).updateSmsProvider(provider);
+      ref.invalidate(smsConfigProvider);
+      _snack(provider == null
+          ? 'This store now follows the platform provider'
+          : 'This store is pinned to $provider');
+    } on ApiException catch (e) {
+      _snack(e.detailedMessage, danger: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = ref.watch(smsConfigProvider);
+    final c = config.valueOrNull;
+    final override = c?.smsProvider; // null = follow the platform
+    final active = c?.activeProvider ?? '—';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('SMS provider for this store', style: AppTypography.display(size: 18)),
+        const SizedBox(height: 4),
+        const Text(
+          "Follow the platform, or pin this one store to a provider. Pinning needs "
+          "a key for that provider — this store's own, or the platform's.",
+          style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 12),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Platform default'),
+                    selected: override == null,
+                    onSelected: (_saving || c == null) ? null : (_) => _select(null),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Hubtel'),
+                    selected: override == 'HUBTEL',
+                    onSelected: (_saving || c == null) ? null : (_) => _select('HUBTEL'),
+                  ),
+                  ChoiceChip(
+                    label: const Text('BMS'),
+                    selected: override == 'BMS',
+                    onSelected: (_saving || c == null) ? null : (_) => _select('BMS'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                override == null
+                    ? 'Following the platform — currently sending via $active.'
+                    : 'Pinned to $override.',
+                style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// SMS — this store's own BMS (mNotify) key. Overrides the central gateway's BMS
+/// key for this store when set; clearing falls back to central.
+class _BmsKeysCard extends ConsumerStatefulWidget {
+  const _BmsKeysCard();
+
+  @override
+  ConsumerState<_BmsKeysCard> createState() => _BmsKeysCardState();
+}
+
+class _BmsKeysCardState extends ConsumerState<_BmsKeysCard> {
+  final _apiKey = TextEditingController();
+  bool _obscure = true;
+  bool _saving = false;
+  bool _testing = false;
+  _SectionStatus? _testResult;
+
+  @override
+  void dispose() {
+    _apiKey.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final key = _apiKey.text.trim();
+    if (key.isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(smsRepositoryProvider).updateBmsKey(apiKey: key);
+      ref.invalidate(smsConfigProvider);
+      _apiKey.clear();
+      _snack('BMS key saved');
+    } on ApiException catch (e) {
+      _snack(e.detailedMessage, danger: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _test() async {
+    final to = await _promptRecipient(context,
+        title: 'Send test SMS',
+        label: 'Phone number',
+        hint: '0244123456',
+        keyboardType: TextInputType.phone);
+    if (to == null || to.trim().isEmpty) return;
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    try {
+      final r = await ref.read(smsRepositoryProvider).testBmsKey(to.trim());
+      if (mounted) setState(() => _testResult = _testStatus(r));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  void _snack(String message, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(message),
+        backgroundColor: danger ? AppColors.danger : null));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = ref.watch(smsConfigProvider);
+    return _KeySection(
+      title: 'SMS — BMS',
+      description:
+          "This store's own BMS (mNotify) key for SMS sending. Set it to override "
+          "the central gateway's BMS key; clear it to fall back.",
+      status: config.whenOrNull(
+        data: (c) => c.tenantHasBmsCredentials
+            ? _SectionStatus(
+                icon: Icons.check_circle_rounded,
+                color: AppColors.success,
+                label: "Using this store's own BMS key (${c.bmsApiKey ?? 'saved'})")
+            : c.hasBmsCredentials
+                ? const _SectionStatus(
+                    icon: Icons.check_circle_rounded,
+                    color: AppColors.success,
+                    label: 'Using the central platform BMS key')
+                : const _SectionStatus(
+                    icon: Icons.info_outline_rounded,
+                    color: AppColors.charcoal500,
+                    label: 'No BMS key resolves yet'),
+      ),
+      saving: _saving,
+      onTest: _test,
+      testing: _testing,
+      testResult: _testResult,
+      onSave: _save,
+      fields: [
+        _KeyField(
+          controller: _apiKey,
+          label: 'API key',
+          hint: 'BMS / mNotify API key',
+          obscure: _obscure,
+          trailing: IconButton(
+            icon: Icon(_obscure
+                ? Icons.visibility_rounded
+                : Icons.visibility_off_rounded),
+            onPressed: () => setState(() => _obscure = !_obscure),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A labelled group of console cards: a small overline + hairline rule, then the
+/// cards. Turns the long flat stack into a few short, scannable sections.
+class _ConsoleGroup extends StatelessWidget {
+  const _ConsoleGroup({required this.label, required this.children});
+
+  final String label;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              label.toUpperCase(),
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.2,
+                color: AppColors.charcoal400,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(child: Divider(height: 1)),
+          ],
+        ),
+        const SizedBox(height: 18),
+        ...children,
+      ],
+    );
+  }
+}
+
+/// The one prominent, scannable element of the Messaging group: which SMS
+/// provider is live for the whole platform, and whether it is healthy.
+class _SmsHealthBanner extends ConsumerWidget {
+  const _SmsHealthBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final gateway = ref.watch(smsGatewayProvider);
+    return gateway.when(
+      loading: () => const SizedBox(
+        height: 66,
+        child: Center(
+          child: SizedBox(
+              width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+        ),
+      ),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (g) {
+        final name = g.isBms ? 'BMS' : 'Hubtel';
+        final Color color;
+        final IconData icon;
+        final String status;
+        if (g.isLive) {
+          color = AppColors.success;
+          icon = Icons.check_circle_rounded;
+          status = 'Live';
+        } else if (g.activeHasCredentials) {
+          color = AppColors.warning;
+          icon = Icons.pause_circle_outline_rounded;
+          status = 'Off';
+        } else {
+          color = AppColors.danger;
+          icon = Icons.error_outline_rounded;
+          status = 'No keys';
+        }
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: color.withValues(alpha: 0.30)),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: color, size: 22),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('ACTIVE SMS PROVIDER',
+                        style: TextStyle(
+                            fontSize: 10.5,
+                            letterSpacing: 1,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.charcoal500)),
+                    const SizedBox(height: 3),
+                    Text(name, style: AppTypography.display(size: 18)),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(20)),
+                child: Text(status,
+                    style: TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w700, color: color)),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

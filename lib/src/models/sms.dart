@@ -96,6 +96,12 @@ class SmsConfig {
     this.tenantHasHubtelCredentials = false,
     this.hubtelManagedCentrally = true,
     this.hubtelClientId,
+    this.activeProvider,
+    this.smsProvider,
+    this.hasBmsCredentials = false,
+    this.tenantHasBmsCredentials = false,
+    this.bmsManagedCentrally = true,
+    this.bmsApiKey,
   });
 
   /// Platform-level Paystack switch. When false, SMS-credit top-ups (which route
@@ -151,6 +157,25 @@ class SmsConfig {
   /// Masked preview of the resolved Hubtel client id (never the full value).
   final String? hubtelClientId;
 
+  /// The provider that actually sends for this store right now ('HUBTEL'|'BMS').
+  final String? activeProvider;
+
+  /// The store's explicit provider override, or null when it follows the
+  /// platform's active provider.
+  final String? smsProvider;
+
+  /// Whether usable BMS credentials resolve (this store's own or central).
+  final bool hasBmsCredentials;
+
+  /// True when this store sends through its OWN BMS key (vs. central).
+  final bool tenantHasBmsCredentials;
+
+  /// True when the store relies on the central gateway's BMS key.
+  final bool bmsManagedCentrally;
+
+  /// Masked preview of the resolved BMS API key (never the full value).
+  final String? bmsApiKey;
+
   /// The central GoFoodBase gateway — which is what wallet top-ups always collect
   /// into — is holding Paystack TEST keys. Top-ups still work so the platform can
   /// be exercised end to end, but no real money moves, so the top-up sheet has to
@@ -177,6 +202,12 @@ class SmsConfig {
         tenantHasHubtelCredentials: asBool(json['tenantHasHubtelCredentials']),
         hubtelManagedCentrally: asBool(json['hubtelManagedCentrally']),
         hubtelClientId: json['hubtelClientId'] as String?,
+        activeProvider: json['activeProvider'] as String?,
+        smsProvider: json['smsProvider'] as String?,
+        hasBmsCredentials: asBool(json['hasBmsCredentials']),
+        tenantHasBmsCredentials: asBool(json['tenantHasBmsCredentials']),
+        bmsManagedCentrally: asBool(json['bmsManagedCentrally'], true),
+        bmsApiKey: json['bmsApiKey'] as String?,
       );
 }
 

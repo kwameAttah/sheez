@@ -117,6 +117,56 @@ class PaystackGateway {
       );
 }
 
+/// The PLATFORM (central) SMS gateway — `platform_config/singleton.smsGatewayKeys`.
+///
+/// The account every store sends through unless it has set its own keys, and
+/// where the platform-wide ACTIVE PROVIDER (Hubtel or BMS) is chosen. Keys come
+/// back masked.
+class SmsGateway {
+  const SmsGateway({
+    required this.provider,
+    required this.isEnabled,
+    required this.hasHubtelCredentials,
+    required this.hasBmsCredentials,
+    this.hubtelClientId,
+    this.hubtelClientSecret,
+    this.hubtelSenderId,
+    this.bmsApiKey,
+    this.bmsSenderId,
+  });
+
+  /// The active provider — 'HUBTEL' or 'BMS'.
+  final String provider;
+  final bool isEnabled;
+  final bool hasHubtelCredentials;
+  final bool hasBmsCredentials;
+  final String? hubtelClientId; // masked
+  final String? hubtelClientSecret; // masked
+  final String? hubtelSenderId;
+  final String? bmsApiKey; // masked
+  final String? bmsSenderId;
+
+  bool get isBms => provider == 'BMS';
+
+  /// Whether the currently-active provider has credentials on file.
+  bool get activeHasCredentials => isBms ? hasBmsCredentials : hasHubtelCredentials;
+
+  /// Live: switched on AND the active provider can actually send.
+  bool get isLive => isEnabled && activeHasCredentials;
+
+  factory SmsGateway.fromJson(Map<String, dynamic> json) => SmsGateway(
+        provider: (json['provider'] ?? 'HUBTEL').toString(),
+        isEnabled: json['isEnabled'] == true,
+        hasHubtelCredentials: json['hasHubtelCredentials'] == true,
+        hasBmsCredentials: json['hasBmsCredentials'] == true,
+        hubtelClientId: asStringOrNull(json['hubtelClientId']),
+        hubtelClientSecret: asStringOrNull(json['hubtelClientSecret']),
+        hubtelSenderId: asStringOrNull(json['hubtelSenderId']),
+        bmsApiKey: asStringOrNull(json['bmsApiKey']),
+        bmsSenderId: asStringOrNull(json['bmsSenderId']),
+      );
+}
+
 /// Per-tenant messaging wallet costs (System console → Message costs). SMS has a
 /// central default that an override replaces; `effective` is what a send charges.
 class MessageCosts {
@@ -250,6 +300,48 @@ class SystemRepository {
         parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
       );
 
+  /// The PLATFORM (central) SMS gateway — the account every store sends through
+  /// unless it has its own keys, and where the active provider is chosen.
+  Future<SmsGateway> smsGateway() => _api.get<SmsGateway>(
+        '/system/sms-gateway',
+        parse: (d) => SmsGateway.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Blank-keeps-existing: an absent field means "keep", an empty string clears.
+  /// `provider` is the active-provider switch. Enabling on a provider with no
+  /// credentials is refused by the server.
+  Future<void> updateSmsGateway({
+    String? provider,
+    bool? isEnabled,
+    String? hubtelClientId,
+    String? hubtelClientSecret,
+    String? hubtelSenderId,
+    String? bmsApiKey,
+    String? bmsSenderId,
+  }) =>
+      _api.put<void>(
+        '/system/sms-gateway',
+        body: {
+          if (provider != null) 'provider': provider,
+          if (isEnabled != null) 'isEnabled': isEnabled,
+          if (hubtelClientId != null) 'hubtelClientId': hubtelClientId,
+          if (hubtelClientSecret != null) 'hubtelClientSecret': hubtelClientSecret,
+          if (hubtelSenderId != null) 'hubtelSenderId': hubtelSenderId,
+          if (bmsApiKey != null) 'bmsApiKey': bmsApiKey,
+          if (bmsSenderId != null) 'bmsSenderId': bmsSenderId,
+        },
+        parse: (_) {},
+      );
+
+  /// Sends a REAL test SMS to [to] through the active provider's central
+  /// credentials. Returns the provider's accept/reject result.
+  Future<ProviderTestResult> testSmsGateway(String to) =>
+      _api.post<ProviderTestResult>(
+        '/system/sms-gateway/test',
+        body: {'to': to},
+        parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
+      );
+
   Future<MessageCosts> messageCosts() => _api.get<MessageCosts>(
         '/system/message-costs',
         parse: (d) => MessageCosts.fromJson(d as Map<String, dynamic>),
@@ -327,6 +419,10 @@ final emailConfigProvider = FutureProvider.autoDispose<EmailConfig>(
 
 final paystackGatewayProvider = FutureProvider.autoDispose<PaystackGateway>(
   (ref) => ref.watch(systemRepositoryProvider).paystackGateway(),
+);
+
+final smsGatewayProvider = FutureProvider.autoDispose<SmsGateway>(
+  (ref) => ref.watch(systemRepositoryProvider).smsGateway(),
 );
 
 final messageCostsProvider = FutureProvider.autoDispose<MessageCosts>(

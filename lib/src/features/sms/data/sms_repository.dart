@@ -70,6 +70,25 @@ class SmsRepository {
         parse: (_) {},
       );
 
+  /// Saves this store's own BMS/mNotify API key (encrypted server-side). Pass an
+  /// empty string to clear it and fall back to the central gateway.
+  Future<void> updateBmsKey({String? apiKey}) => _api.put<void>(
+        '/sms/config/bms',
+        body: {
+          if (apiKey != null) 'bmsApiKey': apiKey,
+        },
+        parse: (_) {},
+      );
+
+  /// Sets this store's SMS-provider override: 'HUBTEL', 'BMS', or null to clear
+  /// it and follow the platform's active provider. The server refuses a switch to
+  /// a provider that has no resolvable key.
+  Future<void> updateSmsProvider(String? provider) => _api.put<void>(
+        '/sms/config',
+        body: {'smsProvider': provider},
+        parse: (_) {},
+      );
+
   /// Validates this tenant's resolved Paystack keys against Paystack (the server
   /// calls the authenticated GET /balance). No money moves.
   Future<ProviderTestResult> testPaystackKeys() =>
@@ -83,6 +102,14 @@ class SmsRepository {
   Future<ProviderTestResult> testHubtelKeys(String to) =>
       _api.post<ProviderTestResult>(
         '/sms/config/hubtel/test',
+        body: {'to': to},
+        parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Sends a REAL test SMS to [to] through the resolved BMS account.
+  Future<ProviderTestResult> testBmsKey(String to) =>
+      _api.post<ProviderTestResult>(
+        '/sms/config/bms/test',
         body: {'to': to},
         parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
       );
