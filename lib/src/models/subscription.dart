@@ -1,5 +1,5 @@
-// Models for the tenant subscription page (data from the hirobase-admin portal
-// `/api/v1/tenant/subscription`).
+// Models for the tenant subscription page — data from this app's own server
+// (`GET /api/subscription`), which replaced the external hirobase portal.
 
 DateTime? _date(dynamic v) =>
     v == null ? null : DateTime.tryParse(v.toString());
@@ -9,173 +9,195 @@ double _double(dynamic v) {
   return double.tryParse(v?.toString() ?? '') ?? 0;
 }
 
-class SubscriptionSummary {
-  SubscriptionSummary({
-    required this.subscription,
-    required this.invoices,
-    required this.plans,
-  });
-
-  final TenantSubscription subscription;
-  final List<TenantInvoice> invoices;
-  final List<SubPlanOption> plans;
-
-  List<TenantInvoice> get outstandingInvoices =>
-      invoices.where((i) => i.isOutstanding).toList();
-
-  factory SubscriptionSummary.fromJson(Map<String, dynamic> j) =>
-      SubscriptionSummary(
-        subscription: TenantSubscription.fromJson(
-          (j['subscription'] as Map<String, dynamic>?) ?? const {},
-        ),
-        invoices: ((j['invoices'] as List?) ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(TenantInvoice.fromJson)
-            .toList(),
-        plans: ((j['plans'] as List?) ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(SubPlanOption.fromJson)
-            .toList(),
-      );
+int _int(dynamic v, int fallback) {
+  if (v is num) return v.toInt();
+  return int.tryParse(v?.toString() ?? '') ?? fallback;
 }
 
-class TenantSubscription {
-  TenantSubscription({
+/// The whole `GET /api/subscription` payload: entitlement status + dates, the
+/// SYSTEM_ADMIN-configured warn/grace enforcement state, renewal prices, and
+/// the payment history. The derived flags (warningActive/inGrace/blocked) are
+/// computed SERVER-side from the same data the enforcement middleware uses, so
+/// what this model shows and what the server blocks can never disagree.
+class SubscriptionSummary {
+  SubscriptionSummary({
     required this.status,
-    this.subscriptionStatus,
-    this.plan,
-    this.planId,
-    this.billingCycle,
-    this.trialStart,
+    required this.mode,
+    required this.configured,
+    this.planName,
+    required this.billingCycle,
     this.trialEndsAt,
     this.currentPeriodStart,
     this.currentPeriodEnd,
-    this.needsRenewal = false,
-    this.trialEndingSoon = false,
-    this.paystackStatus,
-    this.nextPaymentDate,
+    this.expiresAt,
+    this.graceEndsAt,
+    this.daysLeft,
+    required this.warnDays,
+    required this.graceDays,
+    this.warnMessage,
+    required this.warningActive,
+    required this.inGrace,
+    required this.blocked,
+    this.monthlyPrice,
+    this.annualPrice,
+    required this.canPay,
+    required this.testMode,
+    required this.payments,
   });
 
-  final String status; // active | trial | suspended | ...
-  final String? subscriptionStatus; // ACTIVE | PAST_DUE | CANCELLED | EXPIRED
-  final String? plan;
-  final String? planId;
-  final String? billingCycle; // MONTHLY | ANNUAL
-  final DateTime? trialStart;
+  /// Tenant status enum string (TRIAL | ACTIVE | ...).
+  final String status;
+
+  /// TRIAL | SUBSCRIPTION — which kind of entitlement the expiry tracks.
+  final String mode;
+
+  /// False until a SYSTEM_ADMIN saves the Subscription tab for this store —
+  /// enforcement and warnings are off while unconfigured.
+  final bool configured;
+
+  final String? planName;
+  final String billingCycle; // MONTHLY | ANNUAL
   final DateTime? trialEndsAt;
   final DateTime? currentPeriodStart;
   final DateTime? currentPeriodEnd;
-  final bool needsRenewal;
-  final bool trialEndingSoon;
-  final String? paystackStatus;
-  final DateTime? nextPaymentDate;
 
-  bool get isTrial => status == 'trial';
-  bool get isActive => status == 'active';
+  /// When the current entitlement runs out (trial end or period end).
+  final DateTime? expiresAt;
 
-  factory TenantSubscription.fromJson(Map<String, dynamic> j) =>
-      TenantSubscription(
-        status: (j['status'] ?? 'unknown').toString(),
-        subscriptionStatus: j['subscriptionStatus']?.toString(),
-        plan: j['plan']?.toString(),
-        planId: j['planId']?.toString(),
-        billingCycle: j['billingCycle']?.toString(),
-        trialStart: _date(j['trialStart']),
-        trialEndsAt: _date(j['trialEndsAt']),
-        currentPeriodStart: _date(j['currentPeriodStart']),
-        currentPeriodEnd: _date(j['currentPeriodEnd']),
-        needsRenewal: j['needsRenewal'] == true,
-        trialEndingSoon: j['trialEndingSoon'] == true,
-        paystackStatus: j['paystackStatus']?.toString(),
-        nextPaymentDate: _date(j['nextPaymentDate']),
-      );
+  /// When the grace window closes and the server starts blocking.
+  final DateTime? graceEndsAt;
+
+  /// Whole days to expiry; negative once expired; null when unconfigured.
+  final int? daysLeft;
+
+  final int warnDays;
+  final int graceDays;
+
+  /// SYSTEM_ADMIN-configured banner text (null = use the built-in default).
+  final String? warnMessage;
+
+  final bool warningActive;
+  final bool inGrace;
+  final bool blocked;
+
+  /// Renewal prices in GHS. Null = that cycle isn't offered.
+  final double? monthlyPrice;
+  final double? annualPrice;
+
+  /// Gateway ready + a monthly price configured.
+  final bool canPay;
+
+  /// The central gateway holds Paystack TEST keys — label payments clearly.
+  final bool testMode;
+
+  final List<SubscriptionPayment> payments;
+
+  bool get isTrial => mode == 'TRIAL';
+
+  /// Anything worth a banner: inside the warn window, in grace, or blocked.
+  bool get needsAttention => warningActive || inGrace || blocked;
+
+  /// Banner text: the admin-configured message when set, else a phase default.
+  String get bannerMessage {
+    final custom = warnMessage?.trim();
+    if (custom != null && custom.isNotEmpty) return custom;
+    if (blocked) {
+      return 'Access is paused — renew your subscription to continue.';
+    }
+    if (inGrace) {
+      return isTrial
+          ? 'Your trial has ended — subscribe now to keep access.'
+          : 'Your subscription has expired — renew now to keep access.';
+    }
+    return isTrial
+        ? 'Your trial ends soon — subscribe to keep your account active.'
+        : 'Your subscription ends soon — renew to keep your account active.';
+  }
+
+  factory SubscriptionSummary.fromJson(Map<String, dynamic> j) {
+    final prices = (j['prices'] as Map<String, dynamic>?) ?? const {};
+    return SubscriptionSummary(
+      status: (j['status'] ?? 'unknown').toString(),
+      mode: (j['mode'] ?? 'SUBSCRIPTION').toString(),
+      configured: j['configured'] == true,
+      planName: j['planName']?.toString(),
+      billingCycle: (j['billingCycle'] ?? 'MONTHLY').toString(),
+      trialEndsAt: _date(j['trialEndsAt']),
+      currentPeriodStart: _date(j['currentPeriodStart']),
+      currentPeriodEnd: _date(j['currentPeriodEnd']),
+      expiresAt: _date(j['expiresAt']),
+      graceEndsAt: _date(j['graceEndsAt']),
+      daysLeft: j['daysLeft'] == null ? null : _int(j['daysLeft'], 0),
+      warnDays: _int(j['warnDays'], 7),
+      graceDays: _int(j['graceDays'], 7),
+      warnMessage: j['warnMessage']?.toString(),
+      warningActive: j['warningActive'] == true,
+      inGrace: j['inGrace'] == true,
+      blocked: j['blocked'] == true,
+      monthlyPrice: prices['monthly'] == null ? null : _double(prices['monthly']),
+      annualPrice: prices['annual'] == null ? null : _double(prices['annual']),
+      canPay: j['canPay'] == true,
+      testMode: j['testMode'] == true,
+      payments: ((j['payments'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SubscriptionPayment.fromJson)
+          .toList(),
+    );
+  }
 }
 
-class TenantInvoice {
-  TenantInvoice({
+/// One successful renewal payment (the page's payment history).
+class SubscriptionPayment {
+  SubscriptionPayment({
     required this.id,
-    required this.invoiceNumber,
-    required this.status,
-    required this.total,
-    required this.amountPaid,
-    required this.balance,
+    required this.amount,
     required this.currency,
-    required this.issueDate,
-    required this.dueDate,
-    required this.isOverdue,
-    this.receiptNumber,
-    this.planName,
-    this.periodLabel,
+    required this.billingCycle,
+    required this.reference,
+    this.paidAt,
+    this.periodEnd,
+    required this.description,
+    required this.isTest,
   });
 
   final String id;
-  final String invoiceNumber;
-  final String status; // draft | issued | paid | void
-  final double total;
-  final double amountPaid;
-  final double balance;
+  final double amount;
   final String currency;
-  final String issueDate;
-  final String dueDate;
-  final bool isOverdue;
-  final String? receiptNumber;
-  final String? planName;
-  final String? periodLabel;
+  final String billingCycle;
+  final String reference;
+  final DateTime? paidAt;
+  final DateTime? periodEnd;
+  final String description;
+  final bool isTest;
 
-  bool get isOutstanding =>
-      status != 'paid' && status != 'void' && balance > 0;
-
-  factory TenantInvoice.fromJson(Map<String, dynamic> j) => TenantInvoice(
+  factory SubscriptionPayment.fromJson(Map<String, dynamic> j) =>
+      SubscriptionPayment(
         id: j['id'].toString(),
-        invoiceNumber: (j['invoiceNumber'] ?? '').toString(),
-        status: (j['status'] ?? 'draft').toString(),
-        total: _double(j['total']),
-        amountPaid: _double(j['amountPaid']),
-        balance: _double(j['balance']),
+        amount: _double(j['amount']),
         currency: (j['currency'] ?? 'GHS').toString(),
-        issueDate: (j['issueDate'] ?? '').toString(),
-        dueDate: (j['dueDate'] ?? '').toString(),
-        isOverdue: j['isOverdue'] == true,
-        receiptNumber: j['receiptNumber']?.toString(),
-        planName: j['planName']?.toString(),
-        periodLabel: j['periodLabel']?.toString(),
-      );
-}
-
-class SubPlanOption {
-  SubPlanOption({
-    required this.id,
-    required this.name,
-    this.priceMonthly,
-    this.priceAnnual,
-    this.isActive = true,
-  });
-
-  final String id;
-  final String name;
-  final double? priceMonthly;
-  final double? priceAnnual;
-  final bool isActive;
-
-  factory SubPlanOption.fromJson(Map<String, dynamic> j) => SubPlanOption(
-        id: j['id'].toString(),
-        name: (j['name'] ?? 'Plan').toString(),
-        priceMonthly:
-            j['priceMonthly'] == null ? null : _double(j['priceMonthly']),
-        priceAnnual:
-            j['priceAnnual'] == null ? null : _double(j['priceAnnual']),
-        isActive: j['isActive'] != false,
+        billingCycle: (j['billingCycle'] ?? 'MONTHLY').toString(),
+        reference: (j['reference'] ?? '').toString(),
+        paidAt: _date(j['paidAt']),
+        periodEnd: _date(j['periodEnd']),
+        description: (j['description'] ?? '').toString(),
+        isTest: j['isTest'] == true,
       );
 }
 
 class PaystackInit {
-  PaystackInit({required this.authorizationUrl, required this.reference});
+  PaystackInit({
+    required this.authorizationUrl,
+    required this.reference,
+    this.testMode = false,
+  });
 
   final String authorizationUrl;
   final String reference;
+  final bool testMode;
 
   factory PaystackInit.fromJson(Map<String, dynamic> j) => PaystackInit(
         authorizationUrl: (j['authorizationUrl'] ?? '').toString(),
         reference: (j['reference'] ?? '').toString(),
+        testMode: j['testMode'] == true,
       );
 }

@@ -36,5 +36,16 @@ final apiClientProvider = Provider<ApiClient>((ref) {
       // change-password screen (instead of a hard logout).
       ref.read(authControllerProvider.notifier).refreshUser();
     },
+    onSubscriptionExpired: () {
+      // Store's subscription ran past its grace period: bump the signal so the
+      // app shell (which has a router context) navigates to the Subscription
+      // page, where paying unblocks the account.
+      ref.read(subscriptionExpiredSignalProvider.notifier).state++;
+    },
   );
 });
+
+/// Bumped by [apiClientProvider] whenever the server rejects a request with
+/// `SUBSCRIPTION_EXPIRED`. The app shell listens and routes the user to
+/// `/settings/subscription` (the one surface the server keeps unblocked).
+final subscriptionExpiredSignalProvider = StateProvider<int>((_) => 0);

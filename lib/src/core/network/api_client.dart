@@ -27,6 +27,7 @@ class ApiClient {
     this.onUnauthorized,
     this.onPaymentRequired,
     this.onPasswordExpired,
+    this.onSubscriptionExpired,
   })  : _auth = auth ?? FirebaseAuth.instance,
         _dio = dio ??
             Dio(
@@ -93,6 +94,12 @@ class ApiClient {
   /// password policy elapsed mid-session. Refreshes the session so the router
   /// redirects to the change-password screen (rather than logging out).
   final void Function()? onPasswordExpired;
+
+  /// Invoked on a 403 `SUBSCRIPTION_EXPIRED` (outside `/subscription*`) — the
+  /// store's trial/subscription ran past its grace period and the server is
+  /// blocking. Routes the user to the Subscription page, which stays exempt
+  /// server-side so they can pay their way back in.
+  final void Function()? onSubscriptionExpired;
 
   // ---- raw verbs ----
 
@@ -214,6 +221,11 @@ class ApiClient {
       final body = res.data;
       if (body is Map<String, dynamic> && body['code'] == 'PASSWORD_EXPIRED') {
         onPasswordExpired?.call();
+      }
+      if (body is Map<String, dynamic> &&
+          body['code'] == 'SUBSCRIPTION_EXPIRED' &&
+          !path.contains('/subscription')) {
+        onSubscriptionExpired?.call();
       }
     }
     if (status >= 400) {

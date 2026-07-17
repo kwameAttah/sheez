@@ -5,12 +5,14 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/help/help_button.dart';
 import '../../../core/feature_flags/feature_flags_provider.dart';
+import '../../../core/providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/enums.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../offline/presentation/offline_banner.dart';
 import '../../offline/presentation/sync_status_bar.dart';
 import '../../pos/presentation/online_order_alarm_bar.dart';
+import '../../subscription/data/subscription_repository.dart';
 import '../../subscription/presentation/subscription_banner.dart';
 import '../../system_update/presentation/update_banner.dart';
 import '../../system_update/presentation/update_flow.dart';
@@ -46,6 +48,16 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Server said SUBSCRIPTION_EXPIRED on some request: take the user to the
+    // Subscription page (the one surface the server keeps unblocked so the
+    // store can pay its way back in). No-op if they're already there.
+    ref.listen(subscriptionExpiredSignalProvider, (_, __) {
+      ref.invalidate(subscriptionSummaryProvider);
+      if (!location.startsWith('/settings/subscription')) {
+        context.go('/settings/subscription');
+      }
+    });
+
     final auth = ref.watch(authControllerProvider).valueOrNull;
     final role = auth?.user?.role ?? UserRole.cashier;
     final permissions =

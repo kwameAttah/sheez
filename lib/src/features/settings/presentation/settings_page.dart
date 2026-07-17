@@ -356,7 +356,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                           ),
                           SizedBox(height: 2),
                           Text(
-                            'Plan, trial, renewal status & invoices',
+                            'Plan, renewal status & payments',
                             style: TextStyle(
                               fontSize: 12,
                               color: AppColors.charcoal500,

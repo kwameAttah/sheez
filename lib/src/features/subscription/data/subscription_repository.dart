@@ -1,57 +1,49 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/network/portal_api_client.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/providers.dart';
 import '../../../models/subscription.dart';
 
-/// Talks to the hirobase-admin portal tenant API for subscription + invoices +
-/// Paystack checkout. See portal `src/app/api/v1/tenant/*`.
+/// Talks to this app's own server (`/api/subscription*`) for subscription
+/// status + Paystack renewal — the external hirobase portal is retired.
 class SubscriptionRepository {
   SubscriptionRepository(this._api);
-  final PortalApiClient _api;
+  final ApiClient _api;
 
-  Future<SubscriptionSummary> getSummary() async {
-    final json = await _api.get('/subscription');
-    return SubscriptionSummary.fromJson(json);
-  }
+  Future<SubscriptionSummary> getSummary() => _api.get(
+        '/subscription',
+        parse: (d) => SubscriptionSummary.fromJson(d as Map<String, dynamic>),
+      );
 
-  /// Start a recurring Paystack subscription for [planId] / [billingCycle].
+  /// Start a Paystack checkout for one billing cycle (MONTHLY | ANNUAL) at the
+  /// price configured for this store in the System console.
   Future<PaystackInit> startCheckout({
-    required String planId,
     required String billingCycle,
+    required String email,
     required String callbackUrl,
-  }) async {
-    final json = await _api.post(
-      '/subscription/checkout',
-      body: {
-        'planId': planId,
-        'billingCycle': billingCycle,
-        'callbackUrl': callbackUrl,
-      },
-    );
-    return PaystackInit.fromJson(json);
-  }
+  }) =>
+      _api.post(
+        '/subscription/checkout',
+        body: {
+          'billingCycle': billingCycle,
+          'email': email,
+          'callbackUrl': callbackUrl,
+        },
+        parse: (d) => PaystackInit.fromJson(d as Map<String, dynamic>),
+      );
 
-  /// One-off Paystack payment to settle an outstanding invoice.
-  Future<PaystackInit> payInvoice({
-    required String invoiceId,
-    required String callbackUrl,
-  }) async {
-    final json = await _api.post(
-      '/invoices/$invoiceId/pay',
-      body: {'callbackUrl': callbackUrl},
-    );
-    return PaystackInit.fromJson(json);
-  }
-
-  /// Verify + reconcile a transaction (idempotent fallback to the webhook).
-  Future<bool> verify(String reference) async {
-    final json = await _api.get('/payments/$reference/verify');
-    return json['success'] == true;
-  }
+  /// Verify + apply a renewal (idempotent fallback to the webhook). Returns
+  /// the refreshed summary the server sends back alongside the result.
+  Future<SubscriptionSummary> verify(String reference) => _api.get(
+        '/subscription/verify/$reference',
+        parse: (d) => SubscriptionSummary.fromJson(
+          (d as Map<String, dynamic>)['summary'] as Map<String, dynamic>,
+        ),
+      );
 }
 
 final subscriptionRepositoryProvider = Provider<SubscriptionRepository>(
-  (ref) => SubscriptionRepository(ref.watch(portalApiClientProvider)),
+  (ref) => SubscriptionRepository(ref.watch(apiClientProvider)),
 );
 
 final subscriptionSummaryProvider =

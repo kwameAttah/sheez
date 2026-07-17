@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/providers.dart';
 import '../../../core/utils/json_utils.dart';
 import '../../../models/provider_test_result.dart';
+import '../../../models/subscription.dart';
 
 /// One platform feature as seen by the System console: the catalog entry plus
 /// this tenant's resolved state. `id` is the catalog doc id (what the toggle
@@ -268,6 +269,48 @@ class SystemRepository {
         },
         parse: (d) => MessageCosts.fromJson(d as Map<String, dynamic>),
       );
+
+  /// The current store's subscription summary — the same payload the tenant
+  /// page renders, so the console editor shows exactly what the store sees.
+  Future<SubscriptionSummary> systemSubscription() =>
+      _api.get<SubscriptionSummary>(
+        '/system/subscription',
+        parse: (d) => SubscriptionSummary.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Set the store's entitlement (TRIAL with an end date, or SUBSCRIPTION with
+  /// a period) plus renewal prices and the warn/grace enforcement config.
+  /// Dates are date-only `yyyy-MM-dd` strings; the server treats end dates as
+  /// covering the whole day. Saving this the first time turns expiry
+  /// enforcement ON for the store.
+  Future<SubscriptionSummary> updateSystemSubscription({
+    required String mode, // TRIAL | SUBSCRIPTION
+    String? trialEndsAt,
+    String? periodStart,
+    String? periodEnd,
+    String billingCycle = 'MONTHLY',
+    double? monthlyPrice,
+    double? annualPrice,
+    required int warnDays,
+    required int graceDays,
+    String? warnMessage,
+  }) =>
+      _api.put<SubscriptionSummary>(
+        '/system/subscription',
+        body: {
+          'mode': mode,
+          if (trialEndsAt != null) 'trialEndsAt': trialEndsAt,
+          if (periodStart != null) 'periodStart': periodStart,
+          if (periodEnd != null) 'periodEnd': periodEnd,
+          'billingCycle': billingCycle,
+          'monthlyPrice': monthlyPrice,
+          'annualPrice': annualPrice,
+          'warnDays': warnDays,
+          'graceDays': graceDays,
+          'warnMessage': warnMessage,
+        },
+        parse: (d) => SubscriptionSummary.fromJson(d as Map<String, dynamic>),
+      );
 }
 
 final systemRepositoryProvider = Provider<SystemRepository>(
@@ -288,4 +331,9 @@ final paystackGatewayProvider = FutureProvider.autoDispose<PaystackGateway>(
 
 final messageCostsProvider = FutureProvider.autoDispose<MessageCosts>(
   (ref) => ref.watch(systemRepositoryProvider).messageCosts(),
+);
+
+final systemSubscriptionProvider =
+    FutureProvider.autoDispose<SubscriptionSummary>(
+  (ref) => ref.watch(systemRepositoryProvider).systemSubscription(),
 );

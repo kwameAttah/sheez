@@ -19,6 +19,7 @@ import '../../payouts/presentation/payout_settings_page.dart';
 import '../../settings/data/payment_config_repository.dart';
 import '../../sms/data/sms_repository.dart';
 import '../data/system_repository.dart';
+import 'subscription_admin_view.dart';
 
 /// Platform-staff console: per-tenant feature flags + third-party API keys.
 ///
@@ -49,7 +50,7 @@ class SystemConsolePage extends ConsumerWidget {
     }
 
     return DefaultTabController(
-      length: 5,
+      length: 6,
       child: Scaffold(
         body: NestedScrollView(
           headerSliverBuilder: (_, __) => [
@@ -70,6 +71,7 @@ class SystemConsolePage extends ConsumerWidget {
                 tabs: [
                   Tab(text: 'Feature flags'),
                   Tab(text: 'API keys'),
+                  Tab(text: 'Subscription'),
                   Tab(text: 'Payouts'),
                   Tab(text: 'Branches'),
                   Tab(text: 'Custom domain'),
@@ -81,6 +83,10 @@ class SystemConsolePage extends ConsumerWidget {
             children: [
               _FeatureFlagsTab(),
               _ApiKeysTab(),
+              // Tenant entitlement (trial/subscription dates, renewal prices,
+              // expiry enforcement) is set FOR a store by platform staff — the
+              // store's own /settings/subscription page is read-and-pay-only.
+              SubscriptionAdminView(),
               // Automatic payouts moves money OUT of the platform's Paystack
               // balance and sets the platform fee, so it belongs with the payment
               // configuration here — not on the shop owner's Settings page.

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -10,10 +11,13 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/subscription.dart';
+import '../../auth/application/auth_controller.dart';
 import '../../sms/presentation/paystack_checkout_page.dart';
 import '../data/subscription_repository.dart';
 
-const _callbackUrl = 'https://gofoodbase.web.app/paystack/callback';
+/// Paystack sends the customer back here after checkout. On web the page also
+/// carries the "I've paid" fallback, so landing back on it is all that's needed.
+final _callbackUrl = '${AppConfig.publicSiteBaseUrl}/settings/subscription';
 
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -26,6 +30,10 @@ String _fmtDate(DateTime? d) =>
 String _money(double v, [String currency = 'GHS']) =>
     '$currency ${v.toStringAsFixed(2)}';
 
+/// The tenant-facing subscription page: status + dates, the configured
+/// warning/grace state, and "extend by paying" through the central Paystack
+/// gateway. Dates, prices and enforcement are managed by platform staff in
+/// Admin → System → Subscription; this page is read-and-pay-only.
 class SubscriptionPage extends ConsumerStatefulWidget {
   const SubscriptionPage({super.key});
 
@@ -43,11 +51,51 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
         .showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  Future<void> _startPayment(Future<PaystackInit> Function() initFn) async {
+  /// The email Paystack requires: the signed-in user's, or one typed into a
+  /// small prompt when the account has none on file.
+  Future<String?> _resolveEmail() async {
+    final onFile =
+        ref.read(authControllerProvider).valueOrNull?.user?.email ?? '';
+    if (onFile.trim().isNotEmpty) return onFile.trim();
+
+    final controller = TextEditingController();
+    final email = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Email for the receipt'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.emailAddress,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'you@example.com'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (email == null || email.isEmpty || !email.contains('@')) return null;
+    return email;
+  }
+
+  Future<void> _pay(String billingCycle) async {
     if (_busy) return;
+    final email = await _resolveEmail();
+    if (email == null) return;
     setState(() => _busy = true);
     try {
-      final init = await initFn();
+      final init = await ref.read(subscriptionRepositoryProvider).startCheckout(
+            billingCycle: billingCycle,
+            email: email,
+            callbackUrl: _callbackUrl,
+          );
       if (!mounted) return;
       if (kIsWeb) {
         final ok = await launchUrl(
@@ -98,10 +146,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
     if (ref0 == null || _busy) return;
     setState(() => _busy = true);
     try {
-      final ok = await ref.read(subscriptionRepositoryProvider).verify(ref0);
+      await ref.read(subscriptionRepositoryProvider).verify(ref0);
       ref.invalidate(subscriptionSummaryProvider);
-      _snack(ok ? 'Payment confirmed — thank you!' : 'Payment not completed yet.');
-      if (ok && mounted) setState(() => _pendingReference = null);
+      if (mounted) setState(() => _pendingReference = null);
+      _snack('Payment confirmed — thank you!');
     } on ApiException catch (e) {
       _snack(e.message);
     } finally {
@@ -123,14 +171,14 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
   }
 
   Widget _content(SubscriptionSummary s) {
-    final sub = s.subscription;
-    final outstanding = s.outstandingInvoices;
-    final activePlans = s.plans.where((p) => p.isActive).toList();
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
       children: [
-        _statusCard(sub),
+        if (s.needsAttention) ...[
+          _attentionBanner(s),
+          const SizedBox(height: 12),
+        ],
+        _statusCard(s),
         if (_pendingReference != null) ...[
           const SizedBox(height: 12),
           AppCard(
@@ -150,40 +198,78 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
             ),
           ),
         ],
-        if (outstanding.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          Text('Outstanding invoices', style: AppTypography.display(size: 18)),
-          const SizedBox(height: 8),
-          for (final inv in outstanding) _invoiceCard(inv),
-        ],
         const SizedBox(height: 20),
         Text(
-          sub.isTrial ? 'Choose a plan' : 'Renew or change plan',
+          s.isTrial ? 'Activate your subscription' : 'Extend your subscription',
           style: AppTypography.display(size: 18),
         ),
         const SizedBox(height: 8),
-        if (activePlans.isEmpty)
-          const AppCard(
-            child: Text(
-              'No plans are available right now. Please contact support.',
-              style: TextStyle(color: AppColors.charcoal500),
-            ),
-          )
-        else
-          for (final p in activePlans) _planCard(p),
+        _paySection(s),
+        if (s.payments.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text('Payment history', style: AppTypography.display(size: 18)),
+          const SizedBox(height: 8),
+          for (final p in s.payments) _paymentCard(p),
+        ],
       ],
     );
   }
 
-  Widget _statusCard(TenantSubscription sub) {
-    final (tone, label) = switch (sub.status) {
-      'active' => (StatusTone.success, 'Active'),
-      'trial' => (StatusTone.info, 'Trial'),
-      'suspended' => (StatusTone.danger, 'Suspended'),
-      _ => (StatusTone.neutral, sub.status),
-    };
-    final pastDue = sub.subscriptionStatus == 'PAST_DUE' ||
-        sub.subscriptionStatus == 'EXPIRED';
+  Widget _attentionBanner(SubscriptionSummary s) {
+    final danger = s.inGrace || s.blocked;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: danger ? const Color(0xFFF8E3E3) : const Color(0xFFFDF3E0),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            danger ? Icons.error_outline_rounded : Icons.schedule_rounded,
+            size: 20,
+            color: danger ? AppColors.danger : AppColors.brand600,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.bannerMessage,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.charcoal700,
+                  ),
+                ),
+                if (s.inGrace && s.graceEndsAt != null)
+                  Text(
+                    'Access pauses on ${_fmtDate(s.graceEndsAt)} unless renewed.',
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.charcoal500),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusCard(SubscriptionSummary s) {
+    final (tone, label) = s.blocked
+        ? (StatusTone.danger, 'Paused')
+        : s.inGrace
+            ? (StatusTone.danger, 'Expired — grace period')
+            : s.warningActive
+                ? (StatusTone.brand, s.isTrial ? 'Trial ending' : 'Renewal due')
+                : switch (s.status) {
+                    'ACTIVE' => (StatusTone.success, 'Active'),
+                    'TRIAL' => (StatusTone.info, 'Trial'),
+                    'SUSPENDED' => (StatusTone.danger, 'Suspended'),
+                    _ => (StatusTone.neutral, s.status),
+                  };
 
     return AppCard(
       child: Column(
@@ -193,43 +279,35 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
             children: [
               StatusChip(label, tone: tone),
               const SizedBox(width: 8),
-              if (pastDue)
-                const StatusChip('Payment due', tone: StatusTone.danger),
+              if (s.testMode)
+                const StatusChip('TEST MODE', tone: StatusTone.brand),
             ],
           ),
           const SizedBox(height: 12),
           Text(
-            sub.plan ?? 'No plan',
+            s.planName ?? (s.isTrial ? 'Free trial' : 'Subscription'),
             style: AppTypography.display(size: 20),
           ),
-          if (sub.billingCycle != null)
+          if (!s.isTrial)
             Text(
-              sub.billingCycle == 'ANNUAL' ? 'Billed annually' : 'Billed monthly',
+              s.billingCycle == 'ANNUAL' ? 'Billed annually' : 'Billed monthly',
               style: const TextStyle(
                   fontSize: 12, color: AppColors.charcoal500),
             ),
           const SizedBox(height: 12),
-          if (sub.isTrial) ...[
-            _row('Trial started', _fmtDate(sub.trialStart)),
-            _row('Trial ends', _fmtDate(sub.trialEndsAt)),
-          ] else ...[
-            _row('Current period started', _fmtDate(sub.currentPeriodStart)),
-            _row('Renews / ends', _fmtDate(sub.currentPeriodEnd)),
+          if (s.isTrial)
+            _row('Trial ends', _fmtDate(s.trialEndsAt ?? s.expiresAt))
+          else ...[
+            _row('Current period started', _fmtDate(s.currentPeriodStart)),
+            _row('Renews / ends', _fmtDate(s.currentPeriodEnd ?? s.expiresAt)),
           ],
-          if (sub.nextPaymentDate != null)
-            _row('Next charge', _fmtDate(sub.nextPaymentDate)),
-          if (sub.needsRenewal || sub.trialEndingSoon) ...[
-            const SizedBox(height: 8),
-            Text(
-              sub.trialEndingSoon
-                  ? 'Your trial is ending soon — pick a plan below to keep your account active.'
-                  : 'Action needed — renew below to keep your account active.',
-              style: const TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.danger,
-                  fontWeight: FontWeight.w500),
+          if (s.daysLeft != null)
+            _row(
+              s.daysLeft! >= 0 ? 'Days left' : 'Expired',
+              s.daysLeft! >= 0
+                  ? '${s.daysLeft}'
+                  : '${-s.daysLeft!} day${s.daysLeft == -1 ? '' : 's'} ago',
             ),
-          ],
         ],
       ),
     );
@@ -252,102 +330,94 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
     );
   }
 
-  Widget _invoiceCard(TenantInvoice inv) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(inv.invoiceNumber,
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                ),
-                if (inv.isOverdue)
-                  const StatusChip('Overdue', tone: StatusTone.danger),
-              ],
+  Widget _paySection(SubscriptionSummary s) {
+    if (!s.canPay) {
+      return const AppCard(
+        child: Text(
+          'Renewal prices haven\'t been set for this store yet — '
+          'please contact support to renew.',
+          style: TextStyle(color: AppColors.charcoal500),
+        ),
+      );
+    }
+    final verb = s.isTrial ? 'Subscribe' : 'Extend';
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Payments go through GoFoodBase\'s secure Paystack checkout and '
+            'extend your access immediately.',
+            style: const TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _busy ? null : () => _pay('MONTHLY'),
+              child: Text('$verb 1 month — ${_money(s.monthlyPrice!)}'),
             ),
-            const SizedBox(height: 4),
-            if (inv.planName != null)
-              Text(inv.planName!,
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.charcoal500)),
-            _row('Amount due', _money(inv.balance, inv.currency)),
-            _row('Due', inv.dueDate.isEmpty ? '—' : inv.dueDate),
+          ),
+          if (s.annualPrice != null && s.annualPrice! > 0) ...[
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
-                onPressed: _busy
-                    ? null
-                    : () => _startPayment(
-                          () => ref
-                              .read(subscriptionRepositoryProvider)
-                              .payInvoice(
-                                invoiceId: inv.id,
-                                callbackUrl: _callbackUrl,
-                              ),
-                        ),
-                child: Text('Pay ${_money(inv.balance, inv.currency)}'),
+              child: OutlinedButton(
+                onPressed: _busy ? null : () => _pay('ANNUAL'),
+                child: Text('$verb 1 year — ${_money(s.annualPrice!)}'),
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _planCard(SubPlanOption p) {
+  Widget _paymentCard(SubscriptionPayment p) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 8),
       child: AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
           children: [
-            Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                if (p.priceMonthly != null && p.priceMonthly! > 0)
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _subscribe(p.id, 'MONTHLY'),
-                      child: Text('${_money(p.priceMonthly!)} / mo'),
-                    ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    p.description,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600),
                   ),
-                if (p.priceMonthly != null &&
-                    p.priceMonthly! > 0 &&
-                    p.priceAnnual != null &&
-                    p.priceAnnual! > 0)
-                  const SizedBox(width: 12),
-                if (p.priceAnnual != null && p.priceAnnual! > 0)
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _subscribe(p.id, 'ANNUAL'),
-                      child: Text('${_money(p.priceAnnual!)} / yr'),
-                    ),
+                  Text(
+                    '${_fmtDate(p.paidAt)} · covers until ${_fmtDate(p.periodEnd)}',
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.charcoal500),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  _money(p.amount, p.currency),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                if (p.isTest)
+                  const Text(
+                    'TEST',
+                    style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.brand600),
                   ),
               ],
             ),
           ],
         ),
       ),
-    );
-  }
-
-  void _subscribe(String planId, String cycle) {
-    _startPayment(
-      () => ref.read(subscriptionRepositoryProvider).startCheckout(
-            planId: planId,
-            billingCycle: cycle,
-            callbackUrl: _callbackUrl,
-          ),
     );
   }
 }

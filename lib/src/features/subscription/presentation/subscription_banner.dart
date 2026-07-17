@@ -7,25 +7,18 @@ import '../data/subscription_repository.dart';
 
 /// Slim app-wide bar prompting the tenant to renew or convert their trial.
 /// Shown above the shell body (alongside the offline/update banners) whenever
-/// the subscription needs attention; tapping opens the Subscription page.
-/// Fails safe: if the portal can't be reached, nothing shows.
+/// the subscription needs attention; tapping opens the Subscription page. The
+/// message and the timing are what the SYSTEM_ADMIN configured in the System
+/// console. Fails safe: if the API can't be reached, nothing shows.
 class SubscriptionBanner extends ConsumerWidget {
   const SubscriptionBanner({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sub = ref.watch(subscriptionSummaryProvider).valueOrNull?.subscription;
-    final show = sub != null && (sub.needsRenewal || sub.trialEndingSoon);
-
-    final pastDue = sub?.subscriptionStatus == 'PAST_DUE' ||
-        sub?.subscriptionStatus == 'EXPIRED';
-    final message = sub == null
-        ? ''
-        : sub.trialEndingSoon
-            ? 'Your trial is ending soon — tap to choose a plan.'
-            : pastDue
-                ? 'Payment due — tap to settle your subscription.'
-                : 'Renew your subscription — tap to manage.';
+    final sub = ref.watch(subscriptionSummaryProvider).valueOrNull;
+    final show = sub != null && sub.needsAttention;
+    final danger = sub != null && (sub.inGrace || sub.blocked);
+    final message = sub?.bannerMessage ?? '';
 
     return AnimatedSize(
       duration: const Duration(milliseconds: 220),
@@ -34,7 +27,7 @@ class SubscriptionBanner extends ConsumerWidget {
       child: !show
           ? const SizedBox(width: double.infinity)
           : Material(
-              color: AppColors.brand600,
+              color: danger ? AppColors.danger : AppColors.brand600,
               child: InkWell(
                 onTap: () => context.go('/settings/subscription'),
                 child: SafeArea(
