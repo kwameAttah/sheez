@@ -30,6 +30,7 @@ class BranchesRepository {
     bool? multiBranchEnabled,
     String? stockMode,
     String? identityMode,
+    String? billingMode,
   }) =>
       _api.put<BranchingConfig>(
         '/branches/config',
@@ -37,6 +38,7 @@ class BranchesRepository {
           if (multiBranchEnabled != null) 'multiBranchEnabled': multiBranchEnabled,
           if (stockMode != null) 'stockMode': stockMode,
           if (identityMode != null) 'identityMode': identityMode,
+          if (billingMode != null) 'billingMode': billingMode,
         },
         parse: (d) => BranchingConfig.fromJson(d as Map<String, dynamic>),
       );

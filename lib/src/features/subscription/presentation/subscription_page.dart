@@ -282,6 +282,23 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
                 const StatusChip('TEST MODE', tone: StatusTone.brand),
             ],
           ),
+          if (s.perBranch && s.branchName != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(Icons.storefront_outlined,
+                    size: 15, color: AppColors.charcoal500),
+                const SizedBox(width: 6),
+                Text(
+                  'Branch: ${s.branchName}',
+                  style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.charcoal600),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           Text(
             s.planName ?? (s.isTrial ? 'Free trial' : 'Subscription'),

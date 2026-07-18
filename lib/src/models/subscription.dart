@@ -23,6 +23,9 @@ class SubscriptionSummary {
   SubscriptionSummary({
     required this.status,
     required this.mode,
+    this.billingMode = 'CENTRAL',
+    this.branchId,
+    this.branchName,
     required this.configured,
     this.planName,
     required this.billingCycle,
@@ -51,6 +54,15 @@ class SubscriptionSummary {
 
   /// TRIAL | SUBSCRIPTION — which kind of entitlement the expiry tracks.
   final String mode;
+
+  /// CENTRAL | PER_BRANCH — whether this summary covers the whole store or one branch.
+  final String billingMode;
+
+  /// The branch this summary is for (PER_BRANCH only; null for CENTRAL).
+  final String? branchId;
+  final String? branchName;
+
+  bool get perBranch => billingMode == 'PER_BRANCH';
 
   /// False until a SYSTEM_ADMIN saves the Subscription tab for this store —
   /// enforcement and warnings are off while unconfigured.
@@ -125,6 +137,9 @@ class SubscriptionSummary {
     return SubscriptionSummary(
       status: (j['status'] ?? 'unknown').toString(),
       mode: (j['mode'] ?? 'SUBSCRIPTION').toString(),
+      billingMode: (j['billingMode'] ?? 'CENTRAL').toString(),
+      branchId: j['branchId']?.toString(),
+      branchName: j['branchName']?.toString(),
       configured: j['configured'] == true,
       planName: j['planName']?.toString(),
       billingCycle: (j['billingCycle'] ?? 'MONTHLY').toString(),

@@ -8,6 +8,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/subscription.dart';
+import '../../branches/data/branches_repository.dart';
 import '../../subscription/data/subscription_repository.dart';
 import '../data/system_repository.dart';
 
@@ -42,6 +43,10 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
   final _warnMessage = TextEditingController();
   bool _saving = false;
   bool _seeded = false;
+  /// When the store bills per-branch, which branch the editor is currently on.
+  /// Null = the whole-store / central line. Set during build.
+  String? _selectedBranchId;
+  String? _activeBranchId;
 
   @override
   void initState() {
@@ -153,6 +158,7 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
     try {
       await ref.read(systemRepositoryProvider).updateSystemSubscription(
             mode: _mode,
+            branchId: _activeBranchId,
             trialEndsAt: _mode == 'TRIAL' ? _isoDay(_trialEndsAt!) : null,
             periodStart:
                 _mode == 'SUBSCRIPTION' ? _isoDay(_periodStart!) : null,
@@ -165,7 +171,7 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
                 ? null
                 : _warnMessage.text.trim(),
           );
-      ref.invalidate(systemSubscriptionProvider);
+      ref.invalidate(systemSubscriptionProvider(_activeBranchId));
       // The store's banner + Subscription page read this one.
       ref.invalidate(subscriptionSummaryProvider);
       _snack('Subscription saved');
@@ -178,15 +184,91 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
 
   @override
   Widget build(BuildContext context) {
-    final summary = ref.watch(systemSubscriptionProvider);
+    final perBranch =
+        ref.watch(branchingConfigProvider).valueOrNull?.perBranchBilling ?? false;
+
+    if (!perBranch) {
+      _activeBranchId = null;
+      return _editor(branchPicker: null);
+    }
+
+    // Per-branch billing: the editor targets one branch at a time.
+    final branches = ref.watch(activeBranchesProvider);
+    if (branches.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('No active branches to bill. Add a branch first.',
+              style: TextStyle(color: AppColors.charcoal500)),
+        ),
+      );
+    }
+    final selected = branches.any((b) => b.id == _selectedBranchId)
+        ? _selectedBranchId!
+        : branches.first.id;
+    _activeBranchId = selected;
+
+    return _editor(
+      branchPicker: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.storefront_outlined,
+                      size: 18, color: AppColors.brand600),
+                  const SizedBox(width: 8),
+                  Text('Branch', style: AppTypography.display(size: 15)),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'This store bills each branch separately. Set the subscription '
+                'for one branch at a time.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+              ),
+              const SizedBox(height: 10),
+              InputDecorator(
+                decoration: const InputDecoration(
+                    isDense: true, border: OutlineInputBorder()),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: selected,
+                    items: [
+                      for (final b in branches)
+                        DropdownMenuItem(value: b.id, child: Text(b.name)),
+                    ],
+                    onChanged: (v) {
+                      if (v == null || v == selected) return;
+                      setState(() {
+                        _selectedBranchId = v;
+                        _seeded = false; // re-seed from the new branch's line
+                      });
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _editor({required Widget? branchPicker}) {
+    final summary = ref.watch(systemSubscriptionProvider(_activeBranchId));
     return AsyncValueView<SubscriptionSummary>(
       value: summary,
-      onRetry: () => ref.invalidate(systemSubscriptionProvider),
+      onRetry: () => ref.invalidate(systemSubscriptionProvider(_activeBranchId)),
       data: (s) {
         _seed(s);
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [
+            if (branchPicker != null) branchPicker,
             _currentStateCard(s),
             const SizedBox(height: 12),
             _editorCard(),

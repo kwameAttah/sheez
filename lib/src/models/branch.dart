@@ -40,18 +40,26 @@ class BranchingConfig {
     required this.multiBranchEnabled,
     required this.stockMode,
     required this.identityMode,
+    required this.billingMode,
     required this.defaultBranchId,
   });
 
   final bool multiBranchEnabled;
   final String stockMode;
   final String identityMode;
+
+  /// 'CENTRAL' = one subscription for the whole store; 'PER_BRANCH' = each
+  /// branch billed separately. Only settable when multi-branch is on.
+  final String billingMode;
   final String defaultBranchId;
+
+  bool get perBranchBilling => billingMode == 'PER_BRANCH';
 
   factory BranchingConfig.fromJson(Map<String, dynamic> json) => BranchingConfig(
         multiBranchEnabled: asBool(json['multiBranchEnabled']),
         stockMode: (json['stockMode'] ?? 'SHARED').toString(),
         identityMode: (json['identityMode'] ?? 'CENTRAL').toString(),
+        billingMode: (json['billingMode'] ?? 'CENTRAL').toString(),
         defaultBranchId: (json['defaultBranchId'] ?? 'main').toString(),
       );
 
@@ -59,6 +67,7 @@ class BranchingConfig {
     multiBranchEnabled: false,
     stockMode: 'SHARED',
     identityMode: 'CENTRAL',
+    billingMode: 'CENTRAL',
     defaultBranchId: 'main',
   );
 }

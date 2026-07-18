@@ -90,12 +90,16 @@ class _ConfigCard extends ConsumerWidget {
   final bool canManage;
 
   Future<void> _update(BuildContext context, WidgetRef ref,
-      {bool? multiBranchEnabled, String? stockMode, String? identityMode}) async {
+      {bool? multiBranchEnabled,
+      String? stockMode,
+      String? identityMode,
+      String? billingMode}) async {
     try {
       await ref.read(branchesRepositoryProvider).updateConfig(
             multiBranchEnabled: multiBranchEnabled,
             stockMode: stockMode,
             identityMode: identityMode,
+            billingMode: billingMode,
           );
       ref.invalidate(branchingConfigProvider);
       ref.invalidate(branchesListProvider);
@@ -172,6 +176,24 @@ class _ConfigCard extends ConsumerWidget {
                 'PER_BRANCH': 'Per branch — each prints its own',
               },
               onChanged: (v) => _update(context, ref, identityMode: v),
+            ),
+            const SizedBox(height: 12),
+            _modeDropdown(
+              label: 'Subscription billing',
+              value: config?.billingMode ?? 'CENTRAL',
+              enabled: canManage,
+              options: const {
+                'CENTRAL': 'Central — one subscription for the whole store',
+                'PER_BRANCH': 'Per branch — each branch billed separately',
+              },
+              onChanged: (v) async {
+                if (v == 'PER_BRANCH') {
+                  final ok = await _confirm(context,
+                      'Switch to per-branch billing? Each branch will need its own subscription set in the Subscription tab, and a lapsed branch is paused on its own. The store\'s current subscription no longer covers every branch.');
+                  if (!ok) return;
+                }
+                if (context.mounted) _update(context, ref, billingMode: v);
+              },
             ),
           ],
         ],

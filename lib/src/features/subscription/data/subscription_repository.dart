@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/providers.dart';
 import '../../../models/subscription.dart';
+import '../../branches/data/branches_repository.dart';
 
 /// Talks to this app's own server (`/api/subscription*`) for subscription
 /// status + Paystack renewal — the external hirobase portal is retired.
@@ -46,5 +47,12 @@ final subscriptionRepositoryProvider = Provider<SubscriptionRepository>(
 
 final subscriptionSummaryProvider =
     FutureProvider.autoDispose<SubscriptionSummary>(
-  (ref) => ref.watch(subscriptionRepositoryProvider).getSummary(),
+  (ref) {
+    // Under per-branch billing this returns the ACTIVE branch's line, so refetch
+    // when the branch switches. `x-branch-id` is already attached by
+    // branchHeaderSyncProvider (watched here so its side-effect runs first).
+    ref.watch(branchHeaderSyncProvider);
+    ref.watch(currentBranchProvider);
+    return ref.watch(subscriptionRepositoryProvider).getSummary();
+  },
 );

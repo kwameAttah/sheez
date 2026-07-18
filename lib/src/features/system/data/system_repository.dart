@@ -443,21 +443,24 @@ class SystemRepository {
         parse: (d) => MessageCosts.fromJson(d as Map<String, dynamic>),
       );
 
-  /// The current store's subscription summary — the same payload the tenant
-  /// page renders, so the console editor shows exactly what the store sees.
-  Future<SubscriptionSummary> systemSubscription() =>
+  /// The store's subscription summary — the same payload the tenant page
+  /// renders. When the store bills PER_BRANCH, pass a [branchId] to load that
+  /// branch's line (omit for the whole-store/central line).
+  Future<SubscriptionSummary> systemSubscription({String? branchId}) =>
       _api.get<SubscriptionSummary>(
         '/system/subscription',
+        query: {if (branchId != null) 'branchId': branchId},
         parse: (d) => SubscriptionSummary.fromJson(d as Map<String, dynamic>),
       );
 
-  /// Set the store's entitlement (TRIAL with an end date, or SUBSCRIPTION with
-  /// a period) plus renewal prices and the warn/grace enforcement config.
-  /// Dates are date-only `yyyy-MM-dd` strings; the server treats end dates as
-  /// covering the whole day. Saving this the first time turns expiry
-  /// enforcement ON for the store.
+  /// Set the entitlement (TRIAL with an end date, or SUBSCRIPTION with a period)
+  /// plus renewal price and the warn/grace enforcement config. Dates are
+  /// date-only `yyyy-MM-dd`; the server treats end dates as covering the whole
+  /// day. When the store bills PER_BRANCH, [branchId] is required and targets
+  /// that branch's line.
   Future<SubscriptionSummary> updateSystemSubscription({
     required String mode, // TRIAL | SUBSCRIPTION
+    String? branchId,
     String? trialEndsAt,
     String? periodStart,
     String? periodEnd,
@@ -472,6 +475,7 @@ class SystemRepository {
         '/system/subscription',
         body: {
           'mode': mode,
+          if (branchId != null) 'branchId': branchId,
           if (trialEndsAt != null) 'trialEndsAt': trialEndsAt,
           if (periodStart != null) 'periodStart': periodStart,
           if (periodEnd != null) 'periodEnd': periodEnd,
@@ -566,9 +570,12 @@ final messageCostsProvider = FutureProvider.autoDispose<MessageCosts>(
   (ref) => ref.watch(systemRepositoryProvider).messageCosts(),
 );
 
-final systemSubscriptionProvider =
-    FutureProvider.autoDispose<SubscriptionSummary>(
-  (ref) => ref.watch(systemRepositoryProvider).systemSubscription(),
+/// Keyed by branchId (null = the whole-store / central line). The System
+/// console editor loads a specific branch's line by passing its id.
+final systemSubscriptionProvider = FutureProvider.autoDispose
+    .family<SubscriptionSummary, String?>(
+  (ref, branchId) =>
+      ref.watch(systemRepositoryProvider).systemSubscription(branchId: branchId),
 );
 
 final receiptTemplateProvider = FutureProvider.autoDispose<ReceiptTemplate>(
