@@ -238,6 +238,32 @@ class SmsTemplate {
       );
 }
 
+/// One customer-notification message type (storefront order, pre-order, POS SMS
+/// receipt, delivery status, gift). `content` is the effective message (custom if
+/// set, else the built-in default); `defaultContent` is that default;
+/// `isCustomized` is whether the owner has overridden it.
+class OrderTemplate {
+  const OrderTemplate({
+    required this.type,
+    required this.content,
+    required this.defaultContent,
+    required this.isCustomized,
+  });
+
+  final String type;
+  final String content;
+  final String defaultContent;
+  final bool isCustomized;
+
+  factory OrderTemplate.fromJson(String type, Map<String, dynamic> json) =>
+      OrderTemplate(
+        type: type,
+        content: (json['content'] ?? '').toString(),
+        defaultContent: (json['defaultContent'] ?? '').toString(),
+        isCustomized: asBool(json['isCustomized']),
+      );
+}
+
 class SmsCampaign {
   const SmsCampaign({
     required this.id,

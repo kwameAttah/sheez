@@ -55,6 +55,7 @@ import '../features/products/presentation/products_page.dart';
 import '../features/sales/presentation/sales_page.dart';
 import '../features/branches/presentation/branch_comparison_page.dart';
 import '../features/settings/presentation/receipt_settings_page.dart';
+import '../features/settings/presentation/customer_notifications_page.dart';
 import '../features/settings/presentation/online_ordering_settings_page.dart';
 import '../features/settings/presentation/payment_settings_page.dart';
 import '../features/payouts/presentation/payout_settings_page.dart';
@@ -213,6 +214,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/settings/receipt',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: ReceiptSettingsPage())),
+          GoRoute(
+              path: '/settings/customer-notifications',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: CustomerNotificationsPage())),
           GoRoute(
               path: '/settings/online-ordering',
               pageBuilder: (_, __) =>

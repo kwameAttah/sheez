@@ -85,6 +85,7 @@ class StoreSettings {
     this.ingredientDeductionMode = 'OFF',
     this.customerDisplayEnabled = false,
     this.deliveryStatusSmsEnabled = false,
+    this.orderSmsEnabled = false,
     this.onlinePayEnabled = false,
     this.onlineProcessingFeePercent = 0,
     this.publicShowOrdering = true,
@@ -183,6 +184,7 @@ class StoreSettings {
   /// When true, the customer receives an SMS when their delivery order is
   /// dispatched or delivered (gated server-side by the same flag). Default off.
   final bool deliveryStatusSmsEnabled;
+  final bool orderSmsEnabled;
 
   /// Per-tenant master switch for accepting online payments (Paystack) on the
   /// public storefront. Default off — a store opts in from Settings → Payments,
@@ -266,6 +268,7 @@ class StoreSettings {
             (json['ingredientDeductionMode'] ?? 'OFF').toString(),
         customerDisplayEnabled: asBool(json['customerDisplayEnabled']),
         deliveryStatusSmsEnabled: asBool(json['deliveryStatusSmsEnabled']),
+        orderSmsEnabled: asBool(json['orderSmsEnabled']),
         onlinePayEnabled: asBool(json['onlinePayEnabled']),
         onlineProcessingFeePercent:
             (json['onlineProcessingFeePercent'] as num?)?.toDouble() ?? 0,
@@ -333,6 +336,7 @@ class StoreSettings {
         ingredientDeductionMode: ingredientDeductionMode,
         customerDisplayEnabled: customerDisplayEnabled,
         deliveryStatusSmsEnabled: deliveryStatusSmsEnabled,
+        orderSmsEnabled: orderSmsEnabled,
         onlinePayEnabled: onlinePayEnabled,
         onlineProcessingFeePercent: onlineProcessingFeePercent,
         publicShowOrdering: publicShowOrdering ?? this.publicShowOrdering,

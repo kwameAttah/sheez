@@ -161,6 +161,31 @@ class SmsRepository {
 
   Future<void> deleteTemplate(String id) => _api.delete('/sms/templates/$id');
 
+  // ---- order-notification message templates (per-feature customer SMS) ----
+  /// All customer-notification message templates, keyed by type. Each carries the
+  /// effective `content` (custom → default), the built-in `defaultContent`, and
+  /// whether it `isCustomized`.
+  Future<Map<String, OrderTemplate>> orderTemplates() =>
+      _api.get<Map<String, OrderTemplate>>(
+        '/sms/config/order-templates',
+        parse: (d) => (d as Map<String, dynamic>).map(
+          (k, v) =>
+              MapEntry(k, OrderTemplate.fromJson(k, v as Map<String, dynamic>)),
+        ),
+      );
+
+  /// Save a custom message for one notification type (owner-editable).
+  Future<void> updateOrderTemplate(String type, String content) =>
+      _api.put<void>(
+        '/sms/config/order-templates/$type',
+        body: {'content': content},
+        parse: (_) {},
+      );
+
+  /// Reset one notification type back to its built-in default.
+  Future<void> resetOrderTemplate(String type) =>
+      _api.delete('/sms/config/order-templates/$type');
+
   // ---- segments ----
   Future<List<CustomerSegment>> segments() => _api.get<List<CustomerSegment>>(
         '/sms/segments',
@@ -310,6 +335,10 @@ final smsConfigProvider = FutureProvider.autoDispose<SmsConfig>(
 );
 final smsTemplatesProvider = FutureProvider.autoDispose<List<SmsTemplate>>(
   (ref) => ref.watch(smsRepositoryProvider).templates(),
+);
+final orderTemplatesProvider =
+    FutureProvider.autoDispose<Map<String, OrderTemplate>>(
+  (ref) => ref.watch(smsRepositoryProvider).orderTemplates(),
 );
 final smsSegmentsProvider = FutureProvider.autoDispose<List<CustomerSegment>>(
   (ref) => ref.watch(smsRepositoryProvider).segments(),

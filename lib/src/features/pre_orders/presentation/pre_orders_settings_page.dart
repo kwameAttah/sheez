@@ -228,8 +228,19 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 ),
                 if (_draft.notifications.sms.enabled) ...[
                   const SizedBox(height: 6),
-                  _messageField(_smsMsg),
-                  const _VariableHints(),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.charcoal500.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Text(
+                      'Customize the pre-order SMS wording in Settings → Customer '
+                      'notifications (pay-later, paid & cancelled messages).',
+                      style: TextStyle(fontSize: 12, color: AppColors.charcoal700),
+                    ),
+                  ),
                 ],
                 const Divider(height: 24),
                 _switchTile(
