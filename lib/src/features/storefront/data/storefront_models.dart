@@ -168,6 +168,7 @@ class StoreBranding {
     this.onlineProcessingFeePercent = 0,
     this.payOnDeliveryEnabled = true,
     this.storefrontPayments = const {},
+    this.storefrontOrderTypes = const {},
   });
 
   final String name;
@@ -200,6 +201,12 @@ class StoreBranding {
   /// falls back to the masters, which is exactly the old behaviour.
   final Map<String, PaymentModes> storefrontPayments;
 
+  /// Which fulfilment types the storefront offers, keyed `DELIVERY` / `PICKUP` /
+  /// `DINE_IN`. Empty map, or a missing key, means OFFERED — a server that predates this
+  /// field (or an untouched tenant) offers all three, exactly the old behaviour. Read it
+  /// through [offersOrderType] / [offeredOrderTypes], never raw.
+  final Map<String, bool> storefrontOrderTypes;
+
   /// The masters, for the paths that have no fulfilment type of their own (the gift
   /// flow, and any older screen). Online also needs a usable public key — mirrors the
   /// web storefront's `onlinePayEnabled && paystackPublicKey`.
@@ -218,6 +225,17 @@ class StoreBranding {
   /// Whether [type] can be paid on collection (cash / momo on the day).
   bool canPayCashFor(StoreOrderType type) =>
       storefrontPayments[type.wire]?.payLater ?? payOnDeliveryEnabled;
+
+  /// Whether [type] is offered on the storefront at all. Absent = offered (the legacy
+  /// default), so an older server or an untouched tenant shows all three as before.
+  /// Independent of the payment accessors: a type can be offered but require prepayment.
+  bool offersOrderType(StoreOrderType type) =>
+      storefrontOrderTypes[type.wire] != false;
+
+  /// The fulfilment types to show at checkout, in enum order. Never empty in practice —
+  /// the server keeps at least one on — but callers should still fall back defensively.
+  List<StoreOrderType> get offeredOrderTypes =>
+      StoreOrderType.values.where(offersOrderType).toList();
 
   factory StoreBranding.fromJson(Map<String, dynamic> json) => StoreBranding(
         name: (json['name'] ?? 'Store').toString(),
@@ -240,6 +258,13 @@ class StoreBranding {
             },
           // Older server → no matrix → every lookup falls back to the masters.
           _ => const <String, PaymentModes>{},
+        },
+        storefrontOrderTypes: switch (json['storefrontOrderTypes']) {
+          final Map<String, dynamic> m => {
+              for (final e in m.entries) e.key: e.value != false,
+            },
+          // Older server → no map → offersOrderType falls back to "offered".
+          _ => const <String, bool>{},
         },
       );
 }

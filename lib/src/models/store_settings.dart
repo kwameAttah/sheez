@@ -42,6 +42,16 @@ Map<String, PublicOrderFieldConfig> _parsePublicOrderFields(dynamic raw) {
   return out;
 }
 
+/// Which fulfilment types the storefront offers. Wire keys in display order.
+const List<String> kStorefrontOrderTypeKeys = ['DELIVERY', 'PICKUP', 'DINE_IN'];
+
+/// Parse the per-type "offered" map. An absent map, or a missing key, means OFFERED —
+/// the legacy default — so an untouched tenant keeps offering all three.
+Map<String, bool> _parseStorefrontOrderTypes(dynamic raw) {
+  final stored = raw is Map<String, dynamic> ? raw : const <String, dynamic>{};
+  return {for (final e in stored.entries) e.key: e.value != false};
+}
+
 class StoreSettings {
   const StoreSettings({
     required this.id,
@@ -94,6 +104,7 @@ class StoreSettings {
     this.publicShowBuckets = false,
     this.publicOrderBranchMode = 'PICKER',
     this.publicOrderFields = kDefaultPublicOrderFields,
+    this.storefrontOrderTypes = const {},
     this.passwordExpiryDays = 0,
     this.customDomainHost,
   });
@@ -210,6 +221,15 @@ class StoreSettings {
   final String publicOrderBranchMode;
   final Map<String, PublicOrderFieldConfig> publicOrderFields;
 
+  /// Which fulfilment types the storefront offers, keyed 'DELIVERY'/'PICKUP'/'DINE_IN'.
+  /// An absent map or a missing key means OFFERED (the legacy default). Read it through
+  /// [offersOrderType]. The server keeps at least one on.
+  final Map<String, bool> storefrontOrderTypes;
+
+  /// Whether [wire] ('DELIVERY'/'PICKUP'/'DINE_IN') is offered on the storefront. Absent
+  /// = offered, so an untouched tenant offers all three exactly as before.
+  bool offersOrderType(String wire) => storefrontOrderTypes[wire] != false;
+
   /// Force a password reset every N days for all users of the tenant. 0 = never
   /// (the default). Admin-only setting; enforced server-side.
   final int passwordExpiryDays;
@@ -279,6 +299,8 @@ class StoreSettings {
         publicOrderBranchMode:
             (json['publicOrderBranchMode'] ?? 'PICKER').toString(),
         publicOrderFields: _parsePublicOrderFields(json['publicOrderFields']),
+        storefrontOrderTypes:
+            _parseStorefrontOrderTypes(json['storefrontOrderTypes']),
         passwordExpiryDays: asInt(json['passwordExpiryDays']),
         customDomainHost: asStringOrNull(json['customDomainHost']),
       );
@@ -345,6 +367,7 @@ class StoreSettings {
         publicShowBuckets: publicShowBuckets ?? this.publicShowBuckets,
         publicOrderBranchMode: publicOrderBranchMode ?? this.publicOrderBranchMode,
         publicOrderFields: publicOrderFields ?? this.publicOrderFields,
+        storefrontOrderTypes: storefrontOrderTypes,
         passwordExpiryDays: passwordExpiryDays,
         customDomainHost: customDomainHost,
       );

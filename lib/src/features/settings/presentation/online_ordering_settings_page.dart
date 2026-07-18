@@ -42,6 +42,12 @@ const _fieldLabels = <String, String>{
   'notes': 'Order notes',
 };
 
+const _orderTypeLabels = <String, String>{
+  'DELIVERY': 'Delivery',
+  'PICKUP': 'Pickup',
+  'DINE_IN': 'Dine-in',
+};
+
 class _Editor extends ConsumerStatefulWidget {
   const _Editor({required this.settings});
   final StoreSettings settings;
@@ -56,6 +62,10 @@ class _EditorState extends ConsumerState<_Editor> {
     for (final k in kPublicOrderFieldKeys)
       k: widget.settings.publicOrderFields[k] ?? kDefaultPublicOrderFields[k]!,
   };
+  // Which fulfilment types the storefront offers. Seeded absent = on (legacy default).
+  late final Map<String, bool> _orderTypes = {
+    for (final k in kStorefrontOrderTypeKeys) k: widget.settings.offersOrderType(k),
+  };
   bool _saving = false;
 
   void _setField(String key, {bool? enabled, bool? required}) {
@@ -69,6 +79,17 @@ class _EditorState extends ConsumerState<_Editor> {
   }
 
   Future<void> _save() async {
+    // At least one order type must stay on — otherwise the storefront can place no order.
+    // Mirror the server guard so the admin gets an instant message instead of a 400.
+    if (!_orderTypes.values.any((v) => v)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Keep at least one order type on — delivery, pickup, or dine-in.'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       await ref.read(settingsRepositoryProvider).update({
@@ -76,6 +97,7 @@ class _EditorState extends ConsumerState<_Editor> {
         'publicOrderFields': {
           for (final e in _fields.entries) e.key: e.value.toJson(),
         },
+        'storefrontOrderTypes': _orderTypes,
       });
       ref.invalidate(storeSettingsProvider);
       if (mounted) {
@@ -105,6 +127,39 @@ class _EditorState extends ConsumerState<_Editor> {
         ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           children: [
+            // ── Order types offered ────────────────────────────────────────
+            Text('Order types offered', style: AppTypography.display(size: 18)),
+            const SizedBox(height: 4),
+            const Text(
+              'Choose how customers can order. Turn off any you don\'t offer — it '
+              'disappears from the storefront checkout. At least one must stay on.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              child: Column(
+                children: [
+                  for (final k in kStorefrontOrderTypeKeys)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(_orderTypeLabels[k] ?? k),
+                      value: _orderTypes[k] ?? true,
+                      activeThumbColor: AppColors.brand500,
+                      onChanged: (v) => setState(() => _orderTypes[k] = v),
+                    ),
+                ],
+              ),
+            ),
+            if (!_orderTypes.values.any((v) => v))
+              const Padding(
+                padding: EdgeInsets.only(top: 8, left: 4),
+                child: Text(
+                  'Keep at least one order type on.',
+                  style: TextStyle(fontSize: 12, color: AppColors.danger),
+                ),
+              ),
+            const SizedBox(height: 24),
+
             // ── Order form fields ──────────────────────────────────────────
             Text('Order form', style: AppTypography.display(size: 18)),
             const SizedBox(height: 4),

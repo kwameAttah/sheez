@@ -294,6 +294,20 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
     final cart = ref.watch(storeCartProvider);
     final branding = ref.watch(storeBrandingProvider(widget.slug)).valueOrNull;
     final symbol = branding?.currencySymbol ?? '₵';
+    // The fulfilment types this store offers. Until branding loads (or for an older
+    // server) show all three — the historical default. Never left empty: the server keeps
+    // at least one on, but fall back defensively so the selector can't render blank.
+    final offeredTypes = branding?.offeredOrderTypes ?? StoreOrderType.values;
+    final offered = offeredTypes.isEmpty ? StoreOrderType.values : offeredTypes;
+    // A returning customer's saved order type may now be switched off. Clamp the field to
+    // an offered type once — post-frame, so we don't setState during build — so every read
+    // of `_orderType` below, and in _validate() / _placeOrder() / _deliveryFee(), uses a
+    // type the store actually offers. Mirrors how selectedMethod clamps the payment choice.
+    if (!offered.contains(_orderType)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !offered.contains(_orderType)) _setOrderType(offered.first);
+      });
+    }
     // Payment modes are per fulfilment type: a store can require prepayment for delivery
     // and still let a dine-in customer pay cash at the counter. So these depend on the
     // order type currently selected, and change when the customer switches it.
@@ -344,11 +358,17 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
                 children: [
-                  _OrderTypeSelector(
-                    value: _orderType,
-                    onChanged: _setOrderType,
-                  ),
-                  const SizedBox(height: 14),
+                  // Only a real choice gets a selector. With one type offered it's forced
+                  // (see the clamp above) and no control shows — mirrors how the payment
+                  // card is hidden when only one method is available.
+                  if (offered.length > 1) ...[
+                    _OrderTypeSelector(
+                      value: _orderType,
+                      options: offered,
+                      onChanged: _setOrderType,
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   _linesCard(cart, symbol),
                   const SizedBox(height: 14),
                   _contactCard(),
@@ -1127,8 +1147,16 @@ class _TopBar extends StatelessWidget {
 }
 
 class _OrderTypeSelector extends StatelessWidget {
-  const _OrderTypeSelector({required this.value, required this.onChanged});
+  const _OrderTypeSelector({
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
   final StoreOrderType value;
+
+  /// The fulfilment types the store offers — only these get a segment. The caller hides
+  /// the whole selector when there is a single option, so this always has at least two.
+  final List<StoreOrderType> options;
   final ValueChanged<StoreOrderType> onChanged;
 
   @override
@@ -1142,7 +1170,7 @@ class _OrderTypeSelector extends StatelessWidget {
       ),
       child: Row(
         children: [
-          for (final t in StoreOrderType.values)
+          for (final t in options)
             Expanded(
               child: GestureDetector(
                 onTap: () => onChanged(t),
