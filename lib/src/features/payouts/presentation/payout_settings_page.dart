@@ -942,70 +942,99 @@ class _HistorySection extends ConsumerWidget {
             return Column(
               children: [
                 for (final p in items) ...[
-                  AppCard(
-                    child: Row(
-                      children: [
-                        _statusDot(p.status),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _money(p.amountCents),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () =>
+                        _showPayoutDetails(context, p, isPlatformStaff),
+                    child: AppCard(
+                      child: Row(
+                        children: [
+                          _statusDot(p.status),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _money(p.amountCents),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${p.network} · ${p.phone}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.charcoal500,
-                                ),
-                              ),
-                              // WHEN. A payout the shop cannot date is a payout she
-                              // cannot reconcile against her momo statement. Show the
-                              // moment it actually landed (settledAt) for a completed
-                              // one, and when it was started for anything still moving.
-                              if (_when(p) case final String stamp) ...[
                                 const SizedBox(height: 2),
                                 Text(
-                                  stamp,
+                                  '${p.network} · ${p.phone}',
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: AppColors.charcoal500,
                                   ),
                                 ),
-                              ],
-                              // Its own line, in danger red. Glued onto the
-                              // destination in muted grey, "Your balance is not
-                              // enough to fulfil this request" read like metadata
-                              // rather than the reason the shop was not paid.
-                              // Staff-only — see the note on `isPlatformStaff`.
-                              if (isPlatformStaff && p.failureReason != null) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  p.failureReason!,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.danger,
+                                // Transparency at a glance: how many orders funded
+                                // this payout, and that a full breakdown is a tap away.
+                                if (p.orderCount != null && p.orderCount! > 0) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${p.orderCount} ${p.orderCount == 1 ? 'order' : 'orders'} · tap for breakdown',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.brand600,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
-                                ),
+                                ],
+                                // WHEN. A payout the shop cannot date is a payout she
+                                // cannot reconcile against her momo statement. Show the
+                                // moment it actually landed (settledAt) for a completed
+                                // one, and when it was started for anything still moving.
+                                if (_when(p) case final String stamp) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    stamp,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.charcoal500,
+                                    ),
+                                  ),
+                                ],
+                                // Its own line, in danger red. Glued onto the
+                                // destination in muted grey, "Your balance is not
+                                // enough to fulfil this request" read like metadata
+                                // rather than the reason the shop was not paid.
+                                // Staff-only — see the note on `isPlatformStaff`.
+                                if (isPlatformStaff && p.failureReason != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    p.failureReason!,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.danger,
+                                    ),
+                                  ),
+                                ],
                               ],
+                            ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                _statusLabel(p.status),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: _statusColor(p.status),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: AppColors.charcoal500,
+                              ),
                             ],
                           ),
-                        ),
-                        Text(
-                          _statusLabel(p.status),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: _statusColor(p.status),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -1050,4 +1079,341 @@ class _HistorySection extends ConsumerWidget {
     height: 10,
     decoration: BoxDecoration(color: _statusColor(s), shape: BoxShape.circle),
   );
+}
+
+/// Opens the transparency breakdown for one payout: the orders that funded it and
+/// the deduction that produced the net amount the shop received. Both the owner and
+/// platform staff open the same view — it is the shared "what was this payout,
+/// exactly?" answer.
+void _showPayoutDetails(
+  BuildContext context,
+  PayoutEntry payout,
+  bool isPlatformStaff,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (_) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.62,
+      minChildSize: 0.4,
+      maxChildSize: 0.92,
+      builder: (_, controller) => _PayoutDetailsSheet(
+        payout: payout,
+        isPlatformStaff: isPlatformStaff,
+        scrollController: controller,
+      ),
+    ),
+  );
+}
+
+/// "Platform fee (10%)" — the rate is derived from the actual deduction so it stays
+/// truthful even if the fee changed between the orders and now.
+String _feePctLabel(int feeCents, int grossCents) {
+  if (grossCents <= 0) return 'Platform fee';
+  final pct = feeCents / grossCents * 100;
+  final s =
+      pct == pct.roundToDouble() ? pct.toStringAsFixed(0) : pct.toStringAsFixed(1);
+  return 'Platform fee ($s%)';
+}
+
+/// "Online processing fee (2.5%)" — the customer-side surcharge, rate derived from
+/// the actual amount charged against the goods total.
+String _procFeePctLabel(int feeCents, int grossCents) {
+  if (grossCents <= 0) return 'Online processing fee';
+  final pct = feeCents / grossCents * 100;
+  final s =
+      pct == pct.roundToDouble() ? pct.toStringAsFixed(0) : pct.toStringAsFixed(1);
+  return 'Online processing fee ($s%)';
+}
+
+class _PayoutDetailsSheet extends ConsumerWidget {
+  const _PayoutDetailsSheet({
+    required this.payout,
+    required this.isPlatformStaff,
+    required this.scrollController,
+  });
+
+  final PayoutEntry payout;
+  final bool isPlatformStaff;
+  final ScrollController scrollController;
+
+  String _statusLabel(String s) {
+    if (isPlatformStaff) return s;
+    return switch (s) {
+      'SUCCESS' => 'PAID',
+      'PENDING' => 'SENDING',
+      _ => s,
+    };
+  }
+
+  Color _statusColor(String s) => switch (s) {
+    'SUCCESS' => AppColors.success,
+    'FAILED' || 'REVERSED' => AppColors.danger,
+    _ => AppColors.charcoal500,
+  };
+
+  Widget _receiptRow(
+    String label,
+    String value, {
+    bool strong = false,
+    Color? valueColor,
+  }) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: strong ? 14 : 13,
+              fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+              color: strong ? null : AppColors.charcoal500,
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: strong ? 15 : 13,
+            fontWeight: strong ? FontWeight.w700 : FontWeight.w600,
+            color: valueColor,
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(payoutBreakdownProvider(payout.id));
+    return ListView(
+      controller: scrollController,
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+      children: [
+        Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.charcoal200,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Payout',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(_money(payout.amountCents),
+                      style: AppTypography.display(size: 26)),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: _statusColor(payout.status).withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                _statusLabel(payout.status),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: _statusColor(payout.status),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'To ${payout.network} · ${payout.phone}',
+          style: const TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+        ),
+        if (payout.settledAt != null && payout.status == 'SUCCESS')
+          Text('Paid ${Formatters.smartDate(payout.settledAt!)}',
+              style: const TextStyle(fontSize: 12.5, color: AppColors.charcoal500))
+        else if (payout.createdAt != null)
+          Text('Started ${Formatters.smartDate(payout.createdAt!)}',
+              style:
+                  const TextStyle(fontSize: 12.5, color: AppColors.charcoal500)),
+        const SizedBox(height: 20),
+        async.when(
+          loading: () => const Padding(
+            padding: EdgeInsets.all(28),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (_, __) => const Text(
+            'Could not load the breakdown. Close and reopen to retry.',
+            style: TextStyle(fontSize: 13, color: AppColors.charcoal500),
+          ),
+          data: _body,
+        ),
+      ],
+    );
+  }
+
+  Widget _body(PayoutBreakdown bd) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('What was deducted', style: AppTypography.display(size: 16)),
+        const SizedBox(height: 8),
+        AppCard(
+          child: Column(
+            children: [
+              // The customer-side processing fee: shown only when one was charged. It
+              // sits ABOVE the order subtotal because the customer paid it on top, and
+              // GoFoodBase keeps it — it never enters the payout.
+              if (bd.processingFeeCents > 0) ...[
+                _receiptRow('Customer paid', _money(bd.chargedCents)),
+                const SizedBox(height: 10),
+                _receiptRow(
+                  _procFeePctLabel(bd.processingFeeCents, bd.grossCents),
+                  '− ${_money(bd.processingFeeCents)}',
+                  valueColor: AppColors.danger,
+                ),
+                const SizedBox(height: 10),
+              ],
+              _receiptRow('Orders subtotal', _money(bd.grossCents)),
+              // The shop-side platform fee: shown only when one is taken (0 when the
+              // shop keeps the full order cost).
+              if (bd.platformFeeCents > 0) ...[
+                const SizedBox(height: 10),
+                _receiptRow(
+                  _feePctLabel(bd.platformFeeCents, bd.grossCents),
+                  '− ${_money(bd.platformFeeCents)}',
+                  valueColor: AppColors.danger,
+                ),
+              ],
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Divider(height: 1, color: AppColors.charcoal200),
+              ),
+              _receiptRow('You received', _money(bd.netCents), strong: true),
+            ],
+          ),
+        ),
+        // Define what the fees are, so the shop understands where the money went.
+        if (bd.processingFeeCents > 0 || bd.platformFeeCents > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            [
+              if (bd.processingFeeCents > 0)
+                'The online processing fee is charged to the customer at checkout and kept by GoFoodBase — it is not part of your payout.',
+              if (bd.platformFeeCents > 0)
+                "The platform fee is GoFoodBase's share of your sales.",
+            ].join(' '),
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: AppColors.charcoal500,
+              height: 1.35,
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
+        Text(
+          bd.itemized && bd.orders.isNotEmpty
+              ? 'Orders in this payout (${bd.orders.length})'
+              : 'Orders in this payout',
+          style: AppTypography.display(size: 16),
+        ),
+        const SizedBox(height: 8),
+        if (bd.itemized && bd.orders.isNotEmpty)
+          AppCard(
+            child: Column(
+              children: [
+                for (var i = 0; i < bd.orders.length; i++) ...[
+                  if (i > 0)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Divider(height: 1, color: AppColors.charcoal200),
+                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              bd.orders[i].orderNumber ?? 'Order',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 13.5),
+                            ),
+                            if (bd.orders[i].paidAt != null) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Paid ${Formatters.smartDate(bd.orders[i].paidAt!)}',
+                                style: const TextStyle(
+                                    fontSize: 12, color: AppColors.charcoal500),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      Text(
+                        bd.orders[i].goodsCents != null
+                            ? _money(bd.orders[i].goodsCents!)
+                            : '—',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 13.5),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          )
+        else
+          Text(
+            payout.status == 'FAILED' || payout.status == 'REVERSED'
+                ? "This payout didn't go through — the funds returned to your pending balance, and these orders appear on the payout that retried them."
+                : "An itemised order list isn't available for this payout.",
+            style: const TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
+        if (isPlatformStaff) ...[
+          const SizedBox(height: 20),
+          Text('Reference', style: AppTypography.display(size: 16)),
+          const SizedBox(height: 8),
+          _kv('Payout reference', payout.reference),
+          if (payout.failureReason != null)
+            _kv('Failure', payout.failureReason!, danger: true),
+        ],
+      ],
+    );
+  }
+
+  Widget _kv(String k, String v, {bool danger = false}) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 120,
+              child: Text(k,
+                  style: const TextStyle(
+                      fontSize: 12, color: AppColors.charcoal500)),
+            ),
+            Expanded(
+              child: Text(v,
+                  style: TextStyle(
+                      fontSize: 12, color: danger ? AppColors.danger : null)),
+            ),
+          ],
+        ),
+      );
 }

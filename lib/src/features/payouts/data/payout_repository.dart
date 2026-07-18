@@ -181,6 +181,7 @@ class PayoutEntry {
     required this.failureReason,
     required this.createdAt,
     required this.settledAt,
+    this.orderCount,
   });
 
   final String id;
@@ -196,6 +197,10 @@ class PayoutEntry {
   final DateTime? createdAt;
   final DateTime? settledAt;
 
+  /// How many orders composed this payout, when known (from the stored breakdown
+  /// summary). Null for payouts that predate itemisation.
+  final int? orderCount;
+
   factory PayoutEntry.fromJson(Map<String, dynamic> j) => PayoutEntry(
         id: j['id'] as String? ?? '',
         amountCents: (j['amountCents'] as num?)?.toInt() ?? 0,
@@ -207,6 +212,83 @@ class PayoutEntry {
         failureReason: j['failureReason'] as String?,
         createdAt: DateTime.tryParse(j['createdAt']?.toString() ?? ''),
         settledAt: DateTime.tryParse(j['settledAt']?.toString() ?? ''),
+        orderCount: j['breakdown'] is Map<String, dynamic>
+            ? ((j['breakdown'] as Map<String, dynamic>)['orderCount'] as num?)?.toInt()
+            : null,
+      );
+}
+
+/// One order's contribution to a payout, for the transparency breakdown.
+class PayoutBreakdownOrder {
+  const PayoutBreakdownOrder({
+    required this.orderNumber,
+    required this.goodsCents,
+    required this.reference,
+    required this.paidAt,
+  });
+
+  final String? orderNumber;
+  final int? goodsCents;
+  final String reference;
+  final DateTime? paidAt;
+
+  factory PayoutBreakdownOrder.fromJson(Map<String, dynamic> j) => PayoutBreakdownOrder(
+        orderNumber: j['orderNumber'] as String?,
+        goodsCents: (j['goodsCents'] as num?)?.toInt(),
+        reference: j['reference'] as String? ?? '',
+        paidAt: DateTime.tryParse(j['paidAt']?.toString() ?? ''),
+      );
+}
+
+/// The full "what was this payout, exactly?" answer: the orders that composed it
+/// and the deduction that produced the net amount the shop received.
+class PayoutBreakdown {
+  const PayoutBreakdown({
+    required this.payout,
+    required this.grossCents,
+    required this.platformFeeCents,
+    required this.processingFeeCents,
+    required this.chargedCents,
+    required this.netCents,
+    required this.itemized,
+    required this.orders,
+  });
+
+  final PayoutEntry payout;
+
+  /// Orders subtotal (before the platform's cut) — the order cost the shop is owed.
+  final int grossCents;
+
+  /// The platform's cut deducted from the shop (0 when the shop keeps the full order cost).
+  final int platformFeeCents;
+
+  /// The customer-side online processing fee, charged ON TOP and kept by GoFoodBase
+  /// (NOT part of the payout).
+  final int processingFeeCents;
+
+  /// What the customer actually paid: goods + processing fee.
+  final int chargedCents;
+
+  /// What the shop actually received (== the payout amount).
+  final int netCents;
+
+  /// Whether an itemised order list is available (false for a released/failed
+  /// payout or one that predates itemisation).
+  final bool itemized;
+  final List<PayoutBreakdownOrder> orders;
+
+  factory PayoutBreakdown.fromJson(Map<String, dynamic> j) => PayoutBreakdown(
+        payout: PayoutEntry.fromJson(j['payout'] as Map<String, dynamic>? ?? const {}),
+        grossCents: (j['grossCents'] as num?)?.toInt() ?? 0,
+        platformFeeCents: (j['platformFeeCents'] as num?)?.toInt() ?? 0,
+        processingFeeCents: (j['processingFeeCents'] as num?)?.toInt() ?? 0,
+        chargedCents: (j['chargedCents'] as num?)?.toInt() ?? 0,
+        netCents: (j['netCents'] as num?)?.toInt() ?? 0,
+        itemized: j['itemized'] == true,
+        orders: (j['orders'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(PayoutBreakdownOrder.fromJson)
+            .toList(),
       );
 }
 
@@ -252,6 +334,12 @@ class PayoutRepository {
             .map((e) => PayoutEntry.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
+
+  /// The transparency detail for one payout: its orders and deductions.
+  Future<PayoutBreakdown> getPayoutBreakdown(String id) => _api.get(
+        '/payout/payouts/$id/breakdown',
+        parse: (d) => PayoutBreakdown.fromJson(d as Map<String, dynamic>),
+      );
 }
 
 final payoutRepositoryProvider = Provider<PayoutRepository>(
@@ -264,4 +352,10 @@ final payoutStatusProvider = FutureProvider.autoDispose<PayoutStatus>(
 
 final payoutHistoryProvider = FutureProvider.autoDispose<List<PayoutEntry>>(
   (ref) => ref.watch(payoutRepositoryProvider).listPayouts(),
+);
+
+/// The order + deduction breakdown for one payout, keyed by id (details view).
+final payoutBreakdownProvider =
+    FutureProvider.autoDispose.family<PayoutBreakdown, String>(
+  (ref, id) => ref.watch(payoutRepositoryProvider).getPayoutBreakdown(id),
 );
