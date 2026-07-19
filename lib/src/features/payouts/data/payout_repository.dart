@@ -292,6 +292,39 @@ class PayoutBreakdown {
       );
 }
 
+/// The orders that make up the CURRENT pending balance — what's in the wallet
+/// right now, before any of it has been paid out. Same receipt shape as a settled
+/// payout's breakdown, but there is no payout yet.
+class PayoutPending {
+  const PayoutPending({
+    required this.grossCents,
+    required this.platformFeeCents,
+    required this.processingFeeCents,
+    required this.chargedCents,
+    required this.netCents,
+    required this.orders,
+  });
+
+  final int grossCents;
+  final int platformFeeCents;
+  final int processingFeeCents;
+  final int chargedCents;
+  final int netCents;
+  final List<PayoutBreakdownOrder> orders;
+
+  factory PayoutPending.fromJson(Map<String, dynamic> j) => PayoutPending(
+        grossCents: (j['grossCents'] as num?)?.toInt() ?? 0,
+        platformFeeCents: (j['platformFeeCents'] as num?)?.toInt() ?? 0,
+        processingFeeCents: (j['processingFeeCents'] as num?)?.toInt() ?? 0,
+        chargedCents: (j['chargedCents'] as num?)?.toInt() ?? 0,
+        netCents: (j['netCents'] as num?)?.toInt() ?? 0,
+        orders: (j['orders'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(PayoutBreakdownOrder.fromJson)
+            .toList(),
+      );
+}
+
 class PayoutRepository {
   PayoutRepository(this._api);
   final ApiClient _api;
@@ -340,6 +373,12 @@ class PayoutRepository {
         '/payout/payouts/$id/breakdown',
         parse: (d) => PayoutBreakdown.fromJson(d as Map<String, dynamic>),
       );
+
+  /// The orders currently making up the pending balance (not yet paid out).
+  Future<PayoutPending> getPending() => _api.get(
+        '/payout/pending',
+        parse: (d) => PayoutPending.fromJson(d as Map<String, dynamic>),
+      );
 }
 
 final payoutRepositoryProvider = Provider<PayoutRepository>(
@@ -358,4 +397,9 @@ final payoutHistoryProvider = FutureProvider.autoDispose<List<PayoutEntry>>(
 final payoutBreakdownProvider =
     FutureProvider.autoDispose.family<PayoutBreakdown, String>(
   (ref, id) => ref.watch(payoutRepositoryProvider).getPayoutBreakdown(id),
+);
+
+/// The orders currently making up the pending balance (the wallet "view orders").
+final payoutPendingProvider = FutureProvider.autoDispose<PayoutPending>(
+  (ref) => ref.watch(payoutRepositoryProvider).getPending(),
 );

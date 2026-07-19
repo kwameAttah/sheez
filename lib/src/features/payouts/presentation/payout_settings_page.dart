@@ -453,66 +453,11 @@ class _EditorState extends ConsumerState<_Editor> {
               const SizedBox(height: 20),
             ],
 
-            // Balance.
-            //
-            // The SHOP gets one number: what it is owed. That is the only figure it
-            // can act on, and a page with one number on it cannot be misread. Staff
-            // get the lifetime total and the next-sweep instant too, because they are
-            // the ones answering "why hasn't this shop been paid?".
-            AppCard(
-              child: _isPlatformStaff
-                  ? Column(
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _stat(
-                                'Pending balance',
-                                _money(widget.status.balance.pendingCents),
-                              ),
-                            ),
-                            Container(
-                              width: 1,
-                              height: 34,
-                              color: AppColors.charcoal200,
-                            ),
-                            Expanded(
-                              child: _stat(
-                                'Paid out (lifetime)',
-                                _money(widget.status.balance.lifetimePaidCents),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        const Divider(height: 1, color: AppColors.charcoal200),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.schedule_rounded,
-                              size: 16,
-                              color: AppColors.charcoal500,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _nextPayoutLabel(),
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: AppColors.charcoal500,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    )
-                  : _stat(
-                      'Pending balance',
-                      _money(widget.status.balance.pendingCents),
-                    ),
-            ),
+            // The wallet. One warm card that answers the owner's questions in order:
+            // what am I owed, why hasn't it gone out yet (progress to the minimum),
+            // and how much have I been paid — with a way into the orders that make up
+            // the balance. Replaces the old one-number card for owners and staff alike.
+            _walletHero(context),
             const SizedBox(height: 24),
 
             // Payout destination
@@ -730,22 +675,165 @@ class _EditorState extends ConsumerState<_Editor> {
     );
   }
 
-  Widget _stat(String label, String value) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
-      ),
-      const SizedBox(height: 4),
-      Text(value, style: AppTypography.display(size: 20)),
-    ],
-  );
+  /// The wallet card: pending balance as the hero, a progress meter toward the
+  /// minimum payout (the reason money waits), the live schedule status, lifetime
+  /// paid, and a way into the orders that make up the balance.
+  Widget _walletHero(BuildContext context) {
+    final pending = widget.status.balance.pendingCents;
+    final lifetime = widget.status.balance.lifetimePaidCents;
+    final min = _config.minPayoutCents;
+    final belowMin = min > 0 && pending > 0 && pending < min;
+    final ready = pending > 0 && (min <= 0 || pending >= min);
+    final progress =
+        min > 0 ? (pending / min).clamp(0.0, 1.0) : (pending > 0 ? 1.0 : 0.0);
+    // The live schedule sentence already says the true thing in every state
+    // ("waiting to reach the minimum — GH₵75 so far", "payouts are off", etc.).
+    final status = payoutScheduleLabel(_config, widget.status.balance);
+    final onCard = Colors.white;
 
-  /// See [payoutScheduleLabel] — computed from the live schedule, not from the
-  /// server's stored (and routinely stale) `nextSweepAt`.
-  String _nextPayoutLabel() =>
-      payoutScheduleLabel(_config, widget.status.balance);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [AppColors.brand600, AppColors.brand900],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.brand900.withValues(alpha: 0.26),
+                blurRadius: 22,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'PENDING BALANCE',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.3,
+                      color: onCard.withValues(alpha: 0.72),
+                    ),
+                  ),
+                  const Spacer(),
+                  if (ready)
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: onCard.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_circle_rounded,
+                              size: 13, color: onCard),
+                          const SizedBox(width: 4),
+                          Text('Ready',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: onCard)),
+                        ],
+                      ),
+                    )
+                  else
+                    Icon(Icons.account_balance_wallet_rounded,
+                        size: 20, color: onCard.withValues(alpha: 0.5)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(_money(pending),
+                  style: AppTypography.display(size: 40, color: onCard)),
+              if (belowMin) ...[
+                const SizedBox(height: 16),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 8,
+                    backgroundColor: onCard.withValues(alpha: 0.18),
+                    valueColor: AlwaysStoppedAnimation(onCard),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                status,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  color: onCard.withValues(alpha: 0.9),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Divider(height: 1, color: onCard.withValues(alpha: 0.18)),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Icon(Icons.savings_rounded,
+                      size: 16, color: onCard.withValues(alpha: 0.7)),
+                  const SizedBox(width: 8),
+                  Text('Paid to you so far',
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          color: onCard.withValues(alpha: 0.8))),
+                  const Spacer(),
+                  Text(_money(lifetime),
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: onCard)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (pending > 0) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => _showPendingDetails(context),
+            icon: const Icon(Icons.receipt_long_rounded, size: 18),
+            label: const Text('View the orders in this balance'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Open the orders that currently make up the pending balance.
+  void _showPendingDetails(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.62,
+        minChildSize: 0.4,
+        maxChildSize: 0.92,
+        builder: (_, controller) => _PendingDetailsSheet(
+          pendingCents: widget.status.balance.pendingCents,
+          minPayoutCents: _config.minPayoutCents,
+          scrollController: controller,
+        ),
+      ),
+    );
+  }
 
   Widget _banner({
     required IconData icon,
@@ -1416,4 +1504,193 @@ class _PayoutDetailsSheet extends ConsumerWidget {
           ],
         ),
       );
+}
+
+/// The orders that make up the CURRENT pending balance — the wallet's "view
+/// orders" sheet. Same receipt as a settled payout, but for money still waiting,
+/// so it says "you'll receive" and, when short, how much more is needed to pay out.
+class _PendingDetailsSheet extends ConsumerWidget {
+  const _PendingDetailsSheet({
+    required this.pendingCents,
+    required this.minPayoutCents,
+    required this.scrollController,
+  });
+
+  final int pendingCents;
+  final int minPayoutCents;
+  final ScrollController scrollController;
+
+  Widget _receiptRow(
+    String label,
+    String value, {
+    bool strong = false,
+    Color? valueColor,
+  }) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: strong ? 14 : 13,
+              fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+              color: strong ? null : AppColors.charcoal500,
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: strong ? 15 : 13,
+            fontWeight: strong ? FontWeight.w700 : FontWeight.w600,
+            color: valueColor,
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(payoutPendingProvider);
+    final short = minPayoutCents > 0 && pendingCents < minPayoutCents;
+    return ListView(
+      controller: scrollController,
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+      children: [
+        Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.charcoal200,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'In your pending balance',
+          style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 2),
+        Text(_money(pendingCents), style: AppTypography.display(size: 26)),
+        const SizedBox(height: 6),
+        Text(
+          short
+              ? 'Pays out once it reaches ${_money(minPayoutCents)} — ${_money(minPayoutCents - pendingCents)} to go.'
+              : 'Goes out on the next payout run.',
+          style: const TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 20),
+        async.when(
+          loading: () => const Padding(
+            padding: EdgeInsets.all(28),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (_, __) => const Text(
+            'Could not load the orders. Close and reopen to retry.',
+            style: TextStyle(fontSize: 13, color: AppColors.charcoal500),
+          ),
+          data: _body,
+        ),
+      ],
+    );
+  }
+
+  Widget _body(PayoutPending p) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text("What you'll receive", style: AppTypography.display(size: 16)),
+        const SizedBox(height: 8),
+        AppCard(
+          child: Column(
+            children: [
+              if (p.processingFeeCents > 0) ...[
+                _receiptRow('Customer paid', _money(p.chargedCents)),
+                const SizedBox(height: 10),
+                _receiptRow(
+                  _procFeePctLabel(p.processingFeeCents, p.grossCents),
+                  '− ${_money(p.processingFeeCents)}',
+                  valueColor: AppColors.danger,
+                ),
+                const SizedBox(height: 10),
+              ],
+              _receiptRow('Orders subtotal', _money(p.grossCents)),
+              if (p.platformFeeCents > 0) ...[
+                const SizedBox(height: 10),
+                _receiptRow(
+                  _feePctLabel(p.platformFeeCents, p.grossCents),
+                  '− ${_money(p.platformFeeCents)}',
+                  valueColor: AppColors.danger,
+                ),
+              ],
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Divider(height: 1, color: AppColors.charcoal200),
+              ),
+              _receiptRow("You'll receive", _money(p.netCents), strong: true),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          p.orders.isNotEmpty ? 'Orders (${p.orders.length})' : 'Orders',
+          style: AppTypography.display(size: 16),
+        ),
+        const SizedBox(height: 8),
+        if (p.orders.isNotEmpty)
+          AppCard(
+            child: Column(
+              children: [
+                for (var i = 0; i < p.orders.length; i++) ...[
+                  if (i > 0)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Divider(height: 1, color: AppColors.charcoal200),
+                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              p.orders[i].orderNumber ?? 'Order',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 13.5),
+                            ),
+                            if (p.orders[i].paidAt != null) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Paid ${Formatters.smartDate(p.orders[i].paidAt!)}',
+                                style: const TextStyle(
+                                    fontSize: 12, color: AppColors.charcoal500),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      Text(
+                        p.orders[i].goodsCents != null
+                            ? _money(p.orders[i].goodsCents!)
+                            : '—',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 13.5),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          )
+        else
+          const Text(
+            'No orders in your pending balance yet.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
+      ],
+    );
+  }
 }
