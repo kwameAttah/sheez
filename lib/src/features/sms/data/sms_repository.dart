@@ -114,6 +114,49 @@ class SmsRepository {
         parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
       );
 
+  // ── WhatsApp (waapi) channel ────────────────────────────────────────────────
+
+  /// Provisions this tenant's waapi instance (SYSTEM_ADMIN only). Returns the
+  /// refreshed config after the module is turned on.
+  Future<SmsConfig> provisionWhatsapp() async {
+    await _api.post<void>('/sms/config/whatsapp/provision', parse: (_) {});
+    return smsConfig();
+  }
+
+  /// The pairing QR (data-URI/base64) for the owner to scan, and whether the
+  /// number is already connected.
+  Future<WhatsappQr> whatsappQr() => _api.get<WhatsappQr>(
+        '/sms/config/whatsapp/qr',
+        parse: (d) => WhatsappQr.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Polls + persists the connection status; returns {connected, number}.
+  Future<WhatsappStatus> whatsappStatus() => _api.get<WhatsappStatus>(
+        '/sms/config/whatsapp/status',
+        parse: (d) => WhatsappStatus.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Disconnects the connected number.
+  Future<SmsConfig> whatsappLogout() => _api.post<SmsConfig>(
+        '/sms/config/whatsapp/logout',
+        parse: (d) => SmsConfig.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Owner: set the WhatsApp routing toggles (module on, transactional-via-WhatsApp).
+  Future<SmsConfig> updateWhatsappToggles({
+    bool? whatsappEnabled,
+    bool? whatsappTransactionalEnabled,
+  }) =>
+      _api.put<SmsConfig>(
+        '/sms/config/whatsapp',
+        body: {
+          if (whatsappEnabled != null) 'whatsappEnabled': whatsappEnabled,
+          if (whatsappTransactionalEnabled != null)
+            'whatsappTransactionalEnabled': whatsappTransactionalEnabled,
+        },
+        parse: (d) => SmsConfig.fromJson(d as Map<String, dynamic>),
+      );
+
   /// Starts a Paystack top-up. Returns the hosted-checkout handoff to open.
   Future<SmsTopUpInit> topUp({
     required double amount,
@@ -235,6 +278,7 @@ class SmsRepository {
     required String message,
     List<String> segmentIds = const [],
     DateTime? scheduledAt,
+    String channel = 'SMS',
   }) =>
       _api.post<SmsCampaign>('/sms/campaigns',
           body: {
@@ -243,6 +287,7 @@ class SmsRepository {
             if (segmentIds.isNotEmpty) 'segmentIds': segmentIds,
             if (scheduledAt != null)
               'scheduledAt': scheduledAt.toUtc().toIso8601String(),
+            'channel': channel,
           },
           parse: (d) => SmsCampaign.fromJson(d as Map<String, dynamic>));
 
@@ -257,6 +302,7 @@ class SmsRepository {
     required String message,
     required List<String> segmentIds,
     String? couponId,
+    String? channel,
   }) =>
       _api.put<SmsCampaign>('/sms/campaigns/$id',
           body: {
@@ -264,6 +310,7 @@ class SmsRepository {
             'message': message,
             'segmentIds': segmentIds,
             'couponId': couponId,
+            if (channel != null) 'channel': channel,
           },
           parse: (d) => SmsCampaign.fromJson(d as Map<String, dynamic>));
 
@@ -292,6 +339,7 @@ class SmsRepository {
     required String message,
     required List<String> segmentIds,
     String? couponId,
+    String channel = 'SMS',
   }) =>
       _api.post<SmsCostPreview>(
         '/sms/campaigns/preview-cost',
@@ -299,6 +347,7 @@ class SmsRepository {
           'message': message,
           'segmentIds': segmentIds,
           if (couponId != null) 'couponId': couponId,
+          'channel': channel,
         },
         parse: (d) => SmsCostPreview.fromJson(d as Map<String, dynamic>),
       );
