@@ -359,6 +359,7 @@ class PrivateOrderingConfig {
     required this.refundPolicy,
     required this.checkoutForm,
     required this.notifications,
+    this.preorderKitchenLeadHours = 0,
   });
 
   final bool enabled;
@@ -367,6 +368,10 @@ class PrivateOrderingConfig {
   final RefundPolicy refundPolicy;
   final CheckoutFormConfig checkoutForm;
   final NotificationsConfig notifications;
+
+  /// How many hours before a pre-order's delivery day begins to auto-fire it onto
+  /// the live Kitchen Display board (0 = at the start of the day; day-granular).
+  final int preorderKitchenLeadHours;
 
   factory PrivateOrderingConfig.fromJson(Map<String, dynamic> j) => PrivateOrderingConfig(
         enabled: asBool(j['enabled']),
@@ -378,6 +383,7 @@ class PrivateOrderingConfig {
             (j['checkoutForm'] as Map<String, dynamic>?) ?? const {}),
         notifications: NotificationsConfig.fromJson(
             (j['notifications'] as Map<String, dynamic>?) ?? const {}),
+        preorderKitchenLeadHours: asInt(j['preorderKitchenLeadHours']),
       );
 
   PrivateOrderingConfig copyWith({
@@ -387,6 +393,7 @@ class PrivateOrderingConfig {
     RefundPolicy? refundPolicy,
     CheckoutFormConfig? checkoutForm,
     NotificationsConfig? notifications,
+    int? preorderKitchenLeadHours,
   }) =>
       PrivateOrderingConfig(
         enabled: enabled ?? this.enabled,
@@ -395,6 +402,8 @@ class PrivateOrderingConfig {
         refundPolicy: refundPolicy ?? this.refundPolicy,
         checkoutForm: checkoutForm ?? this.checkoutForm,
         notifications: notifications ?? this.notifications,
+        preorderKitchenLeadHours:
+            preorderKitchenLeadHours ?? this.preorderKitchenLeadHours,
       );
 }
 

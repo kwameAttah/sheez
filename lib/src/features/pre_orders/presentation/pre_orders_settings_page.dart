@@ -11,6 +11,17 @@ import '../data/pre_orders_models.dart';
 import '../data/pre_orders_repository.dart';
 import 'checkout_form_editor.dart';
 
+/// When pre-orders auto-join the LIVE kitchen board, as (leadHours, label).
+/// Day-granular — measured from the start of the delivery day.
+const _leadPresets = <(int, String)>[
+  (0, 'At the start of the delivery day'),
+  (6, '6 hours before the day'),
+  (12, '12 hours before the day'),
+  (24, 'A day ahead (24h)'),
+  (48, 'Two days ahead (48h)'),
+  (72, 'Three days ahead (72h)'),
+];
+
 /// Pre-Orders → Settings: the module master switch, payment options, refund
 /// policy and the default checkout form. Port of
 /// `client/src/features/private-orders/PrivateOrderingSettingsPage.tsx`.
@@ -73,6 +84,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       // payment options from a draft that was loaded before someone changed them.
       await ref.read(preOrdersRepositoryProvider).updateConfig({
         'enabled': _draft.enabled,
+        'preorderKitchenLeadHours': _draft.preorderKitchenLeadHours,
         'refundPolicy': _draft.refundPolicy.toJson(),
         'checkoutForm': _draft.checkoutForm.toJson(),
         'notifications': _draft.notifications
@@ -188,6 +200,35 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                   'until midnight going into the delivery day. After this, only '
                   'staff can cancel.',
                   style: TextStyle(fontSize: 11.5, color: AppColors.charcoal400),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // ── Kitchen ────────────────────────────────────────────────────
+            _section(
+              'Kitchen',
+              'When pre-orders appear on the live Kitchen Display board. They are '
+                  'always visible in the Kitchen Display → Scheduled view by day; '
+                  'this only controls when they also join the live board (with the '
+                  'new-order sound).',
+              [
+                DropdownButtonFormField<int>(
+                  initialValue: _leadPresets
+                          .map((p) => p.$1)
+                          .contains(_draft.preorderKitchenLeadHours)
+                      ? _draft.preorderKitchenLeadHours
+                      : 0,
+                  decoration: const InputDecoration(
+                    labelText: 'Send to the live board',
+                    isDense: true,
+                  ),
+                  items: [
+                    for (final p in _leadPresets)
+                      DropdownMenuItem(value: p.$1, child: Text(p.$2)),
+                  ],
+                  onChanged: (v) => _update(
+                      _draft.copyWith(preorderKitchenLeadHours: v ?? 0)),
                 ),
               ],
             ),
