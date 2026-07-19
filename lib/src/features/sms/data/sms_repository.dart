@@ -134,6 +134,14 @@ class SmsRepository {
         parse: (_) {},
       );
 
+  /// Proves the saved waapi token authenticates (server calls GET /instances),
+  /// without creating a billable instance. SYSTEM_ADMIN.
+  Future<ProviderTestResult> testWhatsappToken() =>
+      _api.post<ProviderTestResult>(
+        '/sms/config/whatsapp/test',
+        parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
+      );
+
   /// Provisions this tenant's waapi instance (SYSTEM_ADMIN only). Returns the
   /// refreshed config after the module is turned on.
   Future<SmsConfig> provisionWhatsapp() async {

@@ -1929,12 +1929,29 @@ class _WhatsappGatewayCardState extends ConsumerState<_WhatsappGatewayCard> {
   bool _enabled = false;
   bool _saving = false;
   bool _seeded = false;
+  bool _testing = false;
+  _SectionStatus? _testResult;
 
   @override
   void dispose() {
     _token.dispose();
     _price.dispose();
     super.dispose();
+  }
+
+  Future<void> _test() async {
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    try {
+      final r = await ref.read(smsRepositoryProvider).testWhatsappToken();
+      if (mounted) setState(() => _testResult = _testStatus(r));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
   }
 
   Future<void> _save() async {
@@ -1997,6 +2014,9 @@ class _WhatsappGatewayCardState extends ConsumerState<_WhatsappGatewayCard> {
       ),
       saving: _saving,
       onSave: _save,
+      onTest: _test,
+      testing: _testing,
+      testResult: _testResult,
       fields: [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
