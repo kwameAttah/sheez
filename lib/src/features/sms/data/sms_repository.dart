@@ -116,6 +116,24 @@ class SmsRepository {
 
   // ── WhatsApp (waapi) channel ────────────────────────────────────────────────
 
+  /// Platform-wide waapi gateway config (SYSTEM_ADMIN). The token is stored
+  /// encrypted; omit it to keep the saved one. Sending only `isEnabled` flips the
+  /// switch without touching the token.
+  Future<void> updateWhatsappCentral({
+    String? apiToken,
+    bool? isEnabled,
+    double? resellPrice,
+  }) =>
+      _api.put<void>(
+        '/sms/config/whatsapp/central',
+        body: {
+          if (apiToken != null) 'apiToken': apiToken,
+          if (isEnabled != null) 'isEnabled': isEnabled,
+          if (resellPrice != null) 'resellPrice': resellPrice,
+        },
+        parse: (_) {},
+      );
+
   /// Provisions this tenant's waapi instance (SYSTEM_ADMIN only). Returns the
   /// refreshed config after the module is turned on.
   Future<SmsConfig> provisionWhatsapp() async {

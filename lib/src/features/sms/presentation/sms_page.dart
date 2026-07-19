@@ -191,6 +191,19 @@ class _WhatsappCardState extends ConsumerState<_WhatsappCard> {
     }
   }
 
+  Future<void> _provision() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(smsRepositoryProvider).provisionWhatsapp();
+      ref.invalidate(smsConfigProvider);
+      _snack('WhatsApp provisioned — connect a number to start sending');
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _connect() async {
     await showDialog<void>(
       context: context,
@@ -202,6 +215,9 @@ class _WhatsappCardState extends ConsumerState<_WhatsappCard> {
   @override
   Widget build(BuildContext context) {
     final config = ref.watch(smsConfigProvider);
+    final isSysAdmin =
+        ref.watch(authControllerProvider).valueOrNull?.user?.role ==
+            UserRole.systemAdmin;
     return config.maybeWhen(
       orElse: () => const SizedBox.shrink(),
       data: (c) {
@@ -228,11 +244,24 @@ class _WhatsappCardState extends ConsumerState<_WhatsappCard> {
               ),
               const SizedBox(height: 8),
               if (!c.whatsappProvisioned)
-                const Text(
-                  'WhatsApp isn\'t set up for your store yet. Ask support to '
-                  'enable it, then connect your number here.',
-                  style: TextStyle(fontSize: 13, color: AppColors.charcoal500),
-                )
+                if (isSysAdmin) ...[
+                  const Text(
+                    'Provision a WhatsApp instance for this store, then connect a '
+                    'number below. (Uses one waapi instance — platform-billed.)',
+                    style: TextStyle(fontSize: 13, color: AppColors.charcoal500),
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _provision,
+                    icon: const Icon(Icons.add_link_rounded, size: 18),
+                    label: const Text('Provision WhatsApp'),
+                  ),
+                ] else
+                  const Text(
+                    'WhatsApp isn\'t set up for your store yet. Ask support to '
+                    'enable it, then connect your number here.',
+                    style: TextStyle(fontSize: 13, color: AppColors.charcoal500),
+                  )
               else if (!connected) ...[
                 const Text(
                   'Connect your WhatsApp number to send order confirmations and '

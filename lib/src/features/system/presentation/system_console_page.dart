@@ -562,6 +562,8 @@ class _ApiKeysTab extends StatelessWidget {
             _HubtelKeysCard(),
             SizedBox(height: 20),
             _BmsKeysCard(),
+            SizedBox(height: 20),
+            _WhatsappGatewayCard(),
           ],
         ),
         SizedBox(height: 30),
@@ -1900,6 +1902,129 @@ class _BmsKeysCardState extends ConsumerState<_BmsKeysCard> {
                 ? Icons.visibility_rounded
                 : Icons.visibility_off_rounded),
             onPressed: () => setState(() => _obscure = !_obscure),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// WHATSAPP GATEWAY — the platform-wide waapi.app account (Bearer token +
+/// per-message price + master switch) that powers WhatsApp for every shop.
+/// Enabling it makes the WhatsApp card appear on each shop's SMS page; the shop
+/// then provisions an instance and connects its own number. SYSTEM_ADMIN only —
+/// it's an unofficial API and the token is platform money.
+class _WhatsappGatewayCard extends ConsumerStatefulWidget {
+  const _WhatsappGatewayCard();
+
+  @override
+  ConsumerState<_WhatsappGatewayCard> createState() =>
+      _WhatsappGatewayCardState();
+}
+
+class _WhatsappGatewayCardState extends ConsumerState<_WhatsappGatewayCard> {
+  final _token = TextEditingController();
+  final _price = TextEditingController();
+  bool _obscure = true;
+  bool _enabled = false;
+  bool _saving = false;
+  bool _seeded = false;
+
+  @override
+  void dispose() {
+    _token.dispose();
+    _price.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      final token = _token.text.trim();
+      final price = double.tryParse(_price.text.trim());
+      await ref.read(smsRepositoryProvider).updateWhatsappCentral(
+            apiToken: token.isEmpty ? null : token,
+            isEnabled: _enabled,
+            resellPrice: price,
+          );
+      ref.invalidate(smsConfigProvider);
+      _token.clear();
+      _snack('WhatsApp gateway saved');
+    } on ApiException catch (e) {
+      _snack(e.detailedMessage, danger: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _snack(String message, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(message),
+        backgroundColor: danger ? AppColors.danger : null));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = ref.watch(smsConfigProvider);
+    // Seed the switch + price once from the server (the token is never echoed).
+    config.whenData((c) {
+      if (!_seeded) {
+        _seeded = true;
+        _enabled = c.whatsappPlatformEnabled;
+        if (c.whatsappResellPrice > 0) {
+          _price.text = c.whatsappResellPrice.toStringAsFixed(2);
+        }
+      }
+    });
+    return _KeySection(
+      title: 'WhatsApp — waapi gateway',
+      description:
+          'The platform waapi.app account that powers WhatsApp for all shops. '
+          'Unofficial API — enable it and each shop can connect its own number. '
+          'Token is stored encrypted.',
+      footnote: 'Leave the token blank to keep the saved one.',
+      status: config.whenOrNull(
+        data: (c) => c.whatsappPlatformEnabled
+            ? const _SectionStatus(
+                icon: Icons.check_circle_rounded,
+                color: AppColors.success,
+                label: 'WhatsApp gateway is configured and enabled')
+            : const _SectionStatus(
+                icon: Icons.info_outline_rounded,
+                color: AppColors.charcoal500,
+                label: 'Not configured — add a waapi token and enable'),
+      ),
+      saving: _saving,
+      onSave: _save,
+      fields: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Enable WhatsApp gateway'),
+          value: _enabled,
+          onChanged: _saving ? null : (v) => setState(() => _enabled = v),
+        ),
+        _KeyField(
+          controller: _token,
+          label: 'waapi API token',
+          hint: 'waapi.app Bearer token',
+          obscure: _obscure,
+          trailing: IconButton(
+            icon: Icon(_obscure
+                ? Icons.visibility_rounded
+                : Icons.visibility_off_rounded),
+            onPressed: () => setState(() => _obscure = !_obscure),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _price,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Price per WhatsApp message (GHS)',
+            hintText: 'e.g. 0.10',
+            isDense: true,
+            border: OutlineInputBorder(),
           ),
         ),
       ],
