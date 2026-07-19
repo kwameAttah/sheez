@@ -11,6 +11,8 @@ enum DataCategory {
       Icons.people_rounded),
   deliveryOrders('delivery_orders', 'Delivery orders',
       'Delivery orders, items & status history', Icons.delivery_dining_rounded),
+  analytics('analytics', 'Online store analytics',
+      'Storefront visits, funnel & referrer stats', Icons.insights_rounded),
   inventory('inventory', 'Inventory', 'Stock adjustment history',
       Icons.warehouse_rounded),
   products('products', 'Products', 'Products, modifiers links & tax links',
