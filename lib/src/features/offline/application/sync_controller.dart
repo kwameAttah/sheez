@@ -182,6 +182,10 @@ class SyncController extends Notifier<SyncStatus> {
   void _invalidateServerState() {
     ref.invalidate(currentSessionProvider);
     ref.invalidate(posProductsProvider);
+    // Refresh the category strip too so newly created/edited categories appear
+    // on the register without needing an app restart or re-login.
+    ref.invalidate(posCategoriesProvider);
+    ref.invalidate(posCatalogProvider);
     ref.invalidate(salesListProvider);
     ref.invalidate(salesStatsProvider);
     ref.invalidate(dashboardStatsProvider);

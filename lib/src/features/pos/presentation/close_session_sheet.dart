@@ -8,6 +8,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../models/session.dart';
 import '../../dashboard/data/dashboard_repository.dart';
+import '../../settings/data/settings_repository.dart';
 import '../data/pos_repository.dart';
 
 /// Close-register sheet: shows the session summary, collects the counted
@@ -64,15 +65,25 @@ class _CloseSessionSheetState extends ConsumerState<CloseSessionSheet> {
       if (!mounted) return;
       navigator.pop();
 
+      // Respect the same tenant toggle for the confirmation snackbar — when
+      // totals are hidden, don't leak the expected cash / variance there either.
+      final showTotals = ref
+              .read(storeSettingsProvider)
+              .valueOrNull
+              ?.posShowSessionCloseTotal ??
+          true;
       final diff = closed.cashDifference ?? 0;
       final over = diff >= 0;
       messenger.showSnackBar(
         SnackBar(
-          backgroundColor: over ? AppColors.success : AppColors.danger,
+          backgroundColor:
+              showTotals && !over ? AppColors.danger : AppColors.success,
           content: Text(
-            'Session ${closed.sessionNumber} closed · '
-            'expected ${Formatters.money(closed.expectedCash ?? 0)} · '
-            '${over ? 'over' : 'short'} ${Formatters.money(diff.abs())}',
+            showTotals
+                ? 'Session ${closed.sessionNumber} closed · '
+                    'expected ${Formatters.money(closed.expectedCash ?? 0)} · '
+                    '${over ? 'over' : 'short'} ${Formatters.money(diff.abs())}'
+                : 'Session ${closed.sessionNumber} closed',
           ),
         ),
       );
@@ -97,6 +108,12 @@ class _CloseSessionSheetState extends ConsumerState<CloseSessionSheet> {
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
+    // Tenant toggle: when off, hide every money figure on the close sheet so a
+    // cashier reconciling the drawer never sees the accumulated takings. Default
+    // shown.
+    final showTotals =
+        ref.watch(storeSettingsProvider).valueOrNull?.posShowSessionCloseTotal ??
+            true;
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -112,8 +129,10 @@ class _CloseSessionSheetState extends ConsumerState<CloseSessionSheet> {
             Text('Close session ${s.sessionNumber}',
                 style: AppTypography.display(size: 22)),
             const SizedBox(height: 16),
-            _SummaryRow(label: 'Opening cash', money: s.openingCash),
-            _SummaryRow(label: 'Sales this session', money: s.totalSales),
+            if (showTotals) ...[
+              _SummaryRow(label: 'Opening cash', money: s.openingCash),
+              _SummaryRow(label: 'Sales this session', money: s.totalSales),
+            ],
             _SummaryRow(label: 'Transactions', count: s.totalTransactions),
             const SizedBox(height: 16),
             if (_error != null) ...[

@@ -83,6 +83,7 @@ class StoreSettings {
     this.posShowSmsReceipt = false,
     this.posPrintReceipt = true,
     this.posShowSalesTotal = true,
+    this.posShowSessionCloseTotal = true,
     this.posShowCoupon = true,
     this.offlineModeEnabled = false,
     this.financeModuleEnabled = false,
@@ -147,6 +148,13 @@ class StoreSettings {
   final bool posShowSmsReceipt;
   final bool posPrintReceipt;
   final bool posShowSalesTotal;
+
+  /// When false, the register open/close sheets hide every money figure
+  /// (opening cash, sales this session, expected cash + variance) so a cashier
+  /// closing the till never sees the accumulated takings. Default true (existing
+  /// behaviour). Independent of [posShowSalesTotal], which gates the running
+  /// total on the POS header bar.
+  final bool posShowSessionCloseTotal;
   final bool posShowCoupon;
 
   /// Admin master switch for offline mode: when true, the POS register and the
@@ -274,6 +282,8 @@ class StoreSettings {
         posShowSmsReceipt: asBool(json['posShowSmsReceipt']),
         posPrintReceipt: asBool(json['posPrintReceipt'], true),
         posShowSalesTotal: asBool(json['posShowSalesTotal'], true),
+        posShowSessionCloseTotal:
+            asBool(json['posShowSessionCloseTotal'], true),
         posShowCoupon: asBool(json['posShowCoupon'], true),
         offlineModeEnabled: asBool(json['offlineModeEnabled']),
         financeModuleEnabled: asBool(json['financeModuleEnabled']),
@@ -346,6 +356,7 @@ class StoreSettings {
         posShowSmsReceipt: posShowSmsReceipt,
         posPrintReceipt: posPrintReceipt,
         posShowSalesTotal: posShowSalesTotal,
+        posShowSessionCloseTotal: posShowSessionCloseTotal,
         posShowCoupon: posShowCoupon,
         offlineModeEnabled: offlineModeEnabled,
         financeModuleEnabled: financeModuleEnabled,

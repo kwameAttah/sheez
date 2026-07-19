@@ -24,8 +24,11 @@ class SessionHeaderBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final canManage = ref.watch(permissionsProvider).can('pos.sessions.manage');
-    final soundFeatureOn =
-        ref.watch(storeSettingsProvider).valueOrNull?.posOnlineOrderSound ?? true;
+    final settings = ref.watch(storeSettingsProvider).valueOrNull;
+    final soundFeatureOn = settings?.posOnlineOrderSound ?? true;
+    // Tenant toggle: hide the running session takings from the POS header so
+    // cashiers don't see the accumulated total. Default shown.
+    final showHeaderTotal = settings?.posShowSalesTotal ?? true;
     final alert = ref.watch(onlineOrderAlertControllerProvider);
     // Which branch this register's sales land in (multi-branch tenants only).
     final showBranch = ref.watch(isMultiBranchActiveProvider);
@@ -66,8 +69,10 @@ class SessionHeaderBar extends ConsumerWidget {
             StatusChip(branch.name,
                 tone: StatusTone.brand, icon: Icons.storefront_rounded),
           ],
-          const SizedBox(width: 8),
-          MoneyText(session.totalSales, size: 15),
+          if (showHeaderTotal) ...[
+            const SizedBox(width: 8),
+            MoneyText(session.totalSales, size: 15),
+          ],
           if (soundFeatureOn) ...[
             const SizedBox(width: 4),
             IconButton(

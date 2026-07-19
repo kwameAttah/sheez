@@ -100,6 +100,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posShowSmsReceipt': widget.settings.posShowSmsReceipt,
     'posPrintReceipt': widget.settings.posPrintReceipt,
     'posShowSalesTotal': widget.settings.posShowSalesTotal,
+    'posShowSessionCloseTotal': widget.settings.posShowSessionCloseTotal,
     'posShowCoupon': widget.settings.posShowCoupon,
     'offlineModeEnabled': widget.settings.offlineModeEnabled,
     'posOnlineOrderSound': widget.settings.posOnlineOrderSound,
@@ -122,7 +123,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     'posShowSplitPayment': 'Allow split payments',
     'posShowSmsReceipt': 'Offer SMS receipts',
     'posPrintReceipt': 'Show print receipt button',
-    'posShowSalesTotal': 'Show running sales total',
+    'posShowSalesTotal': 'Show running sales total on POS header',
+    'posShowSessionCloseTotal': 'Show money totals when opening/closing register',
     'posShowCoupon': 'Enable coupons in POS',
     'offlineModeEnabled':
         'Offline mode — keep POS & Sales working without internet',

@@ -18,10 +18,11 @@ class MainMenuLanding extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categories = ref.watch(posCategoriesProvider);
 
-    // Distinct groups in sortOrder (first-appearance) order, with a category count.
+    // Distinct groups in sortOrder (first-appearance) order, with a category
+    // count. `key` is the value pushed into posGroupProvider; `label` is shown.
     final groups = categories.maybeWhen(
       data: _groupsFrom,
-      orElse: () => const <({String name, int count})>[],
+      orElse: () => const <({String key, String label, int count})>[],
     );
     if (groups.isEmpty) return const SizedBox.shrink();
 
@@ -37,24 +38,40 @@ class MainMenuLanding extends ConsumerWidget {
       itemBuilder: (_, i) {
         final g = groups[i];
         return _MainCard(
-          name: g.name,
+          name: g.label,
           count: g.count,
-          onTap: () => ref.read(posGroupProvider.notifier).state = g.name,
+          onTap: () => ref.read(posGroupProvider.notifier).state = g.key,
         );
       },
     );
   }
 
-  static List<({String name, int count})> _groupsFrom(List<Category> cs) {
+  /// Real groups first (in sortOrder / first-appearance order), then a synthetic
+  /// "Other" card gathering any categories left without a main-category so they
+  /// stay reachable on the POS instead of vanishing from the grouped menu.
+  static List<({String key, String label, int count})> _groupsFrom(
+      List<Category> cs) {
     final order = <String>[];
     final counts = <String, int>{};
+    var ungrouped = 0;
     for (final c in cs) {
-      final g = c.group?.trim() ?? '';
-      if (g.isEmpty) continue;
+      if (categoryIsUngrouped(c)) {
+        ungrouped++;
+        continue;
+      }
+      final g = c.group!.trim();
       if (!counts.containsKey(g)) order.add(g);
       counts[g] = (counts[g] ?? 0) + 1;
     }
-    return [for (final g in order) (name: g, count: counts[g]!)];
+    return [
+      for (final g in order) (key: g, label: g, count: counts[g]!),
+      if (ungrouped > 0)
+        (
+          key: kPosUngroupedGroupKey,
+          label: kPosUngroupedGroupLabel,
+          count: ungrouped,
+        ),
+    ];
   }
 }
 

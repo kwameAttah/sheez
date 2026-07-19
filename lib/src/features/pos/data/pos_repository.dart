@@ -253,6 +253,20 @@ final posCategoryProvider = StateProvider.autoDispose<String?>((ref) => null);
 /// shows every product whose category belongs to that group.
 final posGroupProvider = StateProvider.autoDispose<String?>((ref) => null);
 
+/// Sentinel [posGroupProvider] value for the synthetic "Other" bucket that
+/// gathers categories with no assigned main-category (group). Without this, a
+/// category created while the grouped menu is on but left at "Main category:
+/// None" is unreachable on the POS (no group card, no group chip) even though it
+/// shows in admin. Held as a non-typeable sentinel so it can never collide with
+/// a real group name a tenant enters in the category editor.
+const kPosUngroupedGroupKey = ' __ungrouped__';
+
+/// Display label for the [kPosUngroupedGroupKey] bucket.
+const kPosUngroupedGroupLabel = 'Other';
+
+/// Whether a category has no assigned main-category (group).
+bool categoryIsUngrouped(Category c) => (c.group ?? '').trim().isEmpty;
+
 /// Active categories (in menu `sortOrder`) for the POS chip strip — the
 /// authoritative, ordered source. Offline-aware. The chip widget falls back to
 /// deriving categories from [posCatalogProvider] if this ever fails/empties.
@@ -284,9 +298,10 @@ final posProductsProvider = FutureProvider.autoDispose<List<Product>>((ref) asyn
   // from `p.category?.id` (falling back to `p.categoryId` for cached shapes).
   if (group != null) {
     final cats = await ref.watch(posCategoriesProvider.future);
+    final ungrouped = group == kPosUngroupedGroupKey;
     final ids = {
       for (final c in cats)
-        if (c.group == group) c.id,
+        if (ungrouped ? categoryIsUngrouped(c) : c.group == group) c.id,
     };
     final all = await repo.getProducts(search: search);
     return all.where((p) {

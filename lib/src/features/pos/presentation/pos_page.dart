@@ -424,11 +424,17 @@ class _CategoryChips extends ConsumerWidget {
           : _fromCatalog(catalog),
       orElse: () => _fromCatalog(catalog),
     );
-    // Narrow to the selected main category (group).
+    // Narrow to the selected main category (group). The synthetic "Other" bucket
+    // matches categories left without a group.
     if (group != null) {
-      cats = [for (final c in cats) if (c.group == group) c];
+      cats = group == kPosUngroupedGroupKey
+          ? [for (final c in cats) if ((c.group ?? '').trim().isEmpty) c]
+          : [for (final c in cats) if (c.group == group) c];
     }
     if (cats.isEmpty) return const SizedBox.shrink();
+
+    final groupLabel =
+        group == kPosUngroupedGroupKey ? kPosUngroupedGroupLabel : group;
 
     return SizedBox(
       height: 44,
@@ -440,7 +446,7 @@ class _CategoryChips extends ConsumerWidget {
         itemBuilder: (_, i) {
           if (i == 0) {
             return _CategoryChip(
-              label: group == null ? 'All' : 'All $group',
+              label: group == null ? 'All' : 'All $groupLabel',
               selected: selected == null,
               onSelected: () =>
                   ref.read(posCategoryProvider.notifier).state = null,
