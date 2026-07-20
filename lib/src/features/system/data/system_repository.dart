@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_response.dart';
 import '../../../core/providers.dart';
 import '../../../core/utils/json_utils.dart';
 import '../../../models/provider_test_result.dart';
@@ -128,6 +129,9 @@ class SmsGateway {
     required this.isEnabled,
     required this.hasHubtelCredentials,
     required this.hasBmsCredentials,
+    required this.gatewayBaseCost,
+    required this.resellPrice,
+    required this.minTopUpAmount,
     this.hubtelClientId,
     this.hubtelClientSecret,
     this.hubtelSenderId,
@@ -145,6 +149,16 @@ class SmsGateway {
   final String? hubtelSenderId;
   final String? bmsApiKey; // masked
   final String? bmsSenderId;
+
+  /// Central SMS pricing (GHS per message part). `gatewayBaseCost` = what the
+  /// platform pays, `resellPrice` = what a store's wallet is charged by
+  /// default (a per-store override on Store setup can replace it).
+  final double gatewayBaseCost;
+  final double resellPrice;
+  final double minTopUpAmount;
+
+  /// Platform margin per SMS part at the central price.
+  double get margin => resellPrice - gatewayBaseCost;
 
   bool get isBms => provider == 'BMS';
 
@@ -164,6 +178,9 @@ class SmsGateway {
         hubtelSenderId: asStringOrNull(json['hubtelSenderId']),
         bmsApiKey: asStringOrNull(json['bmsApiKey']),
         bmsSenderId: asStringOrNull(json['bmsSenderId']),
+        gatewayBaseCost: asDouble(json['gatewayBaseCost']),
+        resellPrice: asDouble(json['resellPrice']),
+        minTopUpAmount: asDouble(json['minTopUpAmount']),
       );
 }
 
@@ -175,23 +192,81 @@ class MessageCosts {
     required this.smsOverride,
     required this.smsEffective,
     required this.emailCost,
+    required this.whatsappCentral,
+    required this.whatsappOverride,
+    required this.whatsappEffective,
+    required this.aiSell,
+    required this.aiBase,
+    required this.aiOverride,
+    required this.aiEffective,
   });
 
   final double smsCentral;
   final double? smsOverride;
   final double smsEffective;
   final double emailCost;
+  final double whatsappCentral;
+  final double? whatsappOverride;
+  final double whatsappEffective;
+  final double aiSell;
+  final double aiBase;
+  final double? aiOverride;
+  final double aiEffective;
 
   factory MessageCosts.fromJson(Map<String, dynamic> json) {
     final sms = (json['sms'] as Map<String, dynamic>?) ?? const {};
     final email = (json['email'] as Map<String, dynamic>?) ?? const {};
+    final whatsapp = (json['whatsapp'] as Map<String, dynamic>?) ?? const {};
+    final ai = (json['ai'] as Map<String, dynamic>?) ?? const {};
     return MessageCosts(
       smsCentral: asDouble(sms['centralResellPrice']),
       smsOverride: asDoubleOrNull(sms['resellPriceOverride']),
       smsEffective: asDouble(sms['effectiveResellPrice']),
       emailCost: asDouble(email['cost']),
+      whatsappCentral: asDouble(whatsapp['centralResellPrice']),
+      whatsappOverride: asDoubleOrNull(whatsapp['resellPriceOverride']),
+      whatsappEffective: asDouble(whatsapp['effectiveResellPrice']),
+      aiSell: asDouble(ai['sellPrice']),
+      aiBase: asDouble(ai['baseCost']),
+      aiOverride: asDoubleOrNull(ai['override']),
+      aiEffective: asDouble(ai['effective']),
     );
   }
+}
+
+/// The PLATFORM AI provider (`platform_config/singleton.aiProviderKeys`) — one
+/// provider+key for the whole platform (OCR customer import). Key comes back
+/// masked. `sellPrice` is what a metered AI action charges a tenant's wallet;
+/// `baseCost` is margin context only.
+class AiGatewayConfig {
+  const AiGatewayConfig({
+    required this.provider,
+    required this.isEnabled,
+    required this.hasCredentials,
+    required this.model,
+    required this.sellPrice,
+    required this.baseCost,
+    this.apiKey,
+  });
+
+  final String provider; // OPENAI | ANTHROPIC | GEMINI
+  final bool isEnabled;
+  final bool hasCredentials;
+  final String model;
+  final double sellPrice;
+  final double baseCost;
+  final String? apiKey; // masked
+
+  factory AiGatewayConfig.fromJson(Map<String, dynamic> json) =>
+      AiGatewayConfig(
+        provider: (json['provider'] ?? 'OPENAI').toString(),
+        isEnabled: json['isEnabled'] == true,
+        hasCredentials: json['hasCredentials'] == true,
+        model: (json['model'] ?? '').toString(),
+        sellPrice: asDouble(json['sellPrice']),
+        baseCost: asDouble(json['baseCost']),
+        apiKey: asStringOrNull(json['apiKey']),
+      );
 }
 
 /// The global subscription-receipt template + platform email sender
@@ -263,9 +338,18 @@ class SystemRepository {
   SystemRepository(this._api);
   final ApiClient _api;
 
-  Future<List<ManagedFeatureFlag>> listFeatureFlags() =>
+  // `forTenant` targets a specific store via a per-request x-acting-tenant
+  // header — the Feature-flags master-detail toggles flags for any store
+  // without changing the global "managing" store.
+  static Map<String, dynamic>? _acting(String? forTenant) =>
+      (forTenant != null && forTenant.isNotEmpty)
+          ? {'x-acting-tenant': forTenant}
+          : null;
+
+  Future<List<ManagedFeatureFlag>> listFeatureFlags({String? forTenant}) =>
       _api.get<List<ManagedFeatureFlag>>(
         '/feature-flags/manage',
+        headers: _acting(forTenant),
         parse: (d) => (d as List? ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(ManagedFeatureFlag.fromJson)
@@ -275,9 +359,11 @@ class SystemRepository {
   Future<void> toggleFeatureFlag({
     required String featureId,
     required bool enabled,
+    String? forTenant,
   }) =>
       _api.patch<void>(
         '/feature-flags/manage/$featureId',
+        headers: _acting(forTenant),
         body: {'enabled': enabled},
         parse: (_) {},
       );
@@ -381,6 +467,9 @@ class SystemRepository {
     String? hubtelSenderId,
     String? bmsApiKey,
     String? bmsSenderId,
+    double? gatewayBaseCost,
+    double? resellPrice,
+    double? minTopUpAmount,
   }) =>
       _api.put<void>(
         '/system/sms-gateway',
@@ -392,6 +481,9 @@ class SystemRepository {
           if (hubtelSenderId != null) 'hubtelSenderId': hubtelSenderId,
           if (bmsApiKey != null) 'bmsApiKey': bmsApiKey,
           if (bmsSenderId != null) 'bmsSenderId': bmsSenderId,
+          if (gatewayBaseCost != null) 'gatewayBaseCost': gatewayBaseCost,
+          if (resellPrice != null) 'resellPrice': resellPrice,
+          if (minTopUpAmount != null) 'minTopUpAmount': minTopUpAmount,
         },
         parse: (_) {},
       );
@@ -412,9 +504,13 @@ class SystemRepository {
     required double amount,
     String? note,
     String? proofUrl,
+    String? forTenant,
   }) =>
       _api.post<void>(
         '/system/sms-wallet/manual-topup',
+        headers: (forTenant != null && forTenant.isNotEmpty)
+            ? {'x-acting-tenant': forTenant}
+            : null,
         body: {
           'amount': amount,
           if (note != null && note.isNotEmpty) 'note': note,
@@ -428,19 +524,80 @@ class SystemRepository {
         parse: (d) => MessageCosts.fromJson(d as Map<String, dynamic>),
       );
 
-  /// [smsResellPriceOverride] null clears the SMS override back to the central
-  /// price; a number sets it. Both costs are always sent.
+  /// Null overrides clear back to the central price; numbers set them. All
+  /// values are always sent so the card saves atomically.
   Future<MessageCosts> updateMessageCosts({
     required double? smsResellPriceOverride,
     required double emailCost,
+    required double? whatsappResellPriceOverride,
+    required double? aiCostOverride,
   }) =>
       _api.put<MessageCosts>(
         '/system/message-costs',
         body: {
           'smsResellPriceOverride': smsResellPriceOverride,
           'emailCost': emailCost,
+          'whatsappResellPriceOverride': whatsappResellPriceOverride,
+          'aiCostOverride': aiCostOverride,
         },
         parse: (d) => MessageCosts.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// The console WhatsApp tab payload: central waapi gateway (masked) + this
+  /// tenant's instance/routing state and overrides. Mutations go through the
+  /// existing SmsRepository whatsapp methods.
+  Future<WhatsappAdminBundle> whatsappGateway() =>
+      _api.get<WhatsappAdminBundle>(
+        '/system/whatsapp-gateway',
+        parse: (d) => WhatsappAdminBundle.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Platform-wide wallet mode: 'unified' (default) or 'separate'.
+  Future<String> walletMode() => _api.get<String>(
+        '/system/wallet-mode',
+        parse: (d) =>
+            ((d as Map<String, dynamic>)['walletMode'] ?? 'unified').toString(),
+      );
+
+  Future<String> setWalletMode(String mode) => _api.put<String>(
+        '/system/wallet-mode',
+        body: {'walletMode': mode},
+        parse: (d) =>
+            ((d as Map<String, dynamic>)['walletMode'] ?? 'unified').toString(),
+      );
+
+  /// The PLATFORM AI provider — masked key + model + pricing.
+  Future<AiGatewayConfig> aiGateway() => _api.get<AiGatewayConfig>(
+        '/system/ai-config',
+        parse: (d) => AiGatewayConfig.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Sends only the provided fields (absent = keep; empty apiKey = clear).
+  Future<AiGatewayConfig> updateAiGateway({
+    String? provider,
+    bool? isEnabled,
+    String? apiKey,
+    String? model,
+    double? sellPrice,
+    double? baseCost,
+  }) =>
+      _api.put<AiGatewayConfig>(
+        '/system/ai-config',
+        body: {
+          if (provider != null) 'provider': provider,
+          if (isEnabled != null) 'isEnabled': isEnabled,
+          if (apiKey != null) 'apiKey': apiKey,
+          if (model != null) 'model': model,
+          if (sellPrice != null) 'sellPrice': sellPrice,
+          if (baseCost != null) 'baseCost': baseCost,
+        },
+        parse: (d) => AiGatewayConfig.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Pings the configured AI provider with the stored key (no side effects).
+  Future<ProviderTestResult> testAiGateway() => _api.post<ProviderTestResult>(
+        '/system/ai-config/test',
+        parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
       );
 
   /// The store's subscription summary — the same payload the tenant page
@@ -544,6 +701,509 @@ class SystemRepository {
           return (ok: m['ok'] == true, message: (m['message'] ?? '').toString());
         },
       );
+
+  // ---- Platform API keys (hashed bearer, machine-to-machine) ----
+
+  Future<List<PlatformApiKey>> apiKeys() => _api.get<List<PlatformApiKey>>(
+        '/system/api-keys',
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(PlatformApiKey.fromJson)
+            .toList(),
+      );
+
+  /// The returned key's [PlatformApiKey.raw] is shown exactly once — the server
+  /// stores only its hash and can never reproduce it.
+  Future<PlatformApiKey> createApiKey(String name) =>
+      _api.post<PlatformApiKey>(
+        '/system/api-keys',
+        body: {'name': name},
+        parse: (d) => PlatformApiKey.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<void> revokeApiKey(String id) => _api.post<void>(
+        '/system/api-keys/$id/revoke',
+        parse: (_) {},
+      );
+
+  /// Revoke + reissue under the same name; the result carries the NEW raw key.
+  Future<PlatformApiKey> rotateApiKey(String id) => _api.post<PlatformApiKey>(
+        '/system/api-keys/$id/rotate',
+        parse: (d) => PlatformApiKey.fromJson(d as Map<String, dynamic>),
+      );
+
+  // ---- Cross-tenant: directory, support sessions, platform audit ----
+
+  /// Platform-wide aggregates for the console list-page stat cards.
+  Future<SystemStats> stats() => _api.get<SystemStats>(
+        '/system/stats',
+        parse: (d) => SystemStats.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Tenant directory for the console's cross-tenant picker. Server-side this
+  /// is the (SYSTEM_ADMIN-gated) reuse of the retired portal's listing.
+  Future<({List<SystemTenant> tenants, Pagination pagination})> tenants({
+    String? search,
+    String? status,
+    int page = 1,
+    int limit = 30,
+  }) =>
+      _api.get(
+        '/system/tenants',
+        query: {
+          'page': page,
+          'limit': limit,
+          if (search != null && search.isNotEmpty) 'search': search,
+          if (status != null && status.isNotEmpty) 'status': status,
+        },
+        parse: (d) {
+          final m = d as Map<String, dynamic>;
+          final list = (m['tenants'] as List? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(SystemTenant.fromJson)
+              .toList();
+          final pag = m['pagination'] as Map<String, dynamic>?;
+          return (
+            tenants: list,
+            pagination: pag != null
+                ? Pagination.fromJson(pag)
+                : Pagination(
+                    page: 1,
+                    limit: list.length,
+                    total: list.length,
+                    totalPages: 1),
+          );
+        },
+      );
+
+  // ---- Store lifecycle (validated server-side by the shared service) ----
+
+  /// ACTIVE/TRIAL → SUSPENDED. Staff of the store can no longer sign in; the
+  /// reason is stored on the tenant and in the platform audit.
+  Future<void> suspendTenant(String id, String reason) => _api.post<void>(
+        '/system/tenants/$id/suspend',
+        body: {'reason': reason},
+        parse: (_) {},
+      );
+
+  /// SUSPENDED → ACTIVE.
+  Future<void> reactivateTenant(String id) => _api.post<void>(
+        '/system/tenants/$id/reactivate',
+        parse: (_) {},
+      );
+
+  /// TRIAL → ACTIVE (ends the trial status early).
+  Future<void> activateTenant(String id) => _api.post<void>(
+        '/system/tenants/$id/activate',
+        parse: (_) {},
+      );
+
+  /// Start acting on [tenantId]. The server writes the session row + platform
+  /// audit; the actual retargeting is the `x-acting-tenant` header, which
+  /// ActingTenantController flips on after this succeeds.
+  Future<SupportSession> supportStart({
+    required String tenantId,
+    required String reason,
+    required String mode,
+  }) =>
+      _api.post<SupportSession>(
+        '/system/support/start',
+        body: {'tenantId': tenantId, 'reason': reason, 'mode': mode},
+        parse: (d) => SupportSession.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// End the operator's active session (idempotent — null when none was open).
+  Future<SupportSession?> supportStop() => _api.post<SupportSession?>(
+        '/system/support/stop',
+        parse: (d) =>
+            d == null ? null : SupportSession.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// The operator's active session, or null. Doubles as the boot-time restore
+  /// source, so a mid-session page refresh keeps acting on the same tenant.
+  Future<SupportSession?> supportStatus() => _api.get<SupportSession?>(
+        '/system/support/status',
+        parse: (d) =>
+            d == null ? null : SupportSession.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Platform audit log (top-level, both eras: retired-portal rows and in-app
+  /// console rows), newest first.
+  Future<({List<PlatformAuditEntry> logs, Pagination pagination})> auditLogs({
+    String? category,
+    String? tenantId,
+    String? actor,
+    int page = 1,
+    int limit = 50,
+  }) =>
+      _api.get(
+        '/system/audit',
+        query: {
+          'page': page,
+          'limit': limit,
+          if (category != null && category.isNotEmpty) 'category': category,
+          if (tenantId != null && tenantId.isNotEmpty) 'tenantId': tenantId,
+          if (actor != null && actor.isNotEmpty) 'actor': actor,
+        },
+        parse: (d) {
+          final m = d as Map<String, dynamic>;
+          final list = (m['logs'] as List? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(PlatformAuditEntry.fromJson)
+              .toList();
+          final pag = m['pagination'] as Map<String, dynamic>?;
+          return (
+            logs: list,
+            pagination: pag != null
+                ? Pagination.fromJson(pag)
+                : Pagination(
+                    page: 1,
+                    limit: list.length,
+                    total: list.length,
+                    totalPages: 1),
+          );
+        },
+      );
+}
+
+/// `GET /api/system/whatsapp-gateway` — central waapi gateway (token masked)
+/// plus the acting tenant's instance state and per-tenant overrides.
+class WhatsappAdminBundle {
+  const WhatsappAdminBundle({
+    required this.centralEnabled,
+    required this.centralResellPrice,
+    required this.centralBaseCost,
+    required this.hasToken,
+    required this.tenantEnabled,
+    required this.transactionalEnabled,
+    this.maskedToken,
+    this.instanceId,
+    this.connectedNumber,
+    this.status,
+    this.resellPriceOverride,
+    this.dailyCapOverride,
+    this.quietHoursStart,
+    this.quietHoursEnd,
+    this.maxFailureRatePercent,
+  });
+
+  final bool centralEnabled;
+  final double centralResellPrice;
+  final double centralBaseCost;
+  final bool hasToken;
+  final String? maskedToken;
+  final bool tenantEnabled;
+  final bool transactionalEnabled;
+  final String? instanceId;
+  final String? connectedNumber;
+  final String? status; // CONNECTED | DISCONNECTED | null
+  final double? resellPriceOverride;
+  final int? dailyCapOverride;
+  final int? quietHoursStart;
+  final int? quietHoursEnd;
+  final double? maxFailureRatePercent;
+
+  bool get provisioned => instanceId != null && instanceId!.isNotEmpty;
+  bool get connected => status == 'CONNECTED';
+
+  factory WhatsappAdminBundle.fromJson(Map<String, dynamic> json) {
+    final central = (json['central'] as Map<String, dynamic>?) ?? const {};
+    final tenant = (json['tenant'] as Map<String, dynamic>?) ?? const {};
+    final quiet = tenant['whatsappQuietHours'] as Map<String, dynamic>?;
+    return WhatsappAdminBundle(
+      centralEnabled: central['isEnabled'] == true,
+      centralResellPrice: asDouble(central['resellPrice']),
+      centralBaseCost: asDouble(central['baseCost']),
+      hasToken: central['hasToken'] == true,
+      maskedToken: asStringOrNull(central['apiToken']),
+      tenantEnabled: tenant['whatsappEnabled'] == true,
+      transactionalEnabled: tenant['whatsappTransactionalEnabled'] == true,
+      instanceId: asStringOrNull(tenant['waapiInstanceId']),
+      connectedNumber: asStringOrNull(tenant['waapiConnectedNumber']),
+      status: asStringOrNull(tenant['waapiStatus']),
+      resellPriceOverride:
+          asDoubleOrNull(tenant['whatsappResellPriceOverride']),
+      dailyCapOverride: tenant['whatsappDailyCapOverride'] == null
+          ? null
+          : asInt(tenant['whatsappDailyCapOverride']),
+      quietHoursStart: quiet == null ? null : asInt(quiet['start']),
+      quietHoursEnd: quiet == null ? null : asInt(quiet['end']),
+      maxFailureRatePercent:
+          asDoubleOrNull(tenant['whatsappMaxFailureRatePercent']),
+    );
+  }
+}
+
+/// A platform API key as the console sees it: fingerprint + status, never the
+/// hash. [raw] is non-null ONLY on the create/rotate response.
+class PlatformApiKey {
+  const PlatformApiKey({
+    required this.id,
+    required this.name,
+    required this.fingerprint,
+    this.createdAt,
+    this.createdBy,
+    this.lastUsedAt,
+    this.raw,
+  });
+
+  final String id;
+  final String name;
+  final String fingerprint;
+  final DateTime? createdAt;
+  final String? createdBy;
+  final DateTime? lastUsedAt;
+  final String? raw;
+
+  factory PlatformApiKey.fromJson(Map<String, dynamic> json) => PlatformApiKey(
+        id: (json['id'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        fingerprint: (json['fingerprint'] ?? '').toString(),
+        createdAt: asDateOrNull(json['createdAt']),
+        createdBy: asStringOrNull(json['createdBy']),
+        lastUsedAt: asDateOrNull(json['lastUsedAt']),
+        raw: asStringOrNull(json['raw']),
+      );
+}
+
+/// Platform-wide aggregates across every store (`GET /api/system/stats`).
+class SystemStats {
+  const SystemStats({
+    required this.storeCount,
+    required this.onSubscription,
+    required this.onTrial,
+    required this.needsAttention,
+    required this.monthlyValue,
+    required this.payoutPending,
+    required this.payoutLifetimePaid,
+    required this.storesWithPending,
+    required this.smsBalance,
+    required this.smsSpent,
+    required this.smsMessages,
+    required this.fundedStores,
+  });
+
+  final int storeCount;
+  final int onSubscription;
+  final int onTrial;
+  final int needsAttention;
+  final double monthlyValue; // GHS/month summed across subscribed stores
+  final double payoutPending; // GHS across all stores
+  final double payoutLifetimePaid; // GHS
+  final int storesWithPending;
+  final double smsBalance; // GHS across all wallets
+  final double smsSpent; // GHS
+  final int smsMessages;
+  final int fundedStores;
+
+  factory SystemStats.fromJson(Map<String, dynamic> json) {
+    final sub = (json['subscription'] as Map<String, dynamic>?) ?? const {};
+    final pay = (json['payouts'] as Map<String, dynamic>?) ?? const {};
+    final sms = (json['sms'] as Map<String, dynamic>?) ?? const {};
+    return SystemStats(
+      storeCount: asInt(json['storeCount']),
+      onSubscription: asInt(sub['onSubscription']),
+      onTrial: asInt(sub['onTrial']),
+      needsAttention: asInt(sub['needsAttention']),
+      monthlyValue: asInt(sub['monthlyValueCents']) / 100,
+      payoutPending: asInt(pay['pendingCents']) / 100,
+      payoutLifetimePaid: asInt(pay['lifetimePaidCents']) / 100,
+      storesWithPending: asInt(pay['storesWithPending']),
+      smsBalance: asInt(sms['balanceCents']) / 100,
+      smsSpent: asInt(sms['spentCents']) / 100,
+      smsMessages: asInt(sms['messages']),
+      fundedStores: asInt(sms['fundedStores']),
+    );
+  }
+}
+
+/// One row of the console's tenant directory, including the billing STATE the
+/// server derives with the same pure function the enforcement guard uses — so
+/// the Stores list's chips can never disagree with what the store experiences.
+class SystemTenant {
+  const SystemTenant({
+    required this.id,
+    required this.slug,
+    required this.name,
+    required this.status,
+    required this.ownerEmail,
+    required this.userCount,
+    required this.productCount,
+    required this.branchCount,
+    this.billingMonthlyPrice,
+    this.billingMinMonths,
+    this.payoutPending = 0,
+    this.payoutLifetimePaid = 0,
+    this.smsWalletBalance = 0,
+    this.smsWalletSpent = 0,
+    this.smsMessages = 0,
+    required this.billingConfigured,
+    required this.billingWarning,
+    required this.billingInGrace,
+    required this.billingBlocked,
+    this.billingDaysLeft,
+    this.billingMode,
+    this.billingExpiresAt,
+    this.lastActivityAt,
+    this.planName,
+  });
+
+  final String id;
+  final String slug;
+  final String name;
+  final String status;
+  final String ownerEmail;
+  final int userCount;
+  final int productCount;
+  final int branchCount;
+  final bool billingConfigured;
+  final bool billingWarning; // inside the warn window ("renewal due")
+  final bool billingInGrace;
+  final bool billingBlocked;
+  final int? billingDaysLeft;
+  final String? billingMode; // TRIAL | SUBSCRIPTION | null
+  final DateTime? billingExpiresAt;
+  final double? billingMonthlyPrice; // GHS/month
+  final int? billingMinMonths;
+  final double payoutPending; // GHS awaiting the next sweep
+  final double payoutLifetimePaid; // GHS transferred to the store so far
+  final double smsWalletBalance; // GHS
+  final double smsWalletSpent; // GHS
+  final int smsMessages; // messages sent
+  final DateTime? lastActivityAt;
+  final String? planName;
+
+  /// The self-service renewal amount a store pays (price/month × min term).
+  double? get billingRenewalAmount =>
+      (billingMonthlyPrice != null && billingMinMonths != null)
+          ? billingMonthlyPrice! * billingMinMonths!
+          : null;
+
+  /// The Stores-list state label, in enforcement order (worst state wins).
+  String get billingStateLabel {
+    if (!billingConfigured) return 'Unconfigured';
+    if (billingBlocked) return 'Blocked';
+    if (billingInGrace) return 'In grace';
+    if (billingWarning) return 'Renewal due';
+    return 'Active';
+  }
+
+  factory SystemTenant.fromJson(Map<String, dynamic> json) {
+    final billing = (json['billing'] as Map<String, dynamic>?) ?? const {};
+    final payout = (json['payout'] as Map<String, dynamic>?) ?? const {};
+    final wallet = (json['smsWallet'] as Map<String, dynamic>?) ?? const {};
+    return SystemTenant(
+      id: (json['id'] ?? '').toString(),
+      slug: (json['slug'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      status: (json['status'] ?? '').toString(),
+      ownerEmail: (json['ownerEmail'] ?? '').toString(),
+      userCount: asInt(json['userCount']),
+      productCount: asInt(json['productCount']),
+      branchCount: asInt(json['branchCount']),
+      billingConfigured: billing['configured'] == true,
+      billingWarning: billing['warningActive'] == true,
+      billingInGrace: billing['inGrace'] == true,
+      billingBlocked: billing['blocked'] == true,
+      billingDaysLeft:
+          billing['daysLeft'] == null ? null : asInt(billing['daysLeft']),
+      billingMode: asStringOrNull(billing['mode']),
+      billingExpiresAt: asDateOrNull(billing['expiresAt']),
+      billingMonthlyPrice: billing['monthlyPriceCents'] == null
+          ? null
+          : asInt(billing['monthlyPriceCents']) / 100,
+      billingMinMonths:
+          billing['minMonths'] == null ? null : asInt(billing['minMonths']),
+      payoutPending: asInt(payout['pendingCents']) / 100,
+      payoutLifetimePaid: asInt(payout['lifetimePaidCents']) / 100,
+      smsWalletBalance: asInt(wallet['balanceCents']) / 100,
+      smsWalletSpent: asInt(wallet['totalSpentCents']) / 100,
+      smsMessages: asInt(wallet['totalMessages']),
+      lastActivityAt: asDateOrNull(json['lastActivityAt']),
+      planName: asStringOrNull(
+          (json['currentPlan'] as Map<String, dynamic>?)?['name']),
+    );
+  }
+}
+
+/// An operator's acting session as the server records it.
+class SupportSession {
+  const SupportSession({
+    required this.id,
+    required this.tenantId,
+    required this.mode,
+    required this.reason,
+    this.tenantName,
+    this.tenantSlug,
+    this.startedAt,
+    this.expiresAt,
+  });
+
+  final String id;
+  final String tenantId;
+  final String mode; // SUPPORT | CONSOLE
+  final String reason;
+  final String? tenantName;
+  final String? tenantSlug;
+  final DateTime? startedAt;
+  final DateTime? expiresAt;
+
+  factory SupportSession.fromJson(Map<String, dynamic> json) {
+    final tenant = json['tenant'] as Map<String, dynamic>?;
+    return SupportSession(
+      id: (json['id'] ?? '').toString(),
+      tenantId: (json['tenantId'] ?? '').toString(),
+      mode: (json['mode'] ?? 'SUPPORT').toString(),
+      reason: (json['reason'] ?? '').toString(),
+      tenantName: asStringOrNull(tenant?['name']),
+      tenantSlug: asStringOrNull(tenant?['slug']),
+      startedAt: asDateOrNull(json['startedAt']),
+      expiresAt: asDateOrNull(json['expiresAt']),
+    );
+  }
+}
+
+/// One platform-audit row. Rows written by the retired hirobase portal carry a
+/// `superAdmin` actor; rows from the in-app console carry `actorEmail`. The
+/// server folds both into `actor` so the viewer needn't care.
+class PlatformAuditEntry {
+  const PlatformAuditEntry({
+    required this.id,
+    required this.category,
+    required this.action,
+    this.actorEmail,
+    this.tenantName,
+    this.tenantId,
+    this.previousValue,
+    this.newValue,
+    this.createdAt,
+  });
+
+  final String id;
+  final String category;
+  final String action;
+  final String? actorEmail;
+  final String? tenantName;
+  final String? tenantId;
+  final Object? previousValue;
+  final Object? newValue;
+  final DateTime? createdAt;
+
+  factory PlatformAuditEntry.fromJson(Map<String, dynamic> json) {
+    final actor = json['actor'] as Map<String, dynamic>?;
+    final tenant = json['tenant'] as Map<String, dynamic>?;
+    return PlatformAuditEntry(
+      id: (json['id'] ?? '').toString(),
+      category: (json['category'] ?? '').toString(),
+      action: (json['action'] ?? '').toString(),
+      actorEmail: asStringOrNull(actor?['email']) ?? asStringOrNull(actor?['id']),
+      tenantName: asStringOrNull(tenant?['name']),
+      tenantId: asStringOrNull(json['tenantId']),
+      previousValue: json['previousValue'],
+      newValue: json['newValue'],
+      createdAt: asDateOrNull(json['createdAt']),
+    );
+  }
 }
 
 final systemRepositoryProvider = Provider<SystemRepository>(
@@ -570,6 +1230,19 @@ final messageCostsProvider = FutureProvider.autoDispose<MessageCosts>(
   (ref) => ref.watch(systemRepositoryProvider).messageCosts(),
 );
 
+final aiGatewayProvider = FutureProvider.autoDispose<AiGatewayConfig>(
+  (ref) => ref.watch(systemRepositoryProvider).aiGateway(),
+);
+
+final walletModeProvider = FutureProvider.autoDispose<String>(
+  (ref) => ref.watch(systemRepositoryProvider).walletMode(),
+);
+
+final whatsappAdminProvider =
+    FutureProvider.autoDispose<WhatsappAdminBundle>(
+  (ref) => ref.watch(systemRepositoryProvider).whatsappGateway(),
+);
+
 /// Keyed by branchId (null = the whole-store / central line). The System
 /// console editor loads a specific branch's line by passing its id.
 final systemSubscriptionProvider = FutureProvider.autoDispose
@@ -580,4 +1253,35 @@ final systemSubscriptionProvider = FutureProvider.autoDispose
 
 final receiptTemplateProvider = FutureProvider.autoDispose<ReceiptTemplate>(
   (ref) => ref.watch(systemRepositoryProvider).receiptTemplate(),
+);
+
+final platformApiKeysProvider =
+    FutureProvider.autoDispose<List<PlatformApiKey>>(
+  (ref) => ref.watch(systemRepositoryProvider).apiKeys(),
+);
+
+/// Platform-wide aggregates for the console list-page stat cards.
+final systemStatsProvider = FutureProvider.autoDispose<SystemStats>(
+  (ref) => ref.watch(systemRepositoryProvider).stats(),
+);
+
+/// Tenant directory page, keyed by the search text (empty = first page of all).
+final systemTenantsProvider = FutureProvider.autoDispose
+    .family<({List<SystemTenant> tenants, Pagination pagination}), String>(
+  (ref, search) => ref
+      .watch(systemRepositoryProvider)
+      .tenants(search: search.isEmpty ? null : search),
+);
+
+/// Platform audit page, keyed by (category, tenantId) — empty string = no filter.
+typedef PlatformAuditFilter = ({String category, String tenantId, int page});
+
+final platformAuditProvider = FutureProvider.autoDispose.family<
+    ({List<PlatformAuditEntry> logs, Pagination pagination}),
+    PlatformAuditFilter>(
+  (ref, f) => ref.watch(systemRepositoryProvider).auditLogs(
+        category: f.category.isEmpty ? null : f.category,
+        tenantId: f.tenantId.isEmpty ? null : f.tenantId,
+        page: f.page,
+      ),
 );

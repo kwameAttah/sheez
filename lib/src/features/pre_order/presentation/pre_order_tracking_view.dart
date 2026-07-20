@@ -53,7 +53,7 @@ class _PreOrderTrackingViewState extends ConsumerState<PreOrderTrackingView> {
 
   /// Set once a cancel succeeds; drives the green "your order was cancelled"
   /// banner. Kept across the post-cancel refresh (only cleared on a new lookup).
-  ({num refundAmount, bool refunded})? _cancelDone;
+  ({num refundAmount, bool refunded, num storeCredit})? _cancelDone;
 
   @override
   void initState() {
@@ -147,7 +147,7 @@ class _PreOrderTrackingViewState extends ConsumerState<PreOrderTrackingView> {
     _track(code);
   }
 
-  Future<void> _cancel() async {
+  Future<void> _cancel({String? method}) async {
     final order = _order;
     if (order == null) return;
     setState(() {
@@ -157,11 +157,14 @@ class _PreOrderTrackingViewState extends ConsumerState<PreOrderTrackingView> {
     try {
       final result = await ref
           .read(preOrderRepositoryProvider(widget.creds))
-          .cancelOrder(order.trackingCode);
+          .cancelOrder(order.trackingCode, method: method);
       if (!mounted) return;
       setState(() {
-        _cancelDone =
-            (refundAmount: result.refundAmount, refunded: result.refunded);
+        _cancelDone = (
+          refundAmount: result.refundAmount,
+          refunded: result.refunded,
+          storeCredit: result.storeCreditAmount,
+        );
         _confirmCancel = false;
         _cancelling = false;
       });
@@ -292,12 +295,14 @@ class _PreOrderTrackingViewState extends ConsumerState<PreOrderTrackingView> {
     );
   }
 
-  Widget _cancelDoneBanner(({num refundAmount, bool refunded}) done) {
-    final refundLine = done.refundAmount > 0
-        ? (done.refunded
-            ? ' A refund of ${_money(done.refundAmount)} is on its way back to you.'
-            : ' Your refund of ${_money(done.refundAmount)} is being processed.')
-        : '';
+  Widget _cancelDoneBanner(({num refundAmount, bool refunded, num storeCredit}) done) {
+    final refundLine = done.storeCredit > 0
+        ? ' ${_money(done.storeCredit)} has been added as store credit for a future order.'
+        : done.refundAmount > 0
+            ? (done.refunded
+                ? ' A refund of ${_money(done.refundAmount)} is on its way back to you.'
+                : ' Your refund of ${_money(done.refundAmount)} is being processed.')
+            : '';
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -619,25 +624,52 @@ class _PreOrderTrackingViewState extends ConsumerState<PreOrderTrackingView> {
             Text(_cancelError!, style: Sf.body(12, color: Sf.danger)),
           ],
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _SolidDangerButton(
-                  label: 'Yes, cancel order',
-                  loading: _cancelling,
-                  onPressed: _cancelling ? null : _cancel,
+          if (order.paymentStatus.toUpperCase() == 'COMPLETED' &&
+              order.cancellation.storeCreditEnabled &&
+              order.cancellation.storeCreditAmount > 0) ...[
+            // The customer picks: keep the value as store credit, or take the
+            // cash refund the policy allows.
+            _SolidDangerButton(
+              label: 'Get ${_money(order.cancellation.storeCreditAmount)} store credit',
+              loading: _cancelling,
+              onPressed: _cancelling ? null : () => _cancel(method: 'CREDIT'),
+            ),
+            const SizedBox(height: 8),
+            _DangerOutlineButton(
+              label: order.cancellation.refundAmount > 0
+                  ? 'Refund ${_money(order.cancellation.refundAmount)} instead'
+                  : 'Cancel without a refund',
+              icon: Icons.close_rounded,
+              onPressed: () {
+                if (!_cancelling) _cancel(method: 'REFUND');
+              },
+            ),
+            const SizedBox(height: 8),
+            _KeepButton(
+              onPressed: _cancelling
+                  ? null
+                  : () => setState(() => _confirmCancel = false),
+            ),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: _SolidDangerButton(
+                    label: 'Yes, cancel order',
+                    loading: _cancelling,
+                    onPressed: _cancelling ? null : () => _cancel(),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _KeepButton(
-                  onPressed: _cancelling
-                      ? null
-                      : () => setState(() => _confirmCancel = false),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _KeepButton(
+                    onPressed: _cancelling
+                        ? null
+                        : () => setState(() => _confirmCancel = false),
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
         ],
       ),
     );

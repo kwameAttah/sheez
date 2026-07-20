@@ -32,6 +32,10 @@ class MediaRepository {
     String? mimeType,
     String? folder,
     String? alt,
+    // Platform staff: upload into a specific store's media (per-request
+    // x-acting-tenant), e.g. a top-up proof for a store other than the one
+    // being globally managed.
+    String? forTenant,
   }) {
     final form = FormData.fromMap({
       'file': MultipartFile.fromBytes(
@@ -45,6 +49,9 @@ class MediaRepository {
     return _api.post<Media>(
       '/media/upload',
       body: form,
+      headers: (forTenant != null && forTenant.isNotEmpty)
+          ? {'x-acting-tenant': forTenant}
+          : null,
       parse: (d) => Media.fromJson(d as Map<String, dynamic>),
     );
   }

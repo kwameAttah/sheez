@@ -136,6 +136,10 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
   final Set<String> _segmentIds = {};
   String? _couponId;
 
+  /// Delivery channel: 'SMS' | 'WHATSAPP'. WhatsApp is only offered when the shop
+  /// has a connected number.
+  String _channel = 'SMS';
+
   bool _saving = false;
   String? _error;
 
@@ -161,6 +165,7 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
       _message.text = c.message;
       _segmentIds.addAll(c.segmentIds);
       _couponId = c.couponId;
+      _channel = c.channel;
     }
     // Price immediately, so the wallet balance is on screen from the first frame
     // rather than appearing only once they have typed something.
@@ -191,6 +196,7 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
             message: _message.text,
             segmentIds: _segmentIds.toList(),
             couponId: _couponId,
+            channel: _channel,
           );
       if (!mounted || seq != _previewSeq) return;
       setState(() {
@@ -257,6 +263,7 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
           message: _message.text.trim(),
           segmentIds: _segmentIds.toList(),
           couponId: _couponId,
+          channel: _channel,
         );
         return widget.campaign!.id;
       }
@@ -265,6 +272,7 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
         message: _message.text.trim(),
         segmentIds: _segmentIds.toList(),
         scheduledAt: scheduledAt,
+        channel: _channel,
       );
       return campaign.id;
     } on ApiException catch (e) {
@@ -591,6 +599,7 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
               border: OutlineInputBorder(),
             ),
           ),
+          _channelSelector(),
           const SizedBox(height: 20),
           Row(
             children: [
@@ -681,6 +690,64 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
                   SizedBox(width: 4),
                   Text('+ opt-out footer'),
                 ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Channel picker (SMS vs WhatsApp). Only rendered when the shop has a
+  /// connected WhatsApp number — otherwise the campaign is SMS and there's no
+  /// choice to make. Switching re-prices, since WhatsApp bills per message.
+  Widget _channelSelector() {
+    final config = ref.watch(smsConfigProvider).valueOrNull;
+    final whatsappReady =
+        config != null && config.whatsappEnabled && config.whatsappConnected;
+    // If WhatsApp isn't available but a draft was set to it, fall back to SMS.
+    if (!whatsappReady) {
+      if (_channel != 'SMS') {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => _channel = 'SMS');
+        });
+      }
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Channel', style: AppTypography.display(size: 15)),
+          const SizedBox(height: 6),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(
+                value: 'SMS',
+                label: Text('SMS'),
+                icon: Icon(Icons.sms_outlined, size: 16),
+              ),
+              ButtonSegment(
+                value: 'WHATSAPP',
+                label: Text('WhatsApp'),
+                icon: Icon(Icons.chat_rounded, size: 16),
+              ),
+            ],
+            selected: {_channel},
+            onSelectionChanged: _saving
+                ? null
+                : (s) {
+                    setState(() => _channel = s.first);
+                    _loadPreview();
+                  },
+          ),
+          if (_channel == 'WHATSAPP')
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Sent from your connected WhatsApp number, paced to protect it. '
+                'Only opted-in customers are messaged.',
+                style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
               ),
             ),
         ],

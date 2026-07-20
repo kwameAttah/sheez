@@ -411,6 +411,45 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 ),
               ),
             ),
+            const SizedBox(height: 16),
+            InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => context.go('/settings/wallet'),
+              child: AppCard(
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      color: AppColors.brand600,
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Wallet',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Balance, service prices & top-up',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.charcoal500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.charcoal400,
+                    ),
+                  ],
+                ),
+              ),
+            ),
             if (isAdmin) ...[
               // No "Branches & locations" tile here on purpose. Branch setup is
               // provisioning, not a shop setting — it lives in the System console
@@ -438,6 +477,45 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                             SizedBox(height: 2),
                             Text(
                               'Order form fields & branch routing for the public page',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.charcoal500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.charcoal400,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => context.go('/settings/terms'),
+                child: AppCard(
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.policy_rounded,
+                        color: AppColors.brand600,
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Terms & refund policy',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Shown at storefront checkout; customers accept before paying',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: AppColors.charcoal500,

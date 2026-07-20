@@ -90,6 +90,9 @@ class PreOrderConfig {
     required this.deliveryZones,
     required this.checkoutForm,
     this.onlineProcessingFeePercent = 0,
+    this.termsEnabled = false,
+    this.termsText,
+    this.termsVersion = 0,
   });
 
   final PreOrderStore store;
@@ -102,6 +105,13 @@ class PreOrderConfig {
 
   /// Online processing fee (%) added to the total when paying online. 0 = none.
   final double onlineProcessingFeePercent;
+
+  /// Storefront Terms of Service + Refund Policy. When [termsEnabled] the
+  /// customer must accept [termsText] before placing a pre-order; [termsVersion]
+  /// is stamped onto the order. Text is null when the tenant has terms off.
+  final bool termsEnabled;
+  final String? termsText;
+  final int termsVersion;
 
   /// Online payment is offered only when enabled AND a public key exists —
   /// mirrors the web page's `onlinePayEnabled && paystackPublicKey`.
@@ -122,6 +132,9 @@ class PreOrderConfig {
             (j['checkoutForm'] as Map<String, dynamic>?) ?? const {}),
         onlineProcessingFeePercent:
             (j['onlineProcessingFeePercent'] as num?)?.toDouble() ?? 0,
+        termsEnabled: asBool(j['termsEnabled']),
+        termsText: asStringOrNull(j['termsText']),
+        termsVersion: (j['termsVersion'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -202,6 +215,7 @@ class PreOrderInput {
     this.customFields = const [],
     required this.paymentMethod,
     this.deliveryZoneId,
+    this.termsAcceptedVersion,
   });
 
   /// UTC `YYYY-MM-DD` of the delivery day.
@@ -234,6 +248,10 @@ class PreOrderInput {
   /// Chosen delivery zone (DELIVERY only; omitted when null/blank).
   final String? deliveryZoneId;
 
+  /// Set when the tenant has terms enabled: the customer accepted, and this is
+  /// the policy version they saw. Sent as `termsAcceptance`; omitted otherwise.
+  final int? termsAcceptedVersion;
+
   Map<String, dynamic> toJson() => {
         'date': date,
         'orderType': orderType,
@@ -252,6 +270,8 @@ class PreOrderInput {
         'paymentMethod': paymentMethod,
         if (deliveryZoneId != null && deliveryZoneId!.isNotEmpty)
           'deliveryZoneId': deliveryZoneId,
+        if (termsAcceptedVersion != null)
+          'termsAcceptance': {'accepted': true, 'version': termsAcceptedVersion},
       };
 }
 
@@ -330,6 +350,7 @@ class PreOrderBatchInput {
     this.customFields = const [],
     required this.paymentMethod,
     this.deliveryZoneId,
+    this.termsAcceptedVersion,
   });
 
   final List<PreOrderBatchDayInput> days;
@@ -342,6 +363,9 @@ class PreOrderBatchInput {
   final List<({String id, Object value})> customFields;
   final String paymentMethod;
   final String? deliveryZoneId;
+
+  /// One acceptance covers the whole batch (same as the single-order flow).
+  final int? termsAcceptedVersion;
 
   Map<String, dynamic> toJson() => {
         'days': days.map((d) => d.toJson()).toList(),
@@ -360,6 +384,8 @@ class PreOrderBatchInput {
         'paymentMethod': paymentMethod,
         if (deliveryZoneId != null && deliveryZoneId!.isNotEmpty)
           'deliveryZoneId': deliveryZoneId,
+        if (termsAcceptedVersion != null)
+          'termsAcceptance': {'accepted': true, 'version': termsAcceptedVersion},
       };
 }
 
@@ -433,6 +459,8 @@ class PreOrderCancellation {
     required this.refundAmount,
     this.deadline,
     required this.phase,
+    this.storeCreditEnabled = false,
+    this.storeCreditAmount = 0,
   });
 
   final bool allowed;
@@ -446,6 +474,11 @@ class PreOrderCancellation {
   /// 'FULL' | 'PARTIAL' | 'CLOSED'.
   final String phase;
 
+  /// Whether the customer may take store credit instead of a cash refund, and
+  /// how much that credit is worth.
+  final bool storeCreditEnabled;
+  final num storeCreditAmount;
+
   factory PreOrderCancellation.fromJson(Map<String, dynamic> j) =>
       PreOrderCancellation(
         allowed: asBool(j['allowed']),
@@ -454,6 +487,8 @@ class PreOrderCancellation {
         refundAmount: asDouble(j['refundAmount']),
         deadline: asStringOrNull(j['deadline']),
         phase: (j['phase'] ?? 'CLOSED').toString(),
+        storeCreditEnabled: asBool(j['storeCreditEnabled']),
+        storeCreditAmount: asDouble(j['storeCreditAmount']),
       );
 }
 
@@ -601,6 +636,7 @@ class PreOrderCancelResult {
     required this.refundAmount,
     required this.refundPct,
     required this.refunded,
+    this.storeCreditAmount = 0,
   });
 
   final String orderNumber;
@@ -610,6 +646,9 @@ class PreOrderCancelResult {
   final num refundPct;
   final bool refunded;
 
+  /// Store credit issued instead of a cash refund (0 when a refund was taken).
+  final num storeCreditAmount;
+
   factory PreOrderCancelResult.fromJson(Map<String, dynamic> j) =>
       PreOrderCancelResult(
         orderNumber: (j['orderNumber'] ?? '').toString(),
@@ -618,5 +657,6 @@ class PreOrderCancelResult {
         refundAmount: asDouble(j['refundAmount']),
         refundPct: asDouble(j['refundPct']),
         refunded: asBool(j['refunded']),
+        storeCreditAmount: asDouble(j['storeCreditAmount']),
       );
 }

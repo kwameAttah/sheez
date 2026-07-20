@@ -19,14 +19,18 @@ final connectivityProvider = StreamProvider<bool>((ref) async* {
   yield* connectivity.onConnectivityChanged.map(online);
 });
 
-/// The tenant-scoped local cache + outbox. Re-created when the tenant changes;
+/// The tenant-scoped local cache + outbox. Re-created when the OPERATING tenant
+/// changes — a normal login/logout, or a platform operator starting/ending an
+/// acting session (currentTenantIdProvider prefers the acting tenant). During a
+/// support session the operator's own outbox is therefore parked untouched, and
+/// the acting tenant's box starts empty — no cross-tenant mutation replays.
 /// `null` until a tenant is known (i.e. before login).
 final cacheStoreProvider = FutureProvider<CacheStore>((ref) async {
-  final tenant = ref.watch(authControllerProvider).valueOrNull?.tenant;
-  if (tenant == null) {
+  final tenantId = ref.watch(currentTenantIdProvider);
+  if (tenantId == null) {
     throw StateError('No tenant — cache unavailable before login');
   }
-  final store = CacheStore(tenant.id);
+  final store = CacheStore(tenantId);
   await store.open();
   return store;
 });

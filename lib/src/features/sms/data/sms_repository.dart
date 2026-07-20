@@ -19,17 +19,40 @@ class SmsRepository {
       );
 
   // ---- wallet ----
-  Future<SmsWallet> wallet() => _api.get<SmsWallet>('/sms/wallet',
+  // `forTenant`, when set, targets a specific store via a per-request
+  // x-acting-tenant header — so platform staff can browse one store's wallet
+  // (SMS wallet master-detail) without changing the global "managing" store.
+  static Map<String, dynamic>? _actingHeader(String? forTenant) =>
+      (forTenant != null && forTenant.isNotEmpty)
+          ? {'x-acting-tenant': forTenant}
+          : null;
+
+  Future<SmsWallet> wallet({String? forTenant}) => _api.get<SmsWallet>(
+      '/sms/wallet',
+      headers: _actingHeader(forTenant),
       parse: (d) => SmsWallet.fromJson(d as Map<String, dynamic>));
 
-  Future<Paginated<SmsWalletTransaction>> walletTransactions({int page = 1}) =>
+  /// The Wallet page payload: wallet mode, balance(s), per-channel prices.
+  Future<WalletOverview> walletOverview() => _api.get<WalletOverview>(
+      '/sms/wallet/overview',
+      parse: (d) => WalletOverview.fromJson(d as Map<String, dynamic>));
+
+  Future<Paginated<SmsWalletTransaction>> walletTransactions(
+          {int page = 1, String? walletKey, String? forTenant}) =>
       _api.getPaginated('/sms/wallet/transactions',
-          query: {'page': page, 'limit': 30},
+          query: {
+            'page': page,
+            'limit': 30,
+            if (walletKey != null) 'walletKey': walletKey,
+          },
+          headers: _actingHeader(forTenant),
           parseItem: SmsWalletTransaction.fromJson);
 
   /// Reads the SMS/payments config (Paystack gateway state, whether keys are
   /// configured, and whether they are the tenant's own or the central gateway).
-  Future<SmsConfig> smsConfig() => _api.get<SmsConfig>('/sms/config',
+  Future<SmsConfig> smsConfig({String? forTenant}) => _api.get<SmsConfig>(
+      '/sms/config',
+      headers: _actingHeader(forTenant),
       parse: (d) => SmsConfig.fromJson(d as Map<String, dynamic>));
 
   /// Saves this tenant's own Paystack keys (encrypted server-side). Pass a null
@@ -46,10 +69,13 @@ class SmsRepository {
       );
 
   /// Toggles this tenant's SMS enable switch and/or sets its sender ID. Sends
-  /// only the provided fields (server requires at least one).
-  Future<void> updateSmsConfig({bool? isEnabled, String? hubtelSenderId}) =>
+  /// only the provided fields (server requires at least one). [forTenant]
+  /// targets a specific store from the console master-detail.
+  Future<void> updateSmsConfig(
+          {bool? isEnabled, String? hubtelSenderId, String? forTenant}) =>
       _api.put<void>(
         '/sms/config',
+        headers: _actingHeader(forTenant),
         body: {
           if (isEnabled != null) 'isEnabled': isEnabled,
           if (hubtelSenderId != null) 'hubtelSenderId': hubtelSenderId,
@@ -114,14 +140,118 @@ class SmsRepository {
         parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
       );
 
+  // ── WhatsApp (waapi) channel ────────────────────────────────────────────────
+
+  /// Platform-wide waapi gateway config (SYSTEM_ADMIN). The token is stored
+  /// encrypted; omit it to keep the saved one. Sending only `isEnabled` flips the
+  /// switch without touching the token.
+  Future<void> updateWhatsappCentral({
+    String? apiToken,
+    bool? isEnabled,
+    double? resellPrice,
+    double? baseCost,
+  }) =>
+      _api.put<void>(
+        '/sms/config/whatsapp/central',
+        body: {
+          if (apiToken != null) 'apiToken': apiToken,
+          if (isEnabled != null) 'isEnabled': isEnabled,
+          if (resellPrice != null) 'resellPrice': resellPrice,
+          if (baseCost != null) 'baseCost': baseCost,
+        },
+        parse: (_) {},
+      );
+
+  /// SYSTEM_ADMIN: this tenant's WhatsApp price override + anti-ban knobs.
+  /// Absent fields keep the stored value; explicit null clears back to the
+  /// central price / library defaults. [clearResellPrice] etc. send the nulls.
+  Future<void> updateWhatsappCost({
+    double? resellPriceOverride,
+    bool clearResellPrice = false,
+    int? dailyCapOverride,
+    bool clearDailyCap = false,
+    double? maxFailureRatePercent,
+    bool clearMaxFailureRate = false,
+    ({int start, int end})? quietHours,
+    bool clearQuietHours = false,
+  }) =>
+      _api.put<void>(
+        '/sms/config/whatsapp/cost',
+        body: {
+          if (resellPriceOverride != null || clearResellPrice)
+            'whatsappResellPriceOverride':
+                clearResellPrice ? null : resellPriceOverride,
+          if (dailyCapOverride != null || clearDailyCap)
+            'whatsappDailyCapOverride':
+                clearDailyCap ? null : dailyCapOverride,
+          if (maxFailureRatePercent != null || clearMaxFailureRate)
+            'whatsappMaxFailureRatePercent':
+                clearMaxFailureRate ? null : maxFailureRatePercent,
+          if (quietHours != null || clearQuietHours)
+            'whatsappQuietHours': clearQuietHours
+                ? null
+                : {'start': quietHours!.start, 'end': quietHours.end},
+        },
+        parse: (_) {},
+      );
+
+  /// Provisions this tenant's waapi instance (SYSTEM_ADMIN only). Returns the
+  /// refreshed config after the module is turned on.
+  Future<SmsConfig> provisionWhatsapp() async {
+    await _api.post<void>('/sms/config/whatsapp/provision', parse: (_) {});
+    return smsConfig();
+  }
+
+  /// The pairing QR (data-URI/base64) for the owner to scan, and whether the
+  /// number is already connected.
+  Future<WhatsappQr> whatsappQr() => _api.get<WhatsappQr>(
+        '/sms/config/whatsapp/qr',
+        parse: (d) => WhatsappQr.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Polls + persists the connection status; returns {connected, number}.
+  Future<WhatsappStatus> whatsappStatus() => _api.get<WhatsappStatus>(
+        '/sms/config/whatsapp/status',
+        parse: (d) => WhatsappStatus.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Disconnects the connected number.
+  Future<SmsConfig> whatsappLogout() => _api.post<SmsConfig>(
+        '/sms/config/whatsapp/logout',
+        parse: (d) => SmsConfig.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Owner: set the WhatsApp routing toggles (module on, transactional-via-WhatsApp).
+  Future<SmsConfig> updateWhatsappToggles({
+    bool? whatsappEnabled,
+    bool? whatsappTransactionalEnabled,
+  }) =>
+      _api.put<SmsConfig>(
+        '/sms/config/whatsapp',
+        body: {
+          if (whatsappEnabled != null) 'whatsappEnabled': whatsappEnabled,
+          if (whatsappTransactionalEnabled != null)
+            'whatsappTransactionalEnabled': whatsappTransactionalEnabled,
+        },
+        parse: (d) => SmsConfig.fromJson(d as Map<String, dynamic>),
+      );
+
   /// Starts a Paystack top-up. Returns the hosted-checkout handoff to open.
+  /// [walletKey] targets a per-service wallet (separate walletMode only);
+  /// omitted = the default messaging wallet, byte-identical to before.
   Future<SmsTopUpInit> topUp({
     required double amount,
     required String email,
     required String callbackUrl,
+    String? walletKey,
   }) =>
       _api.post<SmsTopUpInit>('/sms/wallet/top-up',
-          body: {'amount': amount, 'email': email, 'callbackUrl': callbackUrl},
+          body: {
+            'amount': amount,
+            'email': email,
+            'callbackUrl': callbackUrl,
+            if (walletKey != null) 'walletKey': walletKey,
+          },
           parse: (d) => SmsTopUpInit.fromJson(d as Map<String, dynamic>));
 
   /// Confirms the Paystack payment for [reference] and credits the wallet,
@@ -235,6 +365,7 @@ class SmsRepository {
     required String message,
     List<String> segmentIds = const [],
     DateTime? scheduledAt,
+    String channel = 'SMS',
   }) =>
       _api.post<SmsCampaign>('/sms/campaigns',
           body: {
@@ -243,6 +374,7 @@ class SmsRepository {
             if (segmentIds.isNotEmpty) 'segmentIds': segmentIds,
             if (scheduledAt != null)
               'scheduledAt': scheduledAt.toUtc().toIso8601String(),
+            'channel': channel,
           },
           parse: (d) => SmsCampaign.fromJson(d as Map<String, dynamic>));
 
@@ -257,6 +389,7 @@ class SmsRepository {
     required String message,
     required List<String> segmentIds,
     String? couponId,
+    String? channel,
   }) =>
       _api.put<SmsCampaign>('/sms/campaigns/$id',
           body: {
@@ -264,6 +397,7 @@ class SmsRepository {
             'message': message,
             'segmentIds': segmentIds,
             'couponId': couponId,
+            if (channel != null) 'channel': channel,
           },
           parse: (d) => SmsCampaign.fromJson(d as Map<String, dynamic>));
 
@@ -292,6 +426,7 @@ class SmsRepository {
     required String message,
     required List<String> segmentIds,
     String? couponId,
+    String channel = 'SMS',
   }) =>
       _api.post<SmsCostPreview>(
         '/sms/campaigns/preview-cost',
@@ -299,6 +434,7 @@ class SmsRepository {
           'message': message,
           'segmentIds': segmentIds,
           if (couponId != null) 'couponId': couponId,
+          'channel': channel,
         },
         parse: (d) => SmsCostPreview.fromJson(d as Map<String, dynamic>),
       );

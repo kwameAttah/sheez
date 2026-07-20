@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/network/api_exception.dart';
@@ -10,376 +8,175 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/skeletons.dart';
-import '../../../core/utils/formatters.dart';
-import '../../../models/enums.dart';
 import '../../../models/provider_test_result.dart';
-import '../../../models/sms.dart';
-import '../../auth/application/auth_controller.dart';
 import '../../branches/presentation/branches_settings_page.dart';
 import '../../custom_domain/presentation/custom_domain_settings_view.dart';
-import '../../media/data/media_repository.dart';
 import '../../payouts/presentation/payout_settings_page.dart';
 import '../../settings/data/payment_config_repository.dart';
 import '../../sms/data/sms_repository.dart';
 import '../data/system_repository.dart';
+import 'console_scaffold.dart';
+import 'platform_audit_tab.dart';
+import 'platform_keys_tab.dart';
 import 'receipt_template_view.dart';
+import 'stores_tab.dart';
 import 'subscription_admin_view.dart';
+import 'whatsapp_tab.dart';
 
-/// Platform-staff console: per-tenant feature flags + third-party API keys.
-///
-/// Strictly for the SYSTEM_ADMIN role — NOT `User.isAdmin`, which includes the
-/// tenant OWNER (and legacy ADMIN), i.e. exactly the people this surface must
-/// stay hidden from. The nav item is allowlisted to the same role; this
-/// self-gate covers deep links. The server enforces the role on every
-/// endpoint the page calls, so the gate is UX, not the security boundary.
-class SystemConsolePage extends ConsumerWidget {
-  const SystemConsolePage({super.key});
+// ===========================================================================
+// System console — one routed page per sidebar section (features/shell/
+// nav_destinations.dart → platformOnlyGroups). Each page wraps its section
+// widget in [ConsolePage], which supplies the header, the "Internal" marker,
+// and — for store-scoped pages — the store-context bar + choose-store gate.
+//
+// All are SYSTEM_ADMIN-only: the router confines platform staff to /system/*
+// and bounces every other role, and the server enforces the role on every
+// endpoint these pages call.
+// ===========================================================================
 
+// ── Console (cross-store) ──
+
+/// Every store on the platform + its billing state — the console's home. Tap a
+/// row = manage it (console pick); "Log in as" = a full support session.
+class StoresPage extends StatelessWidget {
+  const StoresPage({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final role = ref.watch(authControllerProvider).valueOrNull?.user?.role;
-    if (role != UserRole.systemAdmin) {
-      return Scaffold(
-        body: EmptyState(
-          title: 'Restricted',
-          message: 'This area is for platform staff only.',
-          icon: Icons.shield_outlined,
-          action: FilledButton.icon(
-            onPressed: () => context.go('/dashboard'),
-            icon: const Icon(Icons.space_dashboard_outlined, size: 18),
-            label: const Text('Go to Dashboard'),
-          ),
-        ),
+  Widget build(BuildContext context) => const ConsolePage(
+        title: 'Stores',
+        subtitle: 'Every store on the platform, with its billing status.',
+        child: StoresTab(),
       );
-    }
-
-    return DefaultTabController(
-      length: 8,
-      child: Scaffold(
-        body: NestedScrollView(
-          headerSliverBuilder: (_, __) => [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-                child: Text('System console',
-                    style: AppTypography.display(size: 26)),
-              ),
-            ),
-            const SliverToBoxAdapter(
-              child: TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                labelColor: AppColors.brand700,
-                indicatorColor: AppColors.brand500,
-                unselectedLabelColor: AppColors.charcoal500,
-                tabs: [
-                  Tab(text: 'Feature flags'),
-                  Tab(text: 'API keys'),
-                  Tab(text: 'Subscription'),
-                  Tab(text: 'Payouts'),
-                  Tab(text: 'Branches'),
-                  Tab(text: 'Custom domain'),
-                  Tab(text: 'SMS wallet'),
-                  Tab(text: 'Receipt'),
-                ],
-              ),
-            ),
-          ],
-          body: const TabBarView(
-            children: [
-              _FeatureFlagsTab(),
-              _ApiKeysTab(),
-              // Tenant entitlement (trial/subscription dates, renewal prices,
-              // expiry enforcement) is set FOR a store by platform staff — the
-              // store's own /settings/subscription page is read-and-pay-only.
-              SubscriptionAdminView(),
-              // Automatic payouts moves money OUT of the platform's Paystack
-              // balance and sets the platform fee, so it belongs with the payment
-              // configuration here — not on the shop owner's Settings page.
-              //
-              // This is the ONLY place `showPlatformControls` is turned on. The same
-              // widget on /settings/payouts renders the shop's view (balance, account,
-              // history) for everyone, admins included.
-              PayoutSettingsView(showPlatformControls: true),
-              // Branch setup is tenant provisioning, like the feature flags above:
-              // turning multi-branch on (and PER_BRANCH stock especially) rewires
-              // the POS money path, so it is done FOR a shop, not BY one. This is
-              // its ONLY home — there is no branch surface under /settings at all.
-              BranchesSettingsView(),
-              // Custom domain (white-label): register the tenant's host, then
-              // verify once Firebase shows it connected + SSL live. Pairs with
-              // manual Hosting/Auth console steps (shown in the tab).
-              CustomDomainSettingsView(),
-              _SmsWalletTab(),
-              // Global subscription-receipt template + platform email sender.
-              // The receipt PDF is emailed to the customer (and copied to an
-              // admin inbox) after a successful subscription payment.
-              ReceiptTemplateView(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
-// ---------------- SMS wallet (manual top-up) ----------------
-
-/// Platform staff manually credit the CURRENT store's SMS wallet for a payment
-/// made outside the app (bank transfer, mobile money, cash), with an optional
-/// note and a proof-of-payment image. No Paystack.
-class _SmsWalletTab extends ConsumerStatefulWidget {
-  const _SmsWalletTab();
-
+/// Platform audit log (both the retired portal's rows and the in-app
+/// console's) — impersonation, config changes, wallet credits, flag flips.
+class SystemAuditPage extends StatelessWidget {
+  const SystemAuditPage({super.key});
   @override
-  ConsumerState<_SmsWalletTab> createState() => _SmsWalletTabState();
+  Widget build(BuildContext context) => const ConsolePage(
+        title: 'Audit log',
+        subtitle: 'Everything platform staff do, across every store.',
+        child: PlatformAuditTab(),
+      );
 }
 
-class _SmsWalletTabState extends ConsumerState<_SmsWalletTab> {
-  final _amount = TextEditingController();
-  final _note = TextEditingController();
-  String? _proofUrl;
-  String? _proofName;
-  bool _uploading = false;
-  bool _submitting = false;
+// ── Platform setup (one config for the whole platform) ──
 
+/// The central accounts every store sends and collects through, plus the AI
+/// provider, wallet mode, and platform API keys.
+class ProvidersPage extends StatelessWidget {
+  const ProvidersPage({super.key});
   @override
-  void dispose() {
-    _amount.dispose();
-    _note.dispose();
-    super.dispose();
-  }
-
-  void _snack(String msg, {bool danger = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(msg),
-      backgroundColor: danger ? AppColors.danger : null,
-    ));
-  }
-
-  Future<void> _attachProof() async {
-    try {
-      final file = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 70,
-        maxWidth: 1600,
+  Widget build(BuildContext context) => const ConsolePage(
+        title: 'Providers',
+        subtitle:
+            'Central credentials every store sends and collects through.',
+        child: _ProvidersTab(),
       );
-      if (file == null) return;
-      setState(() => _uploading = true);
-      final bytes = await file.readAsBytes();
-      final media = await ref.read(mediaRepositoryProvider).upload(
-            bytes,
-            file.name,
-            mimeType: file.mimeType,
-            folder: 'sms-topup-proofs',
-            alt: 'SMS top-up proof of payment',
-          );
-      if (mounted) {
-        setState(() {
-          _proofUrl = media.url;
-          _proofName = file.name;
-        });
-      }
-    } on ApiException catch (e) {
-      _snack(e.detailedMessage, danger: true);
-    } catch (_) {
-      _snack('Could not attach the image.', danger: true);
-    } finally {
-      if (mounted) setState(() => _uploading = false);
-    }
-  }
+}
 
-  Future<void> _submit() async {
-    final amount = double.tryParse(_amount.text.trim());
-    if (amount == null || amount <= 0) {
-      _snack('Enter a valid amount.', danger: true);
-      return;
-    }
-    setState(() => _submitting = true);
-    try {
-      await ref.read(systemRepositoryProvider).manualSmsTopUp(
-            amount: amount,
-            note: _note.text.trim(),
-            proofUrl: _proofUrl,
-          );
-      ref.invalidate(smsWalletProvider);
-      _amount.clear();
-      _note.clear();
-      setState(() {
-        _proofUrl = null;
-        _proofName = null;
-      });
-      _snack('Wallet topped up by ${Formatters.money(amount)}.');
-    } on ApiException catch (e) {
-      _snack(e.detailedMessage, danger: true);
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
-  }
-
+/// WhatsApp (waapi): the platform gateway (works with no store), then the
+/// selected store's instance + anti-ban overrides (gated inside the tab).
+class SystemWhatsappPage extends StatelessWidget {
+  const SystemWhatsappPage({super.key});
   @override
-  Widget build(BuildContext context) {
-    final wallet = ref.watch(smsWalletProvider);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
-      children: [
-        AppCard(
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('SMS wallet balance',
-                        style: TextStyle(
-                            fontSize: 12.5, color: AppColors.charcoal500)),
-                    const SizedBox(height: 4),
-                    wallet.when(
-                      data: (w) => Text(Formatters.money(w.balance),
-                          style: AppTypography.display(size: 26)),
-                      loading: () =>
-                          Text('…', style: AppTypography.display(size: 26)),
-                      error: (_, __) =>
-                          Text('—', style: AppTypography.display(size: 26)),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Refresh',
-                icon: const Icon(Icons.refresh_rounded),
-                onPressed: () => ref.invalidate(smsWalletProvider),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-        Text('Manual top-up', style: AppTypography.display(size: 18)),
-        const SizedBox(height: 4),
-        const Text(
-          'Credit this store’s SMS wallet for a payment made outside the app '
-          '(bank transfer, mobile money, cash). No Paystack — attach the proof of '
-          'payment or add a note so the credit is auditable.',
-          style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
-        ),
-        const SizedBox(height: 12),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Amount (GHS)',
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.charcoal700)),
-              const SizedBox(height: 6),
-              TextField(
-                controller: _amount,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'e.g. 50',
-                  prefixText: '₵ ',
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text('Note (optional)',
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.charcoal700)),
-              const SizedBox(height: 6),
-              TextField(
-                controller: _note,
-                minLines: 2,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'e.g. MoMo from 024… on 17 Jul, ref 12345',
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text('Proof of payment (optional)',
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.charcoal700)),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _uploading ? null : _attachProof,
-                    icon: _uploading
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child:
-                                CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.attach_file_rounded, size: 18),
-                    label:
-                        Text(_proofUrl == null ? 'Attach image' : 'Replace'),
-                  ),
-                  if (_proofUrl != null) ...[
-                    const SizedBox(width: 10),
-                    const Icon(Icons.check_circle_rounded,
-                        size: 18, color: AppColors.success),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(_proofName ?? 'Attached',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 12.5, color: AppColors.charcoal600)),
-                    ),
-                    IconButton(
-                      tooltip: 'Remove',
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      onPressed: () => setState(() {
-                        _proofUrl = null;
-                        _proofName = null;
-                      }),
-                    ),
-                  ],
-                ],
-              ),
-              if (_proofUrl != null) ...[
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(
-                    _proofUrl!,
-                    height: 140,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 18),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: _submitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white))
-                      : const Text('Top up wallet'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => const ConsolePage(
+        title: 'WhatsApp',
+        subtitle:
+            'The platform gateway, and the selected store\'s connected number.',
+        child: WhatsappTab(),
+      );
+}
+
+/// Global subscription-receipt template + platform email sender — the PDF
+/// emailed to a store after a successful subscription payment.
+class SystemReceiptPage extends StatelessWidget {
+  const SystemReceiptPage({super.key});
+  @override
+  Widget build(BuildContext context) => const ConsolePage(
+        title: 'Receipt template',
+        subtitle: 'The receipt emailed to a store after it pays.',
+        child: ReceiptTemplateView(),
+      );
+}
+
+// ── Store management (needs a picked store — every page here is storeScoped) ──
+
+/// The selected store's own third-party setup: Paystack keys, collection
+/// account, sender ID, per-store costs.
+class StoreSetupPage extends StatelessWidget {
+  const StoreSetupPage({super.key});
+  @override
+  Widget build(BuildContext context) => const ConsolePage(
+        storeScoped: true,
+        title: 'Store setup',
+        subtitle: 'This store\'s own keys, sender and per-message costs.',
+        child: _StoreSetupTab(),
+      );
+}
+
+/// Turn modules on/off for the selected store.
+class SystemFeatureFlagsPage extends StatelessWidget {
+  const SystemFeatureFlagsPage({super.key});
+  @override
+  Widget build(BuildContext context) => const ConsolePage(
+        storeScoped: true,
+        title: 'Feature flags',
+        subtitle: 'Turn modules on or off for this store.',
+        child: _FeatureFlagsTab(),
+      );
+}
+
+/// Set the selected store's trial/subscription line and record payments.
+/// (The store's own page is read-and-pay-only.)
+class SystemSubscriptionPage extends StatelessWidget {
+  const SystemSubscriptionPage({super.key});
+  @override
+  Widget build(BuildContext context) => const ConsolePage(
+        storeScoped: true,
+        title: 'Subscription',
+        subtitle: 'Set the trial or subscription line, and record payments.',
+        child: SubscriptionAdminView(),
+      );
+}
+
+/// Automatic momo payouts + the platform fee for the selected store. This is
+/// the ONLY place `showPlatformControls` is on; the shop's /settings/payouts
+/// shows the balance-and-account view.
+class SystemPayoutsPage extends StatelessWidget {
+  const SystemPayoutsPage({super.key});
+  @override
+  Widget build(BuildContext context) => const ConsolePage(
+        storeScoped: true,
+        title: 'Payouts',
+        subtitle: 'Automatic momo payouts and the platform fee.',
+        child: PayoutSettingsView(showPlatformControls: true),
+      );
+}
+
+/// Multi-branch setup for the selected store — provisioning that rewires the
+/// POS money path, so it is done FOR a shop, not BY one.
+class SystemBranchesPage extends StatelessWidget {
+  const SystemBranchesPage({super.key});
+  @override
+  Widget build(BuildContext context) => const ConsolePage(
+        storeScoped: true,
+        title: 'Branches',
+        subtitle: 'Locations and multi-branch setup for this store.',
+        child: BranchesSettingsView(),
+      );
+}
+
+/// White-label custom domain for the selected store.
+class SystemDomainPage extends StatelessWidget {
+  const SystemDomainPage({super.key});
+  @override
+  Widget build(BuildContext context) => const ConsolePage(
+        storeScoped: true,
+        title: 'Custom domain',
+        subtitle: 'A branded host for the selected store.',
+        child: CustomDomainSettingsView(),
+      );
 }
 
 // ---------------- Feature flags ----------------
@@ -530,33 +327,80 @@ class _Badge extends StatelessWidget {
 
 // ---------------- API keys ----------------
 
-class _ApiKeysTab extends StatelessWidget {
-  const _ApiKeysTab();
+/// PLATFORM-WIDE providers & credentials — everything here is one config for
+/// the whole platform (like smarterFuture's Providers page), so it works with
+/// no store selected: the central SMS + Paystack gateways, the AI provider,
+/// the wallet mode, and the platform API keys.
+class _ProvidersTab extends StatelessWidget {
+  const _ProvidersTab();
 
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
       children: const [
-        Text(
-          'Third-party credentials for this store. Keys are stored encrypted, '
-          'shown masked, and can only be changed here — owners see status only.',
-          style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+        // At-a-glance central pricing for every channel; edit each below.
+        _ConsoleGroup(
+          label: 'Service pricing',
+          children: [_ServicePricingCard()],
         ),
-        SizedBox(height: 22),
-        // ── Messaging: the platform provider switch + health up top, then the
-        //    per-store overrides. The sender ID + enable switch live here (not on
-        //    the owner's SMS page) because an unapproved sender is accepted by the
-        //    gateway and never delivered — a gateway decision, not a shop one.
+        SizedBox(height: 30),
         _ConsoleGroup(
           label: 'Messaging',
           children: [
             _SmsHealthBanner(),
             SizedBox(height: 20),
             _PlatformSmsCard(),
-            SizedBox(height: 20),
-            _SmsSendingCard(),
-            SizedBox(height: 20),
+          ],
+        ),
+        SizedBox(height: 30),
+        // The central gateway must be live before any store can be switched to
+        // "Use GoFoodBase's account" — and it is the account payouts sweep out of.
+        _ConsoleGroup(
+          label: 'Payments',
+          children: [_PlatformPaystackCard()],
+        ),
+        SizedBox(height: 30),
+        // The platform-wide provider + key behind AI features (OCR customer
+        // import). One config for all stores, like the central gateways above.
+        _ConsoleGroup(
+          label: 'AI',
+          children: [_AiGatewayCard()],
+        ),
+        SizedBox(height: 30),
+        _ConsoleGroup(
+          label: 'Wallets',
+          children: [_WalletModeCard()],
+        ),
+        SizedBox(height: 30),
+        // Hashed bearer keys for machine-to-machine calls to the platform
+        // admin API — platform-wide like everything else on this tab.
+        _ConsoleGroup(
+          label: 'Platform API keys',
+          children: [PlatformKeysCard()],
+        ),
+      ],
+    );
+  }
+}
+
+/// PER-STORE third-party setup — the selected store's own keys, collection
+/// account, sender ID, and per-store costs. Rendered inside a store-scoped
+/// [ConsolePage], so it only shows once a store is picked.
+class _StoreSetupTab extends StatelessWidget {
+  const _StoreSetupTab();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+      children: const [
+        // ── Messaging: the store's OWN keys + provider override (for stores
+        //    that bring their own gateway). The sending switch + sender ID
+        //    live on the SMS wallet page, next to the store's balance.
+        _ConsoleGroup(
+          label: 'Messaging',
+          children: [
             _StoreSmsProviderCard(),
             SizedBox(height: 20),
             _HubtelKeysCard(),
@@ -565,9 +409,8 @@ class _ApiKeysTab extends StatelessWidget {
           ],
         ),
         SizedBox(height: 30),
-        // ── Payments: this store's own keys, where its money goes, the platform
-        //    fee, and GoFoodBase's own gateway (which must be live before a store
-        //    can be switched to "Use GoFoodBase's account").
+        // ── Payments: this store's own keys, where its money goes, and the
+        //    customer-side processing fee.
         _ConsoleGroup(
           label: 'Payments',
           children: [
@@ -576,8 +419,6 @@ class _ApiKeysTab extends StatelessWidget {
             _PaymentAccountCard(),
             SizedBox(height: 20),
             _ProcessingFeeCard(),
-            SizedBox(height: 20),
-            _PlatformPaystackCard(),
           ],
         ),
         SizedBox(height: 30),
@@ -595,30 +436,586 @@ class _ApiKeysTab extends StatelessWidget {
   }
 }
 
-/// SMS SENDING — the store's on/off switch and its sender ID.
-///
-/// This was a Settings tab on the owner-facing SMS page. It moved here because
-/// neither field is really the shop's to set: the sender ID must be approved by
-/// the telcos on the Hubtel account before a single message is delivered, and an
-/// unapproved one fails silently — Hubtel accepts the send, the wallet is
-/// debited, and nothing arrives. `PUT /api/sms/config` is SYSTEM_ADMIN-gated to
-/// match, so this is a real restriction and not just a hidden button.
-class _SmsSendingCard extends ConsumerStatefulWidget {
-  const _SmsSendingCard();
+/// SERVICE PRICING — a read-only overview of what every channel costs the
+/// platform (base) and charges a store (sell) per unit, with the margin. One
+/// glance across SMS, WhatsApp and AI; edit each on its own card / tab.
+class _ServicePricingCard extends ConsumerWidget {
+  const _ServicePricingCard();
 
   @override
-  ConsumerState<_SmsSendingCard> createState() => _SmsSendingCardState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sms = ref.watch(smsGatewayProvider);
+    final wa = ref.watch(whatsappAdminProvider);
+    final ai = ref.watch(aiGatewayProvider);
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Service pricing',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          const Text(
+            'Central defaults — what each channel costs us and charges a store, '
+            'per unit. Edit each on its provider card below (WhatsApp on its tab); '
+            'a store can carry a per-store override under Store setup → Costs.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
+          const SizedBox(height: 14),
+          _PricingHeaderRow(),
+          const Divider(height: 16),
+          _PricingRow(
+            icon: Icons.sms_outlined,
+            label: 'SMS',
+            unit: 'per part',
+            base: sms.valueOrNull?.gatewayBaseCost,
+            sell: sms.valueOrNull?.resellPrice,
+            loading: sms.isLoading,
+          ),
+          _PricingRow(
+            icon: Icons.chat_outlined,
+            label: 'WhatsApp',
+            unit: 'per message',
+            base: wa.valueOrNull?.centralBaseCost,
+            sell: wa.valueOrNull?.centralResellPrice,
+            loading: wa.isLoading,
+          ),
+          _PricingRow(
+            icon: Icons.auto_awesome_outlined,
+            label: 'AI',
+            unit: 'per action',
+            base: ai.valueOrNull?.baseCost,
+            sell: ai.valueOrNull?.sellPrice,
+            loading: ai.isLoading,
+          ),
+          const _PricingRow(
+            icon: Icons.email_outlined,
+            label: 'Email',
+            unit: 'set per store',
+            base: null,
+            sell: null,
+            loading: false,
+          ),
+          if (sms.valueOrNull != null) ...[
+            const Divider(height: 20),
+            Row(
+              children: [
+                const Icon(Icons.account_balance_wallet_outlined,
+                    size: 16, color: AppColors.charcoal500),
+                const SizedBox(width: 8),
+                Text('Minimum SMS wallet top-up',
+                    style: TextStyle(
+                        fontSize: 12.5, color: AppColors.charcoal600)),
+                const Spacer(),
+                Text('₵${sms.value!.minTopUpAmount.toStringAsFixed(2)}',
+                    style: AppTypography.mono(size: 13)),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
-class _SmsSendingCardState extends ConsumerState<_SmsSendingCard> {
-  final _senderId = TextEditingController();
-  bool _saving = false;
+class _PricingHeaderRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    TextStyle h() => const TextStyle(
+        fontSize: 10.5,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.4,
+        color: AppColors.charcoal400);
+    return Row(
+      children: [
+        const SizedBox(width: 26),
+        Expanded(flex: 3, child: Text('CHANNEL', style: h())),
+        Expanded(
+            flex: 2,
+            child: Text('BASE', style: h(), textAlign: TextAlign.right)),
+        Expanded(
+            flex: 2,
+            child: Text('SELL', style: h(), textAlign: TextAlign.right)),
+        Expanded(
+            flex: 2,
+            child: Text('MARGIN', style: h(), textAlign: TextAlign.right)),
+      ],
+    );
+  }
+}
+
+class _PricingRow extends StatelessWidget {
+  const _PricingRow({
+    required this.icon,
+    required this.label,
+    required this.unit,
+    required this.base,
+    required this.sell,
+    required this.loading,
+  });
+
+  final IconData icon;
+  final String label;
+  final String unit;
+  final double? base;
+  final double? sell;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    String money(double? v) => v == null ? '—' : '₵${v.toStringAsFixed(3)}';
+    final margin = (base != null && sell != null) ? sell! - base! : null;
+    final mono = AppTypography.mono(size: 12.5);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: AppColors.charcoal500),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600)),
+                Text(unit,
+                    style: const TextStyle(
+                        fontSize: 11, color: AppColors.charcoal400)),
+              ],
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: loading
+                ? const Align(
+                    alignment: Alignment.centerRight,
+                    child: SizedBox(
+                        height: 12,
+                        width: 12,
+                        child: CircularProgressIndicator(strokeWidth: 2)))
+                : Text(money(base),
+                    textAlign: TextAlign.right, style: mono),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(money(sell), textAlign: TextAlign.right, style: mono),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(
+              margin == null ? '—' : '₵${margin.toStringAsFixed(3)}',
+              textAlign: TextAlign.right,
+              style: mono.copyWith(
+                color: margin == null
+                    ? AppColors.charcoal400
+                    : (margin >= 0 ? AppColors.success : AppColors.danger),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// WALLET MODE — platform-wide (`platform_config/singleton.walletMode`).
+///
+/// `unified` (default): every metered channel (SMS, WhatsApp, email, AI)
+/// debits the one shared messaging wallet. `separate`: email and AI get their
+/// own wallet docs and top-ups; SMS + WhatsApp stay on the shared wallet.
+/// Flipping the mode only changes where NEW charges/top-ups route — existing
+/// balances stay where they are.
+class _WalletModeCard extends ConsumerWidget {
+  const _WalletModeCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(walletModeProvider);
+
+    Future<void> setMode(String next) async {
+      try {
+        await ref.read(systemRepositoryProvider).setWalletMode(next);
+        ref.invalidate(walletModeProvider);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(next == 'separate'
+                  ? 'Wallet mode: separate — email & AI now use their own wallets'
+                  : 'Wallet mode: unified — one shared wallet for everything')));
+        }
+      } on ApiException catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(e.message), backgroundColor: AppColors.danger));
+        }
+      }
+    }
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Wallet mode',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          const Text(
+            'Platform-wide. Unified = one shared wallet for every metered '
+            'service (today\'s behaviour). Separate = email and AI charge '
+            'their own wallets; SMS + WhatsApp stay on the shared one. '
+            'Existing balances are never moved.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
+          const SizedBox(height: 12),
+          mode.when(
+            loading: () => const LinearProgressIndicator(minHeight: 2),
+            error: (e, _) => Text('Could not load wallet mode: $e',
+                style: const TextStyle(color: AppColors.danger)),
+            data: (current) => SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                    value: 'unified',
+                    label: Text('Unified'),
+                    icon: Icon(Icons.account_balance_wallet_outlined)),
+                ButtonSegment(
+                    value: 'separate',
+                    label: Text('Separate'),
+                    icon: Icon(Icons.wallet_outlined)),
+              ],
+              selected: {current},
+              onSelectionChanged: (s) => setMode(s.first),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// PLATFORM AI PROVIDER — `platform_config/singleton.aiProviderKeys`.
+///
+/// The provider + key every AI feature (OCR customer import today) runs on,
+/// plus the platform-wide pricing: `sellPrice` is what one metered AI action
+/// charges a store's wallet (a per-store override lives on the Costs card),
+/// `baseCost` is what the platform roughly pays — shown as a live margin.
+class _AiGatewayCard extends ConsumerStatefulWidget {
+  const _AiGatewayCard();
+
+  @override
+  ConsumerState<_AiGatewayCard> createState() => _AiGatewayCardState();
+}
+
+class _AiGatewayCardState extends ConsumerState<_AiGatewayCard> {
+  static const _providers = ['OPENAI', 'ANTHROPIC', 'GEMINI'];
+
+  String? _provider;
+  final _apiKey = TextEditingController();
+  final _model = TextEditingController();
+  final _sellPrice = TextEditingController();
+  final _baseCost = TextEditingController();
   bool? _enabledOverride;
+  bool _obscure = true;
+  bool _saving = false;
+  bool _testing = false;
   bool _seeded = false;
+  _SectionStatus? _testResult;
 
   @override
   void dispose() {
-    _senderId.dispose();
+    _apiKey.dispose();
+    _model.dispose();
+    _sellPrice.dispose();
+    _baseCost.dispose();
+    super.dispose();
+  }
+
+  void _snack(String message, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(message),
+        backgroundColor: danger ? AppColors.danger : null));
+  }
+
+  Future<void> _save() async {
+    final key = _apiKey.text.trim();
+    double? parsePrice(TextEditingController c, String label) {
+      final t = c.text.trim();
+      if (t.isEmpty) return null;
+      final v = double.tryParse(t);
+      if (v == null || v < 0) {
+        _snack('Enter a valid $label', danger: true);
+        throw const FormatException();
+      }
+      return v;
+    }
+
+    double? sell;
+    double? base;
+    try {
+      sell = parsePrice(_sellPrice, 'sell price');
+      base = parsePrice(_baseCost, 'base cost');
+    } on FormatException {
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      await ref.read(systemRepositoryProvider).updateAiGateway(
+            provider: _provider,
+            isEnabled: _enabledOverride,
+            apiKey: key.isNotEmpty ? key : null,
+            model: _model.text.trim().isNotEmpty ? _model.text.trim() : null,
+            sellPrice: sell,
+            baseCost: base,
+          );
+      ref.invalidate(aiGatewayProvider);
+      ref.invalidate(messageCostsProvider);
+      _apiKey.clear();
+      _snack('AI provider saved');
+    } on ApiException catch (e) {
+      _snack(e.detailedMessage, danger: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _test() async {
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    try {
+      final r = await ref.read(systemRepositoryProvider).testAiGateway();
+      if (mounted) setState(() => _testResult = _testStatus(r));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = ref.watch(aiGatewayProvider);
+    config.whenData((c) {
+      if (!_seeded) {
+        _seeded = true;
+        _model.text = c.model;
+        _sellPrice.text = c.sellPrice > 0 ? c.sellPrice.toString() : '';
+        _baseCost.text = c.baseCost > 0 ? c.baseCost.toString() : '';
+      }
+    });
+    final saved = config.valueOrNull;
+    final enabled = _enabledOverride ?? saved?.isEnabled ?? false;
+    final margin = (double.tryParse(_sellPrice.text) ?? saved?.sellPrice ?? 0) -
+        (double.tryParse(_baseCost.text) ?? saved?.baseCost ?? 0);
+
+    return _KeySection(
+      title: 'AI provider',
+      description:
+          'The platform-wide provider + key behind AI features (OCR customer '
+          'import). The sell price is what one AI action charges a store\'s '
+          'wallet — a per-store override lives under Costs below.',
+      status: config.whenOrNull(
+        data: (c) => c.hasCredentials
+            ? _SectionStatus(
+                icon: c.isEnabled
+                    ? Icons.check_circle_rounded
+                    : Icons.pause_circle_outline_rounded,
+                color: c.isEnabled ? AppColors.success : AppColors.charcoal500,
+                label:
+                    '${c.provider} / ${c.model.isEmpty ? 'no model' : c.model}'
+                    ' (${c.apiKey ?? 'key saved'})'
+                    '${c.isEnabled ? '' : ' — disabled'}',
+              )
+            : const _SectionStatus(
+                icon: Icons.info_outline_rounded,
+                color: AppColors.charcoal500,
+                label: 'No AI credentials saved yet'),
+      ),
+      saving: _saving,
+      onTest: _test,
+      testing: _testing,
+      testResult: _testResult,
+      onSave: _save,
+      fields: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text('Enabled',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.charcoal700)),
+            ),
+            Switch(
+              value: enabled,
+              onChanged: (v) => setState(() => _enabledOverride = v),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const Text('Provider',
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 6),
+        InputDecorator(
+          decoration: InputDecoration(
+            isDense: true,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              isExpanded: true,
+              isDense: true,
+              value: _provider ??
+                  (_providers.contains(saved?.provider)
+                      ? saved?.provider
+                      : null),
+              hint: const Text('Select a provider'),
+              items: [
+                for (final p in _providers)
+                  DropdownMenuItem(value: p, child: Text(p)),
+              ],
+              onChanged: (v) => setState(() => _provider = v),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text('API key',
+            style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _apiKey,
+          obscureText: _obscure,
+          style: AppTypography.mono(size: 13),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: saved?.hasCredentials == true
+                ? 'Leave blank to keep the saved key'
+                : 'sk-…',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            suffixIcon: IconButton(
+              icon: Icon(
+                  _obscure
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 18),
+              onPressed: () => setState(() => _obscure = !_obscure),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        const Text('Model',
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _model,
+          style: AppTypography.mono(size: 13),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'e.g. gpt-4o-mini / claude-haiku-4-5 / gemini-2.0-flash',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: _aiPriceField(_sellPrice, 'Sell price (per action)'),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _aiPriceField(_baseCost, 'Base cost (per action)'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Margin: ₵${margin.toStringAsFixed(2)} per action',
+          style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: margin >= 0 ? AppColors.success : AppColors.danger),
+        ),
+      ],
+    );
+  }
+
+  Widget _aiPriceField(TextEditingController controller, String label) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: AppTypography.mono(size: 13),
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: '0 = free',
+            prefixText: '₵ ',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The PLATFORM (central) SMS gateway — `platform_config/singleton.smsGatewayKeys`.
+///
+/// Where the platform-wide ACTIVE PROVIDER (Hubtel or BMS) is chosen, and where
+/// both providers' central keys live. Every store sends through this unless it
+/// has set its own keys. Switching the active provider here is the "Hubtel is
+/// slow — move everyone to BMS" lever.
+class _PlatformSmsCard extends ConsumerStatefulWidget {
+  const _PlatformSmsCard();
+
+  @override
+  ConsumerState<_PlatformSmsCard> createState() => _PlatformSmsCardState();
+}
+
+
+class _PlatformSmsCardState extends ConsumerState<_PlatformSmsCard> {
+  final _hubtelClientId = TextEditingController();
+  final _hubtelClientSecret = TextEditingController();
+  final _bmsApiKey = TextEditingController();
+  // Central pricing (seeded once from the stored config, then editable).
+  final _baseCost = TextEditingController();
+  final _resell = TextEditingController();
+  final _minTopUp = TextEditingController();
+  bool _pricingSeeded = false;
+  bool _obscure = true;
+  bool _saving = false;
+  bool _testing = false;
+  bool? _enabledOverride;
+  String? _providerOverride;
+  _SectionStatus? _testResult;
+
+  @override
+  void dispose() {
+    _hubtelClientId.dispose();
+    _hubtelClientSecret.dispose();
+    _bmsApiKey.dispose();
+    _baseCost.dispose();
+    _resell.dispose();
+    _minTopUp.dispose();
     super.dispose();
   }
 
@@ -630,148 +1027,52 @@ class _SmsSendingCardState extends ConsumerState<_SmsSendingCard> {
     ));
   }
 
-  Future<void> _save(SmsConfig current) async {
-    final sender = _senderId.text.trim();
-    final enabled = _enabledOverride ?? current.tenantSmsEnabled;
-    final enabledChanged = enabled != current.tenantSmsEnabled;
-    final senderChanged = sender != (current.tenantSenderId ?? '');
-    if (!enabledChanged && !senderChanged) return;
-
+  Future<void> _save(SmsGateway current) async {
+    final provider = _providerOverride ?? current.provider;
+    final enabled = _enabledOverride ?? current.isEnabled;
+    final hubId = _hubtelClientId.text.trim();
+    final hubSecret = _hubtelClientSecret.text.trim();
+    final bmsKey = _bmsApiKey.text.trim();
+    final base = double.tryParse(_baseCost.text.trim());
+    final resell = double.tryParse(_resell.text.trim());
+    final minTop = double.tryParse(_minTopUp.text.trim());
+    if (_baseCost.text.trim().isNotEmpty && (base == null || base < 0)) {
+      _snack('Enter a valid base cost', danger: true);
+      return;
+    }
+    if (_resell.text.trim().isNotEmpty && (resell == null || resell < 0)) {
+      _snack('Enter a valid resell price', danger: true);
+      return;
+    }
+    if (_minTopUp.text.trim().isNotEmpty && (minTop == null || minTop < 0)) {
+      _snack('Enter a valid minimum top-up', danger: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
-      await ref.read(smsRepositoryProvider).updateSmsConfig(
-            isEnabled: enabledChanged ? enabled : null,
-            hubtelSenderId: senderChanged ? sender : null,
+      await ref.read(systemRepositoryProvider).updateSmsGateway(
+            provider: provider,
+            isEnabled: enabled,
+            hubtelClientId: hubId.isNotEmpty ? hubId : null,
+            hubtelClientSecret: hubSecret.isNotEmpty ? hubSecret : null,
+            bmsApiKey: bmsKey.isNotEmpty ? bmsKey : null,
+            gatewayBaseCost: base,
+            resellPrice: resell,
+            minTopUpAmount: minTop,
           );
+      ref.invalidate(smsGatewayProvider);
+      // Every store resolves its sending account through this gateway.
       ref.invalidate(smsConfigProvider);
-      setState(() => _enabledOverride = null);
-      _snack('SMS settings saved');
-    } on ApiException catch (e) {
-      _snack(e.detailedMessage, danger: true);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final config = ref.watch(smsConfigProvider);
-    final current = config.valueOrNull;
-
-    // Seed the sender field once from the server, then leave edits alone.
-    if (!_seeded && current != null) {
-      _senderId.text = current.tenantSenderId ?? '';
-      _seeded = true;
-    }
-    final enabled = _enabledOverride ?? (current?.tenantSmsEnabled ?? false);
-
-    return _KeySection(
-      title: 'SMS sending',
-      description:
-          'Whether this store can send SMS at all, and the name recipients see '
-          'as the sender. Shop owners cannot change either.',
-      status: config.whenOrNull(
-        data: (c) {
-          if (!c.platformSmsEnabled) {
-            return const _SectionStatus(
-              icon: Icons.error_outline_rounded,
-              color: AppColors.danger,
-              label: 'The platform SMS gateway is OFF — no store can send, '
-                  'whatever this switch says',
-            );
-          }
-          if (!c.tenantSmsEnabled) {
-            return const _SectionStatus(
-              icon: Icons.info_outline_rounded,
-              color: AppColors.charcoal500,
-              label: 'Sending is OFF for this store',
-            );
-          }
-          return _SectionStatus(
-            icon: Icons.check_circle_rounded,
-            color: AppColors.success,
-            label: 'Sending is ON — as “${c.hubtelSenderId ?? 'default'}”',
-          );
-        },
-      ),
-      saving: _saving,
-      onSave: current == null ? () {} : () => _save(current),
-      // Both fields are seeded from the server, so the default "leave blank to
-      // keep the saved value" note would be a lie: a blank sender ID clears the
-      // override back to the platform default.
-      footnote: null,
-      fields: [
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: enabled,
-          activeThumbColor: AppColors.brand500,
-          title: const Text('Enable SMS for this store',
-              style: TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: const Text(
-            'Campaigns and order alerts only send when this is on. Turn it on '
-            'once the sender ID is telco-approved and the wallet has credit.',
-            style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
-          ),
-          onChanged: current == null
-              ? null
-              : (v) => setState(() => _enabledOverride = v),
-        ),
-        const SizedBox(height: 10),
-        _KeyField(
-          controller: _senderId,
-          label: 'Sender ID (max 11 characters)',
-          hint: current?.hubtelSenderId ?? 'e.g. MyStore',
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Must be approved on the SMS gateway. An unapproved sender is accepted '
-          'by Hubtel and never delivered — the wallet still pays. Leave blank to '
-          'use the platform default.',
-          style: TextStyle(fontSize: 11.5, color: AppColors.charcoal400),
-        ),
-      ],
-    );
-  }
-}
-
-/// SMS — the tenant's own Hubtel account (overrides the central gateway when
-/// both keys are set; clearing falls back to central).
-class _HubtelKeysCard extends ConsumerStatefulWidget {
-  const _HubtelKeysCard();
-
-  @override
-  ConsumerState<_HubtelKeysCard> createState() => _HubtelKeysCardState();
-}
-
-class _HubtelKeysCardState extends ConsumerState<_HubtelKeysCard> {
-  final _clientId = TextEditingController();
-  final _clientSecret = TextEditingController();
-  bool _obscure = true;
-  bool _saving = false;
-  bool _testing = false;
-  _SectionStatus? _testResult;
-
-  @override
-  void dispose() {
-    _clientId.dispose();
-    _clientSecret.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final id = _clientId.text.trim();
-    final secret = _clientSecret.text.trim();
-    if (id.isEmpty && secret.isEmpty) return;
-    setState(() => _saving = true);
-    try {
-      await ref.read(smsRepositoryProvider).updateHubtelKeys(
-            clientId: id.isNotEmpty ? id : null,
-            clientSecret: secret.isNotEmpty ? secret : null,
-          );
-      ref.invalidate(smsConfigProvider);
-      _clientId.clear();
-      _clientSecret.clear();
-      _snack('Hubtel credentials saved');
+      // Central price feeds the message-costs card + the pricing overview.
+      ref.invalidate(messageCostsProvider);
+      _hubtelClientId.clear();
+      _hubtelClientSecret.clear();
+      _bmsApiKey.clear();
+      setState(() {
+        _enabledOverride = null;
+        _providerOverride = null;
+      });
+      _snack('Platform SMS gateway saved');
     } on ApiException catch (e) {
       _snack(e.detailedMessage, danger: true);
     } finally {
@@ -791,7 +1092,7 @@ class _HubtelKeysCardState extends ConsumerState<_HubtelKeysCard> {
       _testResult = null;
     });
     try {
-      final r = await ref.read(smsRepositoryProvider).testHubtelKeys(to.trim());
+      final r = await ref.read(systemRepositoryProvider).testSmsGateway(to.trim());
       if (mounted) setState(() => _testResult = _testStatus(r));
     } on ApiException catch (e) {
       if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
@@ -800,49 +1101,103 @@ class _HubtelKeysCardState extends ConsumerState<_HubtelKeysCard> {
     }
   }
 
-  void _snack(String message, {bool danger = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(message),
-        backgroundColor: danger ? AppColors.danger : null));
+  Widget _providerChip(String label, String value, String selected) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected == value,
+      onSelected: (_) => setState(() => _providerOverride = value),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final config = ref.watch(smsConfigProvider);
+    final gateway = ref.watch(smsGatewayProvider);
+    final current = gateway.valueOrNull;
+    final provider = _providerOverride ?? (current?.provider ?? 'HUBTEL');
+    final enabled = _enabledOverride ?? (current?.isEnabled ?? false);
+    if (!_pricingSeeded && current != null) {
+      _pricingSeeded = true;
+      _baseCost.text = current.gatewayBaseCost.toString();
+      _resell.text = current.resellPrice.toString();
+      _minTopUp.text = current.minTopUpAmount.toString();
+    }
+    final liveMargin = (double.tryParse(_resell.text) ?? 0) -
+        (double.tryParse(_baseCost.text) ?? 0);
+
     return _KeySection(
-      title: 'SMS — Hubtel',
+      title: 'Platform SMS gateway',
       description:
-          'This store\'s own Hubtel account for SMS sending. Both values must '
-          'be set to override the central gateway; clear them to fall back.',
-      status: config.whenOrNull(
-        data: (c) => c.tenantHasHubtelCredentials
-            ? _SectionStatus(
-                icon: Icons.check_circle_rounded,
-                color: AppColors.success,
-                label:
-                    'Using this store\'s own Hubtel account (${c.hubtelClientId ?? 'saved'})')
-            : c.hasHubtelCredentials
-                ? const _SectionStatus(
-                    icon: Icons.check_circle_rounded,
-                    color: AppColors.success,
-                    label: 'Using the central platform gateway')
-                : const _SectionStatus(
-                    icon: Icons.error_outline_rounded,
-                    color: AppColors.danger,
-                    label: 'No Hubtel credentials resolve yet'),
+          'The shared account every store sends through. Choose the active '
+          'provider here — switch to BMS when Hubtel is slow. Sender IDs are '
+          'per-store — set each on its SMS wallet page.',
+      status: gateway.whenOrNull(
+        data: (g) {
+          final name = g.isBms ? 'BMS' : 'Hubtel';
+          if (g.isLive) {
+            return _SectionStatus(
+              icon: Icons.check_circle_rounded,
+              color: AppColors.success,
+              label: 'Live — every store sends via $name',
+            );
+          }
+          if (g.activeHasCredentials) {
+            return _SectionStatus(
+              icon: Icons.info_outline_rounded,
+              color: AppColors.warning,
+              label: '$name keys are saved but the gateway is switched OFF',
+            );
+          }
+          return _SectionStatus(
+            icon: Icons.error_outline_rounded,
+            color: AppColors.danger,
+            label: 'No $name credentials — SMS is down for every central store',
+          );
+        },
       ),
       saving: _saving,
+      onSave: current == null ? () {} : () => _save(current),
       onTest: _test,
       testing: _testing,
       testResult: _testResult,
-      onSave: _save,
       fields: [
+        const Text('Active provider',
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 8),
+        Row(children: [
+          _providerChip('Hubtel', 'HUBTEL', provider),
+          const SizedBox(width: 8),
+          _providerChip('BMS', 'BMS', provider),
+        ]),
+        const SizedBox(height: 12),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: enabled,
+          activeThumbColor: AppColors.brand500,
+          title: const Text('Gateway enabled',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: const Text(
+            'Off means no store can send through the central gateway, even with keys on file.',
+            style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+          ),
+          onChanged: (v) => setState(() => _enabledOverride = v),
+        ),
+        const Divider(height: 24),
+        const Text('Hubtel',
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 10),
         _KeyField(
-            controller: _clientId, label: 'Client ID', hint: 'Hubtel client id'),
+            controller: _hubtelClientId,
+            label: 'Client ID',
+            hint: current?.hubtelClientId ?? 'Hubtel client id'),
         const SizedBox(height: 14),
         _KeyField(
-          controller: _clientSecret,
+          controller: _hubtelClientSecret,
           label: 'Client secret',
           hint: 'Hubtel client secret',
           obscure: _obscure,
@@ -853,139 +1208,81 @@ class _HubtelKeysCardState extends ConsumerState<_HubtelKeysCard> {
             onPressed: () => setState(() => _obscure = !_obscure),
           ),
         ),
-      ],
-    );
-  }
-}
-
-/// Payments — the tenant's own Paystack keys for storefront order payments.
-class _PaystackKeysCard extends ConsumerStatefulWidget {
-  const _PaystackKeysCard();
-
-  @override
-  ConsumerState<_PaystackKeysCard> createState() => _PaystackKeysCardState();
-}
-
-class _PaystackKeysCardState extends ConsumerState<_PaystackKeysCard> {
-  final _publicKey = TextEditingController();
-  final _secretKey = TextEditingController();
-  bool _obscure = true;
-  bool _saving = false;
-  bool _testing = false;
-  _SectionStatus? _testResult;
-
-  @override
-  void dispose() {
-    _publicKey.dispose();
-    _secretKey.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final pub = _publicKey.text.trim();
-    final sec = _secretKey.text.trim();
-    if (pub.isEmpty && sec.isEmpty) return;
-    setState(() => _saving = true);
-    try {
-      await ref.read(smsRepositoryProvider).updatePaystackKeys(
-            publicKey: pub.isNotEmpty ? pub : null,
-            secretKey: sec.isNotEmpty ? sec : null,
-          );
-      ref.invalidate(smsConfigProvider);
-      _publicKey.clear();
-      _secretKey.clear();
-      _snack('Paystack keys saved');
-    } on ApiException catch (e) {
-      _snack(e.detailedMessage, danger: true);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _test() async {
-    setState(() {
-      _testing = true;
-      _testResult = null;
-    });
-    try {
-      final r = await ref.read(smsRepositoryProvider).testPaystackKeys();
-      if (mounted) setState(() => _testResult = _testStatus(r));
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
-    } finally {
-      if (mounted) setState(() => _testing = false);
-    }
-  }
-
-  void _snack(String message, {bool danger = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(message),
-        backgroundColor: danger ? AppColors.danger : null));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final config = ref.watch(smsConfigProvider);
-    return _KeySection(
-      title: 'Payments — Paystack',
-      description:
-          'This store\'s own Paystack keys for storefront order payments. '
-          'Leave blank to route through the platform gateway.',
-      // Keys and mode are separate. A store that chose the platform gateway keeps
-      // its own keys on file legitimately — reporting "No Paystack keys resolve
-      // yet" there is just wrong, and used to push people into re-saving keys,
-      // which is the action that reverted their mode. Say which of the two is
-      // actually missing.
-      status: config.whenOrNull(
-        data: (c) {
-          if (c.onlinePaymentsReady) {
-            return _SectionStatus(
-              icon: Icons.check_circle_rounded,
-              color: AppColors.success,
-              label: c.onlinePaymentsOwnKeys
-                  ? 'Configured — using this store\'s own Paystack keys'
-                  : 'Configured — using the platform gateway',
-            );
-          }
-          if (c.hasOwnPaystackKeys) {
-            // Keys are saved but the store collects centrally, and the central
-            // gateway itself isn't configured — that's the thing to fix.
-            return const _SectionStatus(
-              icon: Icons.info_outline_rounded,
-              color: AppColors.warning,
-              label: 'Keys saved but unused — this store collects through the '
-                  'platform gateway, which has no keys yet',
-            );
-          }
-          return const _SectionStatus(
-            icon: Icons.error_outline_rounded,
-            color: AppColors.danger,
-            label: 'No Paystack keys resolve yet',
-          );
-        },
-      ),
-      saving: _saving,
-      onTest: _test,
-      testing: _testing,
-      testResult: _testResult,
-      onSave: _save,
-      fields: [
+        const Divider(height: 24),
+        const Text('BMS (mNotify)',
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 10),
         _KeyField(
-            controller: _publicKey,
-            label: 'Public key',
-            hint: 'pk_live_… or pk_test_…'),
+            controller: _bmsApiKey,
+            label: 'API key',
+            hint: current?.bmsApiKey ?? 'BMS / mNotify API key'),
+        const Divider(height: 24),
+        const Text('Pricing (GHS per SMS part)',
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 4),
+        const Text(
+          "The default charge every store's wallet sees — a per-store override "
+          'on Store setup → Costs can replace it.',
+          style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _priceField(
+                  _baseCost, 'Base cost', 'what we pay', () => setState(() {})),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _priceField(_resell, 'Resell price', 'what stores pay',
+                  () => setState(() {})),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Margin: ₵${liveMargin.toStringAsFixed(3)} per part',
+          style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: liveMargin >= 0 ? AppColors.success : AppColors.danger),
+        ),
         const SizedBox(height: 14),
-        _KeyField(
-          controller: _secretKey,
-          label: 'Secret key',
-          hint: 'sk_live_… or sk_test_…',
-          obscure: _obscure,
-          trailing: IconButton(
-            icon: Icon(_obscure
-                ? Icons.visibility_rounded
-                : Icons.visibility_off_rounded),
-            onPressed: () => setState(() => _obscure = !_obscure),
+        SizedBox(
+          width: 200,
+          child: _priceField(_minTopUp, 'Minimum top-up (GHS)', 'e.g. 10', null),
+        ),
+      ],
+    );
+  }
+
+  Widget _priceField(TextEditingController c, String label, String hint,
+      VoidCallback? onChanged) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.charcoal700)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: c,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: AppTypography.mono(size: 13),
+          onChanged: onChanged == null ? null : (_) => onChanged(),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: hint,
+            prefixText: '₵ ',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
         ),
       ],
@@ -993,297 +1290,6 @@ class _PaystackKeysCardState extends ConsumerState<_PaystackKeysCard> {
   }
 }
 
-/// WHERE THIS STORE'S MONEY IS COLLECTED — its own Paystack account, or
-/// GoFoodBase's central gateway (which is what makes Automatic Payouts possible).
-///
-/// This used to live on the shop owner's Settings → Payments page. It moved here
-/// because it decides whose bank account the takings land in, and choosing CENTRAL
-/// while the platform gateway has no keys takes the store's checkout down entirely.
-/// `PUT /api/payment-settings/keys` is SYSTEM_ADMIN-gated to match, so this is a
-/// real restriction and not just a hidden button.
-class _PaymentAccountCard extends ConsumerStatefulWidget {
-  const _PaymentAccountCard();
-
-  @override
-  ConsumerState<_PaymentAccountCard> createState() => _PaymentAccountCardState();
-}
-
-class _PaymentAccountCardState extends ConsumerState<_PaymentAccountCard> {
-  String? _mode; // null = follow the server
-  bool _saving = false;
-
-  void _snack(String msg, {bool danger = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(msg),
-      backgroundColor: danger ? AppColors.danger : null,
-    ));
-  }
-
-  Future<void> _save(String mode) async {
-    setState(() => _saving = true);
-    try {
-      // Keys are omitted — this only moves the store between accounts; its own
-      // keys (if any) stay on file untouched.
-      await ref.read(paymentConfigRepositoryProvider).setMode(mode: mode);
-      ref.invalidate(smsConfigProvider);
-      ref.invalidate(paymentSettingsProvider);
-      setState(() => _mode = null);
-      _snack(mode == 'CENTRAL'
-          ? "Now collecting through GoFoodBase's account"
-          : "Now collecting into the store's own Paystack account");
-    } on ApiException catch (e) {
-      // The server refuses CENTRAL when the platform gateway can't collect —
-      // surface exactly why rather than a generic failure.
-      _snack(e.detailedMessage, danger: true);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cfg = ref.watch(smsConfigProvider);
-    final gateway = ref.watch(paystackGatewayProvider);
-    final serverMode =
-        (cfg.valueOrNull?.onlinePaymentsOwnKeys ?? false) ? 'OWN' : 'CENTRAL';
-    final mode = _mode ?? serverMode;
-    final g = gateway.valueOrNull;
-    final gatewayLive = g?.isLive ?? false;
-    final gatewayTestKeys = g?.isTestMode ?? false;
-    final hasOwnKeys = cfg.valueOrNull?.hasOwnPaystackKeys ?? false;
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Payment account', style: AppTypography.display(size: 17)),
-          const SizedBox(height: 4),
-          const Text(
-            "Where this store's online payments are collected. Shop owners cannot "
-            'change this.',
-            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
-          ),
-          const SizedBox(height: 12),
-          _AccountOption(
-            value: 'CENTRAL',
-            selected: mode == 'CENTRAL',
-            enabled: gatewayLive,
-            title: "Use GoFoodBase's account",
-            subtitle: gatewayLive
-                ? 'We collect the money and pay it out to the shop’s mobile-money '
-                    'account on a schedule (Automatic payouts).'
-                : gatewayTestKeys
-                    ? 'Unavailable — the platform gateway holds Paystack TEST keys. '
-                        'This store could not take a real payment. Add live keys below.'
-                    : 'Unavailable — set up the Platform Paystack gateway below first. '
-                        'Switching now would stop this store taking online payments.',
-            onTap: () => setState(() => _mode = 'CENTRAL'),
-          ),
-          const SizedBox(height: 10),
-          _AccountOption(
-            value: 'OWN',
-            selected: mode == 'OWN',
-            enabled: hasOwnKeys,
-            title: "Use the store's own Paystack account",
-            subtitle: hasOwnKeys
-                ? 'Money lands directly in the shop’s Paystack account. No payout needed.'
-                : 'Unavailable — no Paystack keys on file for this store (add them above).',
-            onTap: () => setState(() => _mode = 'OWN'),
-          ),
-          const SizedBox(height: 14),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: (_saving || mode == serverMode) ? null : () => _save(mode),
-              child: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('Save payment account'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AccountOption extends StatelessWidget {
-  const _AccountOption({
-    required this.value,
-    required this.selected,
-    required this.enabled,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final String value;
-  final bool selected;
-  final bool enabled;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: enabled ? 1 : 0.55,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: enabled ? onTap : null,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.brand500.withValues(alpha: 0.06) : null,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? AppColors.brand500 : AppColors.charcoal200,
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                selected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_off_rounded,
-                color: selected ? AppColors.brand500 : AppColors.charcoal400,
-                size: 20,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text(subtitle,
-                        style: const TextStyle(
-                            fontSize: 12, color: AppColors.charcoal500)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The ONLINE PROCESSING FEE — platform revenue.
-///
-/// A percentage added to the CUSTOMER's bill at checkout, on top of the cart. It is
-/// not the shop's money, so it is not the shop's to set: it moved off the owner's
-/// Settings → Payments page. The server rejects the field from a non-admin rather
-/// than silently ignoring it.
-class _ProcessingFeeCard extends ConsumerStatefulWidget {
-  const _ProcessingFeeCard();
-
-  @override
-  ConsumerState<_ProcessingFeeCard> createState() => _ProcessingFeeCardState();
-}
-
-class _ProcessingFeeCardState extends ConsumerState<_ProcessingFeeCard> {
-  final _fee = TextEditingController();
-  bool _saving = false;
-  bool _seeded = false;
-
-  @override
-  void dispose() {
-    _fee.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final fee = double.tryParse(_fee.text.trim());
-    if (fee == null || fee < 0 || fee > 100) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Enter a fee between 0 and 100.'),
-        backgroundColor: AppColors.danger,
-      ));
-      return;
-    }
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(paymentConfigRepositoryProvider)
-          .update(onlineProcessingFeePercent: fee);
-      ref.invalidate(paymentSettingsProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Processing fee saved')));
-      }
-    } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e.detailedMessage),
-          backgroundColor: AppColors.danger,
-        ));
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final settings = ref.watch(paymentSettingsProvider);
-    // Seed the field once from the server, then leave the user's edits alone.
-    final current = settings.valueOrNull;
-    if (!_seeded && current != null) {
-      _fee.text = current.onlineProcessingFeePercent.toString();
-      _seeded = true;
-    }
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Online processing fee', style: AppTypography.display(size: 17)),
-          const SizedBox(height: 4),
-          const Text(
-            'Added to the customer’s bill at checkout, on top of the cart, when they '
-            'pay online. This is platform revenue — shop owners cannot change it.',
-            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _fee,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Processing fee (%)',
-              helperText: 'e.g. 1 for 1%. Use 0 for no fee.',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('Save fee'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// The PLATFORM (central) Paystack gateway — `platform_config/singleton`.
 ///
@@ -1301,6 +1307,7 @@ class _PlatformPaystackCard extends ConsumerStatefulWidget {
   ConsumerState<_PlatformPaystackCard> createState() =>
       _PlatformPaystackCardState();
 }
+
 
 class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
   final _publicKey = TextEditingController();
@@ -1471,82 +1478,46 @@ class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
   }
 }
 
-/// The PLATFORM (central) SMS gateway — `platform_config/singleton.smsGatewayKeys`.
-///
-/// Where the platform-wide ACTIVE PROVIDER (Hubtel or BMS) is chosen, and where
-/// both providers' central keys live. Every store sends through this unless it
-/// has set its own keys. Switching the active provider here is the "Hubtel is
-/// slow — move everyone to BMS" lever.
-class _PlatformSmsCard extends ConsumerStatefulWidget {
-  const _PlatformSmsCard();
+
+/// SMS — the tenant's own Hubtel account (overrides the central gateway when
+/// both keys are set; clearing falls back to central).
+class _HubtelKeysCard extends ConsumerStatefulWidget {
+  const _HubtelKeysCard();
 
   @override
-  ConsumerState<_PlatformSmsCard> createState() => _PlatformSmsCardState();
+  ConsumerState<_HubtelKeysCard> createState() => _HubtelKeysCardState();
 }
 
-class _PlatformSmsCardState extends ConsumerState<_PlatformSmsCard> {
-  final _hubtelClientId = TextEditingController();
-  final _hubtelClientSecret = TextEditingController();
-  final _hubtelSenderId = TextEditingController();
-  final _bmsApiKey = TextEditingController();
-  final _bmsSenderId = TextEditingController();
+
+class _HubtelKeysCardState extends ConsumerState<_HubtelKeysCard> {
+  final _clientId = TextEditingController();
+  final _clientSecret = TextEditingController();
   bool _obscure = true;
   bool _saving = false;
   bool _testing = false;
-  bool? _enabledOverride;
-  String? _providerOverride;
   _SectionStatus? _testResult;
 
   @override
   void dispose() {
-    _hubtelClientId.dispose();
-    _hubtelClientSecret.dispose();
-    _hubtelSenderId.dispose();
-    _bmsApiKey.dispose();
-    _bmsSenderId.dispose();
+    _clientId.dispose();
+    _clientSecret.dispose();
     super.dispose();
   }
 
-  void _snack(String msg, {bool danger = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(msg),
-      backgroundColor: danger ? AppColors.danger : null,
-    ));
-  }
-
-  Future<void> _save(SmsGateway current) async {
-    final provider = _providerOverride ?? current.provider;
-    final enabled = _enabledOverride ?? current.isEnabled;
-    final hubId = _hubtelClientId.text.trim();
-    final hubSecret = _hubtelClientSecret.text.trim();
-    final hubSender = _hubtelSenderId.text.trim();
-    final bmsKey = _bmsApiKey.text.trim();
-    final bmsSender = _bmsSenderId.text.trim();
+  Future<void> _save() async {
+    final id = _clientId.text.trim();
+    final secret = _clientSecret.text.trim();
+    if (id.isEmpty && secret.isEmpty) return;
     setState(() => _saving = true);
     try {
-      await ref.read(systemRepositoryProvider).updateSmsGateway(
-            provider: provider,
-            isEnabled: enabled,
-            hubtelClientId: hubId.isNotEmpty ? hubId : null,
-            hubtelClientSecret: hubSecret.isNotEmpty ? hubSecret : null,
-            hubtelSenderId: hubSender.isNotEmpty ? hubSender : null,
-            bmsApiKey: bmsKey.isNotEmpty ? bmsKey : null,
-            bmsSenderId: bmsSender.isNotEmpty ? bmsSender : null,
+      await ref.read(smsRepositoryProvider).updateHubtelKeys(
+            clientId: id.isNotEmpty ? id : null,
+            clientSecret: secret.isNotEmpty ? secret : null,
           );
-      ref.invalidate(smsGatewayProvider);
-      // Every store resolves its sending account through this gateway.
       ref.invalidate(smsConfigProvider);
-      _hubtelClientId.clear();
-      _hubtelClientSecret.clear();
-      _hubtelSenderId.clear();
-      _bmsApiKey.clear();
-      _bmsSenderId.clear();
-      setState(() {
-        _enabledOverride = null;
-        _providerOverride = null;
-      });
-      _snack('Platform SMS gateway saved');
+      _clientId.clear();
+      _clientSecret.clear();
+      _snack('Hubtel credentials saved');
     } on ApiException catch (e) {
       _snack(e.detailedMessage, danger: true);
     } finally {
@@ -1566,7 +1537,7 @@ class _PlatformSmsCardState extends ConsumerState<_PlatformSmsCard> {
       _testResult = null;
     });
     try {
-      final r = await ref.read(systemRepositoryProvider).testSmsGateway(to.trim());
+      final r = await ref.read(smsRepositoryProvider).testHubtelKeys(to.trim());
       if (mounted) setState(() => _testResult = _testStatus(r));
     } on ApiException catch (e) {
       if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
@@ -1575,99 +1546,49 @@ class _PlatformSmsCardState extends ConsumerState<_PlatformSmsCard> {
     }
   }
 
-  Widget _providerChip(String label, String value, String selected) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected == value,
-      onSelected: (_) => setState(() => _providerOverride = value),
-    );
+  void _snack(String message, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(message),
+        backgroundColor: danger ? AppColors.danger : null));
   }
 
   @override
   Widget build(BuildContext context) {
-    final gateway = ref.watch(smsGatewayProvider);
-    final current = gateway.valueOrNull;
-    final provider = _providerOverride ?? (current?.provider ?? 'HUBTEL');
-    final enabled = _enabledOverride ?? (current?.isEnabled ?? false);
-
+    final config = ref.watch(smsConfigProvider);
     return _KeySection(
-      title: 'Platform SMS gateway',
+      title: 'SMS — Hubtel',
       description:
-          'The account every store sends through unless it sets its own keys. '
-          'Choose the active provider here — switch to BMS when Hubtel is slow.',
-      status: gateway.whenOrNull(
-        data: (g) {
-          final name = g.isBms ? 'BMS' : 'Hubtel';
-          if (g.isLive) {
-            return _SectionStatus(
-              icon: Icons.check_circle_rounded,
-              color: AppColors.success,
-              label: 'Live — every store sends via $name',
-            );
-          }
-          if (g.activeHasCredentials) {
-            return _SectionStatus(
-              icon: Icons.info_outline_rounded,
-              color: AppColors.warning,
-              label: '$name keys are saved but the gateway is switched OFF',
-            );
-          }
-          return _SectionStatus(
-            icon: Icons.error_outline_rounded,
-            color: AppColors.danger,
-            label: 'No $name credentials — SMS is down for every central store',
-          );
-        },
+          'This store\'s own Hubtel account for SMS sending. Both values must '
+          'be set to override the central gateway; clear them to fall back.',
+      status: config.whenOrNull(
+        data: (c) => c.tenantHasHubtelCredentials
+            ? _SectionStatus(
+                icon: Icons.check_circle_rounded,
+                color: AppColors.success,
+                label:
+                    'Using this store\'s own Hubtel account (${c.hubtelClientId ?? 'saved'})')
+            : c.hasHubtelCredentials
+                ? const _SectionStatus(
+                    icon: Icons.check_circle_rounded,
+                    color: AppColors.success,
+                    label: 'Using the central platform gateway')
+                : const _SectionStatus(
+                    icon: Icons.error_outline_rounded,
+                    color: AppColors.danger,
+                    label: 'No Hubtel credentials resolve yet'),
       ),
       saving: _saving,
-      onSave: current == null ? () {} : () => _save(current),
       onTest: _test,
       testing: _testing,
       testResult: _testResult,
+      onSave: _save,
       fields: [
-        const Text('Active provider',
-            style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.charcoal700)),
-        const SizedBox(height: 8),
-        Row(children: [
-          _providerChip('Hubtel', 'HUBTEL', provider),
-          const SizedBox(width: 8),
-          _providerChip('BMS', 'BMS', provider),
-        ]),
-        const SizedBox(height: 12),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: enabled,
-          activeThumbColor: AppColors.brand500,
-          title: const Text('Gateway enabled',
-              style: TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: const Text(
-            'Off means no store can send through the central gateway, even with keys on file.',
-            style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
-          ),
-          onChanged: (v) => setState(() => _enabledOverride = v),
-        ),
-        const Divider(height: 24),
-        const Text('Hubtel',
-            style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: AppColors.charcoal700)),
-        const SizedBox(height: 10),
         _KeyField(
-            controller: _hubtelSenderId,
-            label: 'Sender ID (max 11 characters)',
-            hint: current?.hubtelSenderId ?? 'GoFoodBase'),
+            controller: _clientId, label: 'Client ID', hint: 'Hubtel client id'),
         const SizedBox(height: 14),
         _KeyField(
-            controller: _hubtelClientId,
-            label: 'Client ID',
-            hint: current?.hubtelClientId ?? 'Hubtel client id'),
-        const SizedBox(height: 14),
-        _KeyField(
-          controller: _hubtelClientSecret,
+          controller: _clientSecret,
           label: 'Client secret',
           hint: 'Hubtel client secret',
           obscure: _obscure,
@@ -1678,23 +1599,441 @@ class _PlatformSmsCardState extends ConsumerState<_PlatformSmsCard> {
             onPressed: () => setState(() => _obscure = !_obscure),
           ),
         ),
-        const Divider(height: 24),
-        const Text('BMS (mNotify)',
-            style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: AppColors.charcoal700)),
-        const SizedBox(height: 10),
+      ],
+    );
+  }
+}
+
+
+/// Payments — the tenant's own Paystack keys for storefront order payments.
+class _PaystackKeysCard extends ConsumerStatefulWidget {
+  const _PaystackKeysCard();
+
+  @override
+  ConsumerState<_PaystackKeysCard> createState() => _PaystackKeysCardState();
+}
+
+
+class _PaystackKeysCardState extends ConsumerState<_PaystackKeysCard> {
+  final _publicKey = TextEditingController();
+  final _secretKey = TextEditingController();
+  bool _obscure = true;
+  bool _saving = false;
+  bool _testing = false;
+  _SectionStatus? _testResult;
+
+  @override
+  void dispose() {
+    _publicKey.dispose();
+    _secretKey.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final pub = _publicKey.text.trim();
+    final sec = _secretKey.text.trim();
+    if (pub.isEmpty && sec.isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(smsRepositoryProvider).updatePaystackKeys(
+            publicKey: pub.isNotEmpty ? pub : null,
+            secretKey: sec.isNotEmpty ? sec : null,
+          );
+      ref.invalidate(smsConfigProvider);
+      _publicKey.clear();
+      _secretKey.clear();
+      _snack('Paystack keys saved');
+    } on ApiException catch (e) {
+      _snack(e.detailedMessage, danger: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _test() async {
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    try {
+      final r = await ref.read(smsRepositoryProvider).testPaystackKeys();
+      if (mounted) setState(() => _testResult = _testStatus(r));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _testResult = _testError(e.detailedMessage));
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  void _snack(String message, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(message),
+        backgroundColor: danger ? AppColors.danger : null));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = ref.watch(smsConfigProvider);
+    return _KeySection(
+      title: 'Payments — Paystack',
+      description:
+          'This store\'s own Paystack keys for storefront order payments. '
+          'Leave blank to route through the platform gateway.',
+      // Keys and mode are separate. A store that chose the platform gateway keeps
+      // its own keys on file legitimately — reporting "No Paystack keys resolve
+      // yet" there is just wrong, and used to push people into re-saving keys,
+      // which is the action that reverted their mode. Say which of the two is
+      // actually missing.
+      status: config.whenOrNull(
+        data: (c) {
+          if (c.onlinePaymentsReady) {
+            return _SectionStatus(
+              icon: Icons.check_circle_rounded,
+              color: AppColors.success,
+              label: c.onlinePaymentsOwnKeys
+                  ? 'Configured — using this store\'s own Paystack keys'
+                  : 'Configured — using the platform gateway',
+            );
+          }
+          if (c.hasOwnPaystackKeys) {
+            // Keys are saved but the store collects centrally, and the central
+            // gateway itself isn't configured — that's the thing to fix.
+            return const _SectionStatus(
+              icon: Icons.info_outline_rounded,
+              color: AppColors.warning,
+              label: 'Keys saved but unused — this store collects through the '
+                  'platform gateway, which has no keys yet',
+            );
+          }
+          return const _SectionStatus(
+            icon: Icons.error_outline_rounded,
+            color: AppColors.danger,
+            label: 'No Paystack keys resolve yet',
+          );
+        },
+      ),
+      saving: _saving,
+      onTest: _test,
+      testing: _testing,
+      testResult: _testResult,
+      onSave: _save,
+      fields: [
         _KeyField(
-            controller: _bmsSenderId,
-            label: 'Sender ID (max 11 characters)',
-            hint: current?.bmsSenderId ?? 'GoFoodBase'),
+            controller: _publicKey,
+            label: 'Public key',
+            hint: 'pk_live_… or pk_test_…'),
         const SizedBox(height: 14),
         _KeyField(
-            controller: _bmsApiKey,
-            label: 'API key',
-            hint: current?.bmsApiKey ?? 'BMS / mNotify API key'),
+          controller: _secretKey,
+          label: 'Secret key',
+          hint: 'sk_live_… or sk_test_…',
+          obscure: _obscure,
+          trailing: IconButton(
+            icon: Icon(_obscure
+                ? Icons.visibility_rounded
+                : Icons.visibility_off_rounded),
+            onPressed: () => setState(() => _obscure = !_obscure),
+          ),
+        ),
       ],
+    );
+  }
+}
+
+
+/// WHERE THIS STORE'S MONEY IS COLLECTED — its own Paystack account, or
+/// GoFoodBase's central gateway (which is what makes Automatic Payouts possible).
+///
+/// This used to live on the shop owner's Settings → Payments page. It moved here
+/// because it decides whose bank account the takings land in, and choosing CENTRAL
+/// while the platform gateway has no keys takes the store's checkout down entirely.
+/// `PUT /api/payment-settings/keys` is SYSTEM_ADMIN-gated to match, so this is a
+/// real restriction and not just a hidden button.
+class _PaymentAccountCard extends ConsumerStatefulWidget {
+  const _PaymentAccountCard();
+
+  @override
+  ConsumerState<_PaymentAccountCard> createState() => _PaymentAccountCardState();
+}
+
+
+class _PaymentAccountCardState extends ConsumerState<_PaymentAccountCard> {
+  String? _mode; // null = follow the server
+  bool _saving = false;
+
+  void _snack(String msg, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: danger ? AppColors.danger : null,
+    ));
+  }
+
+  Future<void> _save(String mode) async {
+    setState(() => _saving = true);
+    try {
+      // Keys are omitted — this only moves the store between accounts; its own
+      // keys (if any) stay on file untouched.
+      await ref.read(paymentConfigRepositoryProvider).setMode(mode: mode);
+      ref.invalidate(smsConfigProvider);
+      ref.invalidate(paymentSettingsProvider);
+      setState(() => _mode = null);
+      _snack(mode == 'CENTRAL'
+          ? "Now collecting through GoFoodBase's account"
+          : "Now collecting into the store's own Paystack account");
+    } on ApiException catch (e) {
+      // The server refuses CENTRAL when the platform gateway can't collect —
+      // surface exactly why rather than a generic failure.
+      _snack(e.detailedMessage, danger: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = ref.watch(smsConfigProvider);
+    final gateway = ref.watch(paystackGatewayProvider);
+    final serverMode =
+        (cfg.valueOrNull?.onlinePaymentsOwnKeys ?? false) ? 'OWN' : 'CENTRAL';
+    final mode = _mode ?? serverMode;
+    final g = gateway.valueOrNull;
+    final gatewayLive = g?.isLive ?? false;
+    final gatewayTestKeys = g?.isTestMode ?? false;
+    final hasOwnKeys = cfg.valueOrNull?.hasOwnPaystackKeys ?? false;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Payment account', style: AppTypography.display(size: 17)),
+          const SizedBox(height: 4),
+          const Text(
+            "Where this store's online payments are collected. Shop owners cannot "
+            'change this.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
+          const SizedBox(height: 12),
+          _AccountOption(
+            value: 'CENTRAL',
+            selected: mode == 'CENTRAL',
+            enabled: gatewayLive,
+            title: "Use GoFoodBase's account",
+            subtitle: gatewayLive
+                ? 'We collect the money and pay it out to the shop’s mobile-money '
+                    'account on a schedule (Automatic payouts).'
+                : gatewayTestKeys
+                    ? 'Unavailable — the platform gateway holds Paystack TEST keys. '
+                        'This store could not take a real payment. Add live keys below.'
+                    : 'Unavailable — set up the Platform Paystack gateway below first. '
+                        'Switching now would stop this store taking online payments.',
+            onTap: () => setState(() => _mode = 'CENTRAL'),
+          ),
+          const SizedBox(height: 10),
+          _AccountOption(
+            value: 'OWN',
+            selected: mode == 'OWN',
+            enabled: hasOwnKeys,
+            title: "Use the store's own Paystack account",
+            subtitle: hasOwnKeys
+                ? 'Money lands directly in the shop’s Paystack account. No payout needed.'
+                : 'Unavailable — no Paystack keys on file for this store (add them above).',
+            onTap: () => setState(() => _mode = 'OWN'),
+          ),
+          const SizedBox(height: 14),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              onPressed: (_saving || mode == serverMode) ? null : () => _save(mode),
+              child: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Save payment account'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// The ONLINE PROCESSING FEE — platform revenue.
+///
+/// A percentage added to the CUSTOMER's bill at checkout, on top of the cart. It is
+/// not the shop's money, so it is not the shop's to set: it moved off the owner's
+/// Settings → Payments page. The server rejects the field from a non-admin rather
+/// than silently ignoring it.
+class _ProcessingFeeCard extends ConsumerStatefulWidget {
+  const _ProcessingFeeCard();
+
+  @override
+  ConsumerState<_ProcessingFeeCard> createState() => _ProcessingFeeCardState();
+}
+
+
+class _ProcessingFeeCardState extends ConsumerState<_ProcessingFeeCard> {
+  final _fee = TextEditingController();
+  bool _saving = false;
+  bool _seeded = false;
+
+  @override
+  void dispose() {
+    _fee.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final fee = double.tryParse(_fee.text.trim());
+    if (fee == null || fee < 0 || fee > 100) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Enter a fee between 0 and 100.'),
+        backgroundColor: AppColors.danger,
+      ));
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(paymentConfigRepositoryProvider)
+          .update(onlineProcessingFeePercent: fee);
+      ref.invalidate(paymentSettingsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Processing fee saved')));
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.detailedMessage),
+          backgroundColor: AppColors.danger,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(paymentSettingsProvider);
+    // Seed the field once from the server, then leave the user's edits alone.
+    final current = settings.valueOrNull;
+    if (!_seeded && current != null) {
+      _fee.text = current.onlineProcessingFeePercent.toString();
+      _seeded = true;
+    }
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Online processing fee', style: AppTypography.display(size: 17)),
+          const SizedBox(height: 4),
+          const Text(
+            'Added to the customer’s bill at checkout, on top of the cart, when they '
+            'pay online. This is platform revenue — shop owners cannot change it.',
+            style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _fee,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Processing fee (%)',
+              helperText: 'e.g. 1 for 1%. Use 0 for no fee.',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Save fee'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+class _AccountOption extends StatelessWidget {
+  const _AccountOption({
+    required this.value,
+    required this.selected,
+    required this.enabled,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final String value;
+  final bool selected;
+  final bool enabled;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: enabled ? 1 : 0.55,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: enabled ? onTap : null,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.brand500.withValues(alpha: 0.06) : null,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? AppColors.brand500 : AppColors.charcoal200,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                color: selected ? AppColors.brand500 : AppColors.charcoal400,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(subtitle,
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.charcoal500)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1906,6 +2245,7 @@ class _BmsKeysCardState extends ConsumerState<_BmsKeysCard> {
     );
   }
 }
+
 
 /// A labelled group of console cards: a small overline + hairline rule, then the
 /// cards. Turns the long flat stack into a few short, scannable sections.
@@ -2283,7 +2623,6 @@ class _KeySection extends StatelessWidget {
     this.onTest,
     this.testing = false,
     this.testResult,
-    this.footnote = 'Leave blank to keep the saved values.',
   });
 
   final String title;
@@ -2292,11 +2631,6 @@ class _KeySection extends StatelessWidget {
   final bool saving;
   final VoidCallback onSave;
   final _SectionStatus? status;
-
-  /// The small line under the fields. The default is right for secret keys (which
-  /// are never echoed back, so a blank field means "unchanged") but wrong for a
-  /// section whose fields are seeded from the server — pass null to drop it.
-  final String? footnote;
 
   /// Optional "Test connection" action. When null, no Test button is shown.
   final VoidCallback? onTest;
@@ -2325,14 +2659,12 @@ class _KeySection extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ...fields,
-              if (footnote != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  footnote!,
-                  style: const TextStyle(
-                      fontSize: 11.5, color: AppColors.charcoal400),
-                ),
-              ],
+              const SizedBox(height: 6),
+              const Text(
+                'Leave blank to keep the saved values.',
+                style: TextStyle(
+                    fontSize: 11.5, color: AppColors.charcoal400),
+              ),
               if (testResult != null) ...[
                 const SizedBox(height: 12),
                 _StatusPill(status: testResult!),
@@ -2477,6 +2809,8 @@ class _MessageCostsCard extends ConsumerStatefulWidget {
 class _MessageCostsCardState extends ConsumerState<_MessageCostsCard> {
   final _smsCost = TextEditingController();
   final _emailCost = TextEditingController();
+  final _waCost = TextEditingController();
+  final _aiCost = TextEditingController();
   bool _saving = false;
   bool _seeded = false;
 
@@ -2484,6 +2818,8 @@ class _MessageCostsCardState extends ConsumerState<_MessageCostsCard> {
   void dispose() {
     _smsCost.dispose();
     _emailCost.dispose();
+    _waCost.dispose();
+    _aiCost.dispose();
     super.dispose();
   }
 
@@ -2494,16 +2830,28 @@ class _MessageCostsCardState extends ConsumerState<_MessageCostsCard> {
         backgroundColor: danger ? AppColors.danger : null));
   }
 
+  /// Blank = clear back to the central/platform price (null override).
+  double? _parseOverride(TextEditingController c, String label) {
+    final t = c.text.trim();
+    if (t.isEmpty) return null;
+    final v = double.tryParse(t);
+    if (v == null || v < 0) {
+      _snack('Enter a valid $label (or leave blank for central)', danger: true);
+      throw const FormatException();
+    }
+    return v;
+  }
+
   Future<void> _save() async {
-    final smsText = _smsCost.text.trim();
-    double? smsOverride; // null = clear back to the central price
-    if (smsText.isNotEmpty) {
-      final parsed = double.tryParse(smsText);
-      if (parsed == null || parsed < 0) {
-        _snack('Enter a valid SMS cost (or leave blank for central)', danger: true);
-        return;
-      }
-      smsOverride = parsed;
+    double? smsOverride;
+    double? waOverride;
+    double? aiOverride;
+    try {
+      smsOverride = _parseOverride(_smsCost, 'SMS cost');
+      waOverride = _parseOverride(_waCost, 'WhatsApp cost');
+      aiOverride = _parseOverride(_aiCost, 'AI cost');
+    } on FormatException {
+      return;
     }
     final emailCost = double.tryParse(_emailCost.text.trim());
     if (emailCost == null || emailCost < 0) {
@@ -2515,6 +2863,8 @@ class _MessageCostsCardState extends ConsumerState<_MessageCostsCard> {
       await ref.read(systemRepositoryProvider).updateMessageCosts(
             smsResellPriceOverride: smsOverride,
             emailCost: emailCost,
+            whatsappResellPriceOverride: waOverride,
+            aiCostOverride: aiOverride,
           );
       ref.invalidate(messageCostsProvider);
       _snack('Message costs saved');
@@ -2534,33 +2884,46 @@ class _MessageCostsCardState extends ConsumerState<_MessageCostsCard> {
         _seeded = true;
         _smsCost.text = c.smsOverride?.toString() ?? '';
         _emailCost.text = c.emailCost.toString();
+        _waCost.text = c.whatsappOverride?.toString() ?? '';
+        _aiCost.text = c.aiOverride?.toString() ?? '';
       }
     });
-    final central = costs.valueOrNull?.smsCentral;
+    final c = costs.valueOrNull;
+    String centralHint(double? central) => central != null
+        ? 'Blank = central (₵${central.toStringAsFixed(2)})'
+        : 'Blank = central';
     return _KeySection(
       title: 'Message costs',
       description:
-          "What one SMS part and one email charge this store's messaging "
-          'wallet. Leave SMS blank to use the central price.',
+          'What one SMS part, one email, one WhatsApp message and one AI '
+          "action charge this store's messaging wallet. Leave a field blank "
+          'to use the central/platform price.',
       status: costs.whenOrNull(
         data: (c) => _SectionStatus(
           icon: Icons.info_outline_rounded,
           color: AppColors.charcoal500,
           label: 'SMS ₵${c.smsEffective.toStringAsFixed(2)}'
-              '${c.smsOverride == null ? ' (central)' : ' (override)'}'
-              ' · Email ₵${c.emailCost.toStringAsFixed(2)}',
+              '${c.smsOverride == null ? '' : '*'}'
+              ' · Email ₵${c.emailCost.toStringAsFixed(2)}'
+              ' · WA ₵${c.whatsappEffective.toStringAsFixed(2)}'
+              '${c.whatsappOverride == null ? '' : '*'}'
+              ' · AI ₵${c.aiEffective.toStringAsFixed(2)}'
+              '${c.aiOverride == null ? '' : '*'}'
+              '  (* = override)',
         ),
       ),
       saving: _saving,
       onSave: _save,
       fields: [
-        _costField(
-          _smsCost,
-          'SMS cost (per part)',
-          central != null ? 'Blank = central (₵${central.toStringAsFixed(2)})' : 'Blank = central',
-        ),
+        _costField(_smsCost, 'SMS cost (per part)', centralHint(c?.smsCentral)),
         const SizedBox(height: 14),
         _costField(_emailCost, 'Email cost (per email)', 'e.g. 0.05'),
+        const SizedBox(height: 14),
+        _costField(_waCost, 'WhatsApp cost (per message)',
+            centralHint(c?.whatsappCentral)),
+        const SizedBox(height: 14),
+        _costField(
+            _aiCost, 'AI cost (per action)', centralHint(c?.aiSell)),
       ],
     );
   }

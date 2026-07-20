@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers.dart';
 import '../../../models/user.dart';
+import '../../system/application/acting_tenant_controller.dart';
 import '../data/auth_repository.dart';
 
 /// App-level session state, the analogue of the web app's `authStore` (Zustand).
@@ -132,11 +133,18 @@ final authControllerProvider = AsyncNotifierProvider<AuthController, AuthState>(
   AuthController.new,
 );
 
-/// The signed-in tenant's id (null when logged out). Any tenant-scoped provider
-/// that is NOT `autoDispose` must `ref.watch` this so it rebuilds (and refetches)
-/// on a tenant switch (logout → login) instead of serving the previous tenant's
-/// cached data. `autoDispose` page providers self-clear when their page unmounts,
-/// so they don't need this. (Mirrors how `cacheStoreProvider` watches auth.)
-final currentTenantIdProvider = Provider<String?>(
-  (ref) => ref.watch(authControllerProvider).valueOrNull?.tenant?.id,
-);
+/// The tenant the app is currently OPERATING ON (null when logged out). Any
+/// tenant-scoped provider that is NOT `autoDispose` must `ref.watch` this so it
+/// rebuilds (and refetches) on a tenant switch instead of serving the previous
+/// tenant's cached data. `autoDispose` page providers self-clear when their
+/// page unmounts, so they don't need this.
+///
+/// Normally this is the signed-in tenant from the auth claims. When a
+/// SYSTEM_ADMIN operator is ACTING on another tenant (support session /
+/// console picker), it is the acting tenant instead — which is exactly what
+/// makes a support session retarget the whole data layer in one seam.
+final currentTenantIdProvider = Provider<String?>((ref) {
+  final acting = ref.watch(actingTenantControllerProvider).valueOrNull;
+  if (acting != null) return acting.tenantId;
+  return ref.watch(authControllerProvider).valueOrNull?.tenant?.id;
+});

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -10,6 +11,7 @@ import '../../../models/enums.dart';
 import '../../../models/kds.dart';
 import '../application/kds_alert_controller.dart';
 import '../data/kds_repository.dart';
+import 'kds_scheduled_view.dart';
 
 /// Stage filter tabs. `null` == "All". The `served` slot is repurposed as the
 /// History tab (it pulls from a date-bounded backend query, not the live board).
@@ -93,6 +95,10 @@ class _KdsPageState extends ConsumerState<KdsPage>
     final orders = ref.watch(kdsOrdersProvider);
     final alert = ref.watch(kdsAlertControllerProvider);
     final all = orders.valueOrNull ?? const <KdsOrder>[];
+    // The Scheduled (pre-orders) view is offered only to tenants entitled to the
+    // pre-ordering module; otherwise the KDS is exactly the live board as before.
+    final entitled = ref.watch(privateOrderingEntitledProvider);
+    final isScheduled = entitled && ref.watch(kdsBoardModeProvider) == KdsBoardMode.scheduled;
 
     int countFor(KitchenStatus? stage) => stage == null
         ? all.length
@@ -119,33 +125,39 @@ class _KdsPageState extends ConsumerState<KdsPage>
                       ? 'Sound alerts on'
                       : 'Enable sound alerts',
                 ),
-                PopupMenuButton<String>(
-                  tooltip: 'Clear board',
-                  onSelected: _bulkClear,
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                        value: 'olderThanToday',
-                        child: Text('Clear orders older than today')),
-                    PopupMenuItem(
-                        value: 'allActive',
-                        child: Text('Clear entire board')),
-                  ],
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.delete_sweep_outlined, size: 20),
-                        SizedBox(width: 4),
-                        Text('Clear'),
-                        Icon(Icons.arrow_drop_down_rounded),
-                      ],
+                if (!isScheduled)
+                  PopupMenuButton<String>(
+                    tooltip: 'Clear board',
+                    onSelected: _bulkClear,
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                          value: 'olderThanToday',
+                          child: Text('Clear orders older than today')),
+                      PopupMenuItem(
+                          value: 'allActive',
+                          child: Text('Clear entire board')),
+                    ],
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.delete_sweep_outlined, size: 20),
+                          SizedBox(width: 4),
+                          Text('Clear'),
+                          Icon(Icons.arrow_drop_down_rounded),
+                        ],
+                      ),
                     ),
                   ),
-                ),
                 IconButton(
                   onPressed: () {
-                    if (_isHistory) {
+                    if (isScheduled) {
+                      final day = ref.read(kdsScheduledDateProvider);
+                      ref.invalidate(kdsScheduledDayProvider(day));
+                      ref.invalidate(
+                          kdsScheduledCalendarProvider(ref.read(kdsScheduledMonthProvider)));
+                    } else if (_isHistory) {
                       ref.invalidate(kdsHistoryProvider);
                     } else {
                       ref.read(kdsOrdersProvider.notifier).refresh();
@@ -158,28 +170,63 @@ class _KdsPageState extends ConsumerState<KdsPage>
               ],
             ),
           ),
-          TabBar(
-            controller: _tab,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            labelColor: AppColors.brand700,
-            indicatorColor: AppColors.brand500,
-            unselectedLabelColor: AppColors.charcoal500,
-            tabs: [
-              for (final stage in _kdsStages)
-                Tab(
-                  text: stage == KitchenStatus.served
-                      ? 'History'
-                      : '${stage?.label ?? 'All'} ${countFor(stage)}',
+          if (entitled)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SegmentedButton<KdsBoardMode>(
+                  showSelectedIcon: false,
+                  style: ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                    textStyle: WidgetStatePropertyAll(
+                        Theme.of(context).textTheme.labelLarge),
+                  ),
+                  segments: const [
+                    ButtonSegment(
+                      value: KdsBoardMode.live,
+                      icon: Icon(Icons.bolt_rounded, size: 18),
+                      label: Text('Live'),
+                    ),
+                    ButtonSegment(
+                      value: KdsBoardMode.scheduled,
+                      icon: Icon(Icons.event_note_rounded, size: 18),
+                      label: Text('Scheduled'),
+                    ),
+                  ],
+                  selected: {isScheduled ? KdsBoardMode.scheduled : KdsBoardMode.live},
+                  onSelectionChanged: (s) => ref
+                      .read(kdsBoardModeProvider.notifier)
+                      .state = s.first,
                 ),
-            ],
-          ),
-          if (alert.alarmActive) _AlarmBanner(ref: ref),
-          if (!alert.enabled && !_isHistory) _SoundHintBanner(ref: ref),
+              ),
+            ),
+          if (!isScheduled)
+            TabBar(
+              controller: _tab,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              labelColor: AppColors.brand700,
+              indicatorColor: AppColors.brand500,
+              unselectedLabelColor: AppColors.charcoal500,
+              tabs: [
+                for (final stage in _kdsStages)
+                  Tab(
+                    text: stage == KitchenStatus.served
+                        ? 'History'
+                        : '${stage?.label ?? 'All'} ${countFor(stage)}',
+                  ),
+              ],
+            ),
+          if (!isScheduled && alert.alarmActive) _AlarmBanner(ref: ref),
+          if (!isScheduled && !alert.enabled && !_isHistory)
+            _SoundHintBanner(ref: ref),
           Expanded(
-            child: _isHistory
-                ? const _HistoryView()
-                : _ActiveBoard(stage: _stage, orders: orders),
+            child: isScheduled
+                ? const KdsScheduledView()
+                : _isHistory
+                    ? const _HistoryView()
+                    : _ActiveBoard(stage: _stage, orders: orders),
           ),
         ],
       ),

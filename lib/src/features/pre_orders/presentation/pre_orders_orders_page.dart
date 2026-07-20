@@ -978,6 +978,8 @@ class _OrderRowState extends ConsumerState<_OrderRow> {
   bool _confirmPaid = false;
   bool _confirmCancel = false;
   int _refundPct = 100;
+  // Issue store credit (full amount paid) instead of a cash Paystack refund.
+  bool _asStoreCredit = false;
   final _pctCtrl = TextEditingController(text: '100');
 
   @override
@@ -1074,8 +1076,13 @@ class _OrderRowState extends ConsumerState<_OrderRow> {
       final res = await _preOrders.cancelOrder(
         widget.order.id,
         refundPct: isPaid ? _refundPct : 0,
+        storeCredit: isPaid && _asStoreCredit,
       );
-      if (res.refundAmount > 0) {
+      if (res.storeCreditAmount > 0) {
+        _snack(
+          '${widget.order.orderNumber} cancelled — ${Formatters.money(res.storeCreditAmount)} added as store credit',
+        );
+      } else if (res.refundAmount > 0) {
         _snack(
           res.refunded
               ? '${widget.order.orderNumber} cancelled — ${Formatters.money(res.refundAmount)} refunded via Paystack'
@@ -1386,49 +1393,66 @@ class _OrderRowState extends ConsumerState<_OrderRow> {
                 style: const TextStyle(
                     color: AppColors.danger, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            if (isPaid)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Text('Refund',
-                      style: TextStyle(fontSize: 13, color: AppColors.danger)),
-                  SizedBox(
-                    width: 60,
-                    child: TextField(
-                      controller: _pctCtrl,
-                      onChanged: _onPctChanged,
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 14),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        filled: true,
-                        fillColor: Colors.white,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 8),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide:
-                              const BorderSide(color: Color(0x33C23B3B)),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide:
-                              const BorderSide(color: Color(0x33C23B3B)),
+            if (isPaid) ...[
+              if (!_asStoreCredit)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text('Refund',
+                        style: TextStyle(fontSize: 13, color: AppColors.danger)),
+                    SizedBox(
+                      width: 60,
+                      child: TextField(
+                        controller: _pctCtrl,
+                        onChanged: _onPctChanged,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 14),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: true,
+                          fillColor: Colors.white,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 8),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide:
+                                const BorderSide(color: Color(0x33C23B3B)),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide:
+                                const BorderSide(color: Color(0x33C23B3B)),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  Text(
-                    '% = ${Formatters.money(refundAmount)} back to the customer via Paystack',
-                    style:
-                        const TextStyle(fontSize: 13, color: AppColors.danger),
-                  ),
-                ],
-              )
-            else
+                    Text(
+                      '% = ${Formatters.money(refundAmount)} back to the customer via Paystack',
+                      style:
+                          const TextStyle(fontSize: 13, color: AppColors.danger),
+                    ),
+                  ],
+                )
+              else
+                Text(
+                  'Store credit of ${Formatters.money(o.amountPaid)} will be added '
+                  'to the customer instead of a refund.',
+                  style: const TextStyle(fontSize: 13, color: AppColors.danger),
+                ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                activeColor: AppColors.danger,
+                value: _asStoreCredit,
+                onChanged: (v) => setState(() => _asStoreCredit = v ?? false),
+                title: const Text('Issue store credit instead of a refund',
+                    style: TextStyle(fontSize: 13, color: AppColors.danger)),
+              ),
+            ] else
               const Text('Unpaid order — nothing to refund.',
                   style: TextStyle(fontSize: 13, color: AppColors.danger)),
             const SizedBox(height: 10),

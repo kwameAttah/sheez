@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/terms_consent_row.dart';
+import '../../../core/widgets/terms_policy_sheet.dart';
 import '../../storefront/presentation/paystack_pay.dart';
 import '../../storefront/presentation/storefront_theme.dart';
 import '../../storefront/presentation/storefront_widgets.dart';
@@ -67,6 +69,8 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
   String _selectedZoneId = '';
 
   bool _submitting = false;
+  // Customer ticked "I agree" — gated on only when the tenant has terms enabled.
+  bool _acceptedTerms = false;
   String? _formError;
 
   PreOrderConfig get _config => widget.config;
@@ -212,6 +216,7 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
         customFields: _answeredCustomFields(),
         paymentMethod: method,
         deliveryZoneId: _zoneOrNull,
+        termsAcceptedVersion: _config.termsEnabled ? _config.termsVersion : null,
       );
 
   /// Multi-day batch input covering every ordered day.
@@ -229,6 +234,7 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
         customFields: _answeredCustomFields(),
         paymentMethod: method,
         deliveryZoneId: _zoneOrNull,
+        termsAcceptedVersion: _config.termsEnabled ? _config.termsVersion : null,
       );
 
   // ---- submit ----
@@ -237,6 +243,12 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
     final err = _validate(cart);
     if (err != null) {
       setState(() => _formError = err);
+      return;
+    }
+    // Terms of Service + Refund Policy gate (server enforces this too).
+    if (_config.termsEnabled && !_acceptedTerms) {
+      setState(() => _formError =
+          'Please accept the Terms of Service & Refund Policy to continue.');
       return;
     }
     setState(() {
@@ -357,6 +369,17 @@ class _PreOrderCheckoutViewState extends ConsumerState<PreOrderCheckoutView> {
                     ],
                     const SizedBox(height: 14),
                     _summaryCard(cart, total, processingFee, feePercent),
+                    if (_config.termsEnabled) ...[
+                      const SizedBox(height: 12),
+                      TermsConsentRow(
+                        accepted: _acceptedTerms,
+                        onChanged: (v) => setState(() => _acceptedTerms = v),
+                        onView: () => showTermsPolicySheet(
+                          context,
+                          text: _config.termsText ?? '',
+                        ),
+                      ),
+                    ],
                     if (_formError != null) ...[
                       const SizedBox(height: 12),
                       Row(

@@ -70,6 +70,20 @@ class ApiClient {
           if (bid != null && bid.isNotEmpty) {
             options.headers['x-branch-id'] = bid;
           }
+          // Acting tenant (platform staff only). The server honours this header
+          // solely for a real SYSTEM_ADMIN session (resolveActingTenant), so
+          // attaching it for anyone else is inert. Kept in sync by
+          // actingTenantHeaderSyncProvider / ActingTenantController.
+          //
+          // A per-request `x-acting-tenant` (passed explicitly, e.g. the SMS
+          // wallet master-detail browsing one store while "managing" another)
+          // WINS — only fall back to the global one when none was set.
+          if (!options.headers.containsKey('x-acting-tenant')) {
+            final acting = actingTenantId;
+            if (acting != null && acting.isNotEmpty) {
+              options.headers['x-acting-tenant'] = acting;
+            }
+          }
           handler.next(options);
         },
       ),
@@ -83,6 +97,12 @@ class ApiClient {
   /// by `branchHeaderSyncProvider` (null when multi-branch is off or unresolved,
   /// so the request omits the header and the server uses the default branch).
   String? branchId;
+
+  /// Acting tenant id attached as `x-acting-tenant` (platform staff acting on
+  /// another tenant — support session / console picker). Null for everyone
+  /// else; the server ignores the header unless the REAL session role is
+  /// SYSTEM_ADMIN, so this is a selector, not a credential.
+  String? actingTenantId;
 
   /// Invoked on a 401 (after `/auth/*` endpoints, which handle their own).
   final Future<void> Function()? onUnauthorized;
@@ -239,9 +259,10 @@ class ApiClient {
   Future<T> get<T>(
     String path, {
     Map<String, dynamic>? query,
+    Map<String, dynamic>? headers,
     required T Function(dynamic data) parse,
   }) async {
-    final res = await _request('GET', path, query: query);
+    final res = await _request('GET', path, query: query, headers: headers);
     return parse(_data(res));
   }
 
@@ -258,18 +279,20 @@ class ApiClient {
   Future<T> patch<T>(
     String path, {
     Object? body,
+    Map<String, dynamic>? headers,
     required T Function(dynamic data) parse,
   }) async {
-    final res = await _request('PATCH', path, data: body);
+    final res = await _request('PATCH', path, data: body, headers: headers);
     return parse(_data(res));
   }
 
   Future<T> put<T>(
     String path, {
     Object? body,
+    Map<String, dynamic>? headers,
     required T Function(dynamic data) parse,
   }) async {
-    final res = await _request('PUT', path, data: body);
+    final res = await _request('PUT', path, data: body, headers: headers);
     return parse(_data(res));
   }
 
@@ -326,9 +349,10 @@ class ApiClient {
   Future<Paginated<T>> getPaginated<T>(
     String path, {
     Map<String, dynamic>? query,
+    Map<String, dynamic>? headers,
     required T Function(Map<String, dynamic> json) parseItem,
   }) async {
-    final res = await _request('GET', path, query: query);
+    final res = await _request('GET', path, query: query, headers: headers);
     final body = res.data as Map<String, dynamic>;
     final list = (body['data'] as List? ?? const [])
         .map((e) => parseItem(e as Map<String, dynamic>))

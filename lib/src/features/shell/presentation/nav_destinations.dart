@@ -340,6 +340,122 @@ const primaryDestinations = <NavDestination>[
   _products,
 ];
 
+// ---- System console sections (platform staff only) ------------------------
+// Each console section is its own sidebar destination + page under
+// /system/<slug>. Grouped by what is true about them: Console (cross-store
+// views), Platform setup (one config for the whole platform), and Store
+// management (needs a picked store — every page there gates on one).
+
+const _sysStores = NavDestination(
+  label: 'Stores',
+  path: '/system/stores',
+  icon: Icons.storefront_outlined,
+  selectedIcon: Icons.storefront_rounded,
+  roles: [UserRole.systemAdmin],
+);
+const _sysSupport = NavDestination(
+  label: 'Support login',
+  path: '/system/support',
+  icon: Icons.support,
+  selectedIcon: Icons.support,
+  roles: [UserRole.systemAdmin],
+);
+const _sysAudit = NavDestination(
+  label: 'Audit log',
+  path: '/system/audit',
+  icon: Icons.history_rounded,
+  selectedIcon: Icons.history_rounded,
+  roles: [UserRole.systemAdmin],
+);
+const _sysProviders = NavDestination(
+  label: 'Providers',
+  path: '/system/providers',
+  icon: Icons.hub_outlined,
+  selectedIcon: Icons.hub_rounded,
+  roles: [UserRole.systemAdmin],
+);
+const _sysWhatsapp = NavDestination(
+  label: 'WhatsApp',
+  path: '/system/whatsapp',
+  icon: Icons.chat_outlined,
+  selectedIcon: Icons.chat_rounded,
+  roles: [UserRole.systemAdmin],
+);
+const _sysReceipt = NavDestination(
+  label: 'Receipt template',
+  path: '/system/receipt',
+  icon: Icons.receipt_long_outlined,
+  selectedIcon: Icons.receipt_long_rounded,
+  roles: [UserRole.systemAdmin],
+);
+const _sysFlags = NavDestination(
+  label: 'Feature flags',
+  path: '/system/feature-flags',
+  icon: Icons.toggle_on_outlined,
+  selectedIcon: Icons.toggle_on_rounded,
+  roles: [UserRole.systemAdmin],
+);
+const _sysSubscription = NavDestination(
+  label: 'Subscription',
+  path: '/system/subscription',
+  icon: Icons.workspace_premium_outlined,
+  selectedIcon: Icons.workspace_premium_rounded,
+  roles: [UserRole.systemAdmin],
+);
+const _sysPayouts = NavDestination(
+  label: 'Payouts',
+  path: '/system/payouts',
+  icon: Icons.account_balance_outlined,
+  selectedIcon: Icons.account_balance_rounded,
+  roles: [UserRole.systemAdmin],
+);
+const _sysBranches = NavDestination(
+  label: 'Branches',
+  path: '/system/branches',
+  icon: Icons.account_tree_outlined,
+  selectedIcon: Icons.account_tree_rounded,
+  roles: [UserRole.systemAdmin],
+);
+const _sysDomain = NavDestination(
+  label: 'Custom domain',
+  path: '/system/custom-domain',
+  icon: Icons.language_outlined,
+  selectedIcon: Icons.language_rounded,
+  roles: [UserRole.systemAdmin],
+);
+const _sysSmsWallet = NavDestination(
+  label: 'SMS wallet',
+  path: '/system/sms-wallet',
+  icon: Icons.account_balance_wallet_outlined,
+  selectedIcon: Icons.account_balance_wallet_rounded,
+  roles: [UserRole.systemAdmin],
+);
+
+/// The menu a SYSTEM_ADMIN sees while NOT in a support session: platform staff
+/// belong to no store, so the console's sections are the whole map. A support
+/// (impersonation) session temporarily swaps in the full tenant menu; the
+/// tenant menu's own Admin → System item is the way back.
+const platformOnlyGroups = <NavGroup>[
+  NavGroup(
+      label: 'Console',
+      destinations: [_sysStores, _sysSupport, _sysAudit]),
+  NavGroup(
+    label: 'Platform setup',
+    destinations: [_sysProviders, _sysWhatsapp, _sysReceipt],
+  ),
+  NavGroup(
+    label: 'Store management',
+    destinations: [
+      _sysFlags,
+      _sysSubscription,
+      _sysPayouts,
+      _sysBranches,
+      _sysDomain,
+      _sysSmsWallet,
+    ],
+  ),
+];
+
 /// The full menu, organised into collapsible sections. Source of truth for the
 /// rail and the phone "More" drawer.
 const navGroups = <NavGroup>[

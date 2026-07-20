@@ -169,6 +169,9 @@ class StoreBranding {
     this.payOnDeliveryEnabled = true,
     this.storefrontPayments = const {},
     this.storefrontOrderTypes = const {},
+    this.termsEnabled = false,
+    this.termsText,
+    this.termsVersion = 0,
   });
 
   final String name;
@@ -206,6 +209,13 @@ class StoreBranding {
   /// field (or an untouched tenant) offers all three, exactly the old behaviour. Read it
   /// through [offersOrderType] / [offeredOrderTypes], never raw.
   final Map<String, bool> storefrontOrderTypes;
+
+  /// Storefront Terms of Service + Refund Policy. When [termsEnabled] the
+  /// customer must accept [termsText] before paying; [termsVersion] is the policy
+  /// version stamped onto the order. Text is null when the tenant has terms off.
+  final bool termsEnabled;
+  final String? termsText;
+  final int termsVersion;
 
   /// The masters, for the paths that have no fulfilment type of their own (the gift
   /// flow, and any older screen). Online also needs a usable public key — mirrors the
@@ -266,6 +276,9 @@ class StoreBranding {
           // Older server → no map → offersOrderType falls back to "offered".
           _ => const <String, bool>{},
         },
+        termsEnabled: asBool(json['termsEnabled']),
+        termsText: asStringOrNull(json['termsText']),
+        termsVersion: (json['termsVersion'] as num?)?.toInt() ?? 0,
       );
 }
 

@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 
 import '../core/config/app_config.dart';
 import '../features/auth/application/auth_controller.dart';
+import '../features/system/application/acting_tenant_controller.dart';
+import '../models/enums.dart';
 import '../features/auth/presentation/change_password_page.dart';
 import '../features/audit/application/page_view_auditor.dart';
 import '../features/audit/presentation/audit_page.dart';
@@ -57,16 +59,26 @@ import '../features/branches/presentation/branch_comparison_page.dart';
 import '../features/settings/presentation/receipt_settings_page.dart';
 import '../features/settings/presentation/customer_notifications_page.dart';
 import '../features/settings/presentation/online_ordering_settings_page.dart';
+import '../features/settings/presentation/storefront_terms_settings_page.dart';
+import '../features/store_credit/presentation/store_credit_page.dart';
 import '../features/settings/presentation/payment_settings_page.dart';
 import '../features/payouts/presentation/payout_settings_page.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/subscription/presentation/subscription_page.dart';
+import '../features/wallet/presentation/wallet_page.dart';
 import '../features/splash/presentation/splash_page.dart';
 import '../features/storefront/presentation/storefront_page.dart';
 import '../features/pre_order/presentation/pre_order_page.dart';
 import '../features/tables/presentation/tables_page.dart';
 import '../features/shell/presentation/app_shell.dart';
 import '../features/offline/presentation/connection_required_screen.dart';
+import '../features/system/presentation/branches_page.dart';
+import '../features/system/presentation/custom_domain_page.dart';
+import '../features/system/presentation/feature_flags_page.dart';
+import '../features/system/presentation/payouts_page.dart';
+import '../features/system/presentation/sms_wallet_page.dart';
+import '../features/system/presentation/subscription_page.dart' as sys_sub;
+import '../features/system/presentation/support_login_page.dart';
 import '../features/system/presentation/system_console_page.dart';
 import '../features/system_update/presentation/mandatory_update_screen.dart';
 
@@ -76,6 +88,10 @@ import '../features/system_update/presentation/mandatory_update_screen.dart';
 final goRouterProvider = Provider<GoRouter>((ref) {
   final notifier = ValueNotifier<int>(0);
   ref.listen(authControllerProvider, (_, __) => notifier.value++);
+  // Platform staff routing depends on the acting-tenant session (support
+  // sessions open the tenant app up; ending one confines back to /system), so
+  // the guard must re-evaluate when it starts/stops/restores.
+  ref.listen(actingTenantControllerProvider, (_, __) => notifier.value++);
   ref.onDispose(notifier.dispose);
 
   return GoRouter(
@@ -115,21 +131,53 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final loggedIn = session.isAuthenticated;
       // Forced onto /change-password by a first-login reset OR an expired password.
       final mustChange = session.forcedPasswordChange;
+      final isPlatformStaff = session.user?.role == UserRole.systemAdmin;
+
+      // Where a signed-in user lands by default. Platform staff belong to no
+      // store — they land on the System console's home (Stores); everyone else
+      // on their dashboard.
+      final home = isPlatformStaff ? '/system/stores' : '/dashboard';
 
       final onLogin = loc == '/login';
       final onChange = loc == '/change-password';
+      final onSystem = loc == '/system' || loc.startsWith('/system/');
 
-      // Public landing page: signed-in users skip it and go to their dashboard.
+      // Public landing page: signed-in users skip it and go to their home.
       // On a tenant's custom domain (white-label) the shared goFoodBase landing
       // must never render — the bare root goes straight to the login page.
       if (onRoot) {
-        if (loggedIn) return '/dashboard';
+        if (loggedIn) return home;
         return AppConfig.isCustomHost ? '/login' : null;
       }
 
       if (!loggedIn) return onLogin ? null : '/login';
       if (mustChange) return onChange ? null : '/change-password';
-      if (onLogin || onChange) return '/dashboard';
+
+      // /system is SYSTEM_ADMIN-only: any other role that reaches it (e.g. a
+      // stale deep link) goes to their dashboard, mirroring the reference
+      // portal's middleware.
+      if (!isPlatformStaff && onSystem) return '/dashboard';
+
+      // Platform staff are CONFINED to /system/* — the tenant app is reachable
+      // only through a support (impersonation) session. A CONSOLE pick
+      // (managing a store's config from the console) does NOT open it up.
+      if (isPlatformStaff && !onLogin && !onChange) {
+        final acting = ref.read(actingTenantControllerProvider);
+        // Boot-time session restore still in flight: hold on the splash (same
+        // pattern as the auth hold) so refreshing mid-support-session on a
+        // tenant page returns there instead of bouncing to the console.
+        if (acting.isLoading && !acting.hasValue) {
+          return '/splash?from=${Uri.encodeComponent(state.uri.toString())}';
+        }
+        final inSupportSession = acting.valueOrNull?.mode == 'SUPPORT';
+        if (!inSupportSession) {
+          // Bare /system → the console home; anything outside /system → back in.
+          if (loc == '/system') return '/system/stores';
+          if (!onSystem) return '/system/stores';
+        }
+      }
+
+      if (onLogin || onChange) return home;
       return null;
     },
     routes: [
@@ -223,6 +271,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: OnlineOrderingSettingsPage())),
           GoRoute(
+              path: '/settings/terms',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: StorefrontTermsSettingsPage())),
+          GoRoute(
+              path: '/store-credit',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: StoreCreditPage())),
+          GoRoute(
               path: '/settings/payments',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: PaymentSettingsPage())),
@@ -234,6 +290,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/settings/subscription',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: SubscriptionPage())),
+          GoRoute(
+              path: '/settings/wallet',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: WalletPage())),
           GoRoute(
               path: '/settings/data-management',
               pageBuilder: (_, __) =>
@@ -427,12 +487,57 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/roles',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: RolesPage())),
-          // System console (platform staff only; the page itself refuses
-          // non-SYSTEM_ADMIN users, covering deep links).
+          // System console — one page per sidebar section (platform staff
+          // only; the router confines them here and bounces every other role).
+          // The bare /system canonicalizes to /system/stores in the guard.
           GoRoute(
-              path: '/system',
+              path: '/system/stores',
               pageBuilder: (_, __) =>
-                  const NoTransitionPage(child: SystemConsolePage())),
+                  const NoTransitionPage(child: StoresPage())),
+          GoRoute(
+              path: '/system/support',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SupportLoginPage())),
+          GoRoute(
+              path: '/system/audit',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SystemAuditPage())),
+          GoRoute(
+              path: '/system/providers',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: ProvidersPage())),
+          GoRoute(
+              path: '/system/whatsapp',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SystemWhatsappPage())),
+          GoRoute(
+              path: '/system/receipt',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SystemReceiptPage())),
+          GoRoute(
+              path: '/system/feature-flags',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: FeatureFlagsPage())),
+          GoRoute(
+              path: '/system/subscription',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: sys_sub.SubscriptionPage())),
+          GoRoute(
+              path: '/system/payouts',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: PayoutsPage())),
+          GoRoute(
+              path: '/system/branches',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: BranchesPage())),
+          GoRoute(
+              path: '/system/custom-domain',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: CustomDomainPage())),
+          GoRoute(
+              path: '/system/sms-wallet',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SystemSmsWalletPage())),
         ],
       ),
     ],

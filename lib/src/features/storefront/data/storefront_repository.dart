@@ -56,6 +56,9 @@ class StorefrontRepository {
     String? sessionId,
     String? deliveryZoneId,
     String paymentMethod = PayMethod.cash,
+    // Set when the tenant has terms enabled: the customer ticked "I agree" and
+    // this is the policy version they saw. Enforced + recorded server-side.
+    int? termsAcceptedVersion,
   }) =>
       _api.post(
         '${_base(slug)}/orders',
@@ -75,6 +78,8 @@ class StorefrontRepository {
             'couponCode': couponCode.trim(),
           if (sessionId != null) 'sessionId': sessionId,
           'paymentMethod': paymentMethod,
+          if (termsAcceptedVersion != null)
+            'termsAcceptance': {'accepted': true, 'version': termsAcceptedVersion},
         },
         parse: (d) => PublicOrderResponse.fromJson(d as Map<String, dynamic>),
       );

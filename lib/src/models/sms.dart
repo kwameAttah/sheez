@@ -34,6 +34,8 @@ class SmsWalletTransaction {
     required this.createdAt,
     this.description,
     this.isTest = false,
+    this.channel,
+    this.walletKey,
   });
 
   final String id;
@@ -48,6 +50,14 @@ class SmsWalletTransaction {
   /// never mistaken for revenue.
   final bool isTest;
 
+  /// Which service a DEBIT/REFUND was for (SMS | WHATSAPP | EMAIL | AI).
+  /// Null on top-ups and on rows written before channel tagging existed.
+  final String? channel;
+
+  /// Which wallet doc the row moved money in ('wallet' unless separate
+  /// walletMode routed it to 'email'/'ai').
+  final String? walletKey;
+
   factory SmsWalletTransaction.fromJson(Map<String, dynamic> json) =>
       SmsWalletTransaction(
         id: json['id'].toString(),
@@ -57,7 +67,73 @@ class SmsWalletTransaction {
         createdAt: asDate(json['createdAt']),
         description: asStringOrNull(json['description']),
         isTest: asBool(json['isTest']),
+        channel: asStringOrNull(json['channel']),
+        walletKey: asStringOrNull(json['walletKey']),
       );
+}
+
+/// One wallet's balance line inside [WalletOverview] (`GET /sms/wallet/overview`).
+class WalletOverviewEntry {
+  const WalletOverviewEntry({
+    required this.key,
+    required this.label,
+    required this.balance,
+    required this.totalTopUps,
+    required this.totalSpent,
+  });
+
+  final String key; // wallet | email | ai
+  final String label;
+  final double balance;
+  final double totalTopUps;
+  final double totalSpent;
+
+  factory WalletOverviewEntry.fromJson(Map<String, dynamic> json) =>
+      WalletOverviewEntry(
+        key: (json['key'] ?? 'wallet').toString(),
+        label: (json['label'] ?? 'Wallet').toString(),
+        balance: asDouble(json['balance']),
+        totalTopUps: asDouble(json['totalTopUps']),
+        totalSpent: asDouble(json['totalSpent']),
+      );
+}
+
+/// The Wallet page payload: platform wallet mode, one balance per wallet
+/// (a single shared one in unified mode), and the effective per-unit price of
+/// each metered channel.
+class WalletOverview {
+  const WalletOverview({
+    required this.walletMode,
+    required this.wallets,
+    required this.smsPrice,
+    required this.whatsappPrice,
+    required this.emailPrice,
+    required this.aiPrice,
+  });
+
+  final String walletMode; // unified | separate
+  final List<WalletOverviewEntry> wallets;
+  final double smsPrice;
+  final double whatsappPrice;
+  final double emailPrice;
+  final double aiPrice;
+
+  bool get isSeparate => walletMode == 'separate';
+
+  factory WalletOverview.fromJson(Map<String, dynamic> json) {
+    final prices = (json['prices'] as Map<String, dynamic>?) ?? const {};
+    return WalletOverview(
+      walletMode: (json['walletMode'] ?? 'unified').toString(),
+      wallets: ((json['wallets'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(WalletOverviewEntry.fromJson)
+          .toList(),
+      smsPrice: asDouble(prices['sms']),
+      whatsappPrice: asDouble(prices['whatsapp']),
+      emailPrice: asDouble(prices['email']),
+      aiPrice: asDouble(prices['ai']),
+    );
+  }
 }
 
 /// Result of `POST /sms/wallet/top-up` — the Paystack hosted-checkout handoff.
@@ -102,6 +178,13 @@ class SmsConfig {
     this.tenantHasBmsCredentials = false,
     this.bmsManagedCentrally = true,
     this.bmsApiKey,
+    this.whatsappPlatformEnabled = false,
+    this.whatsappEnabled = false,
+    this.whatsappTransactionalEnabled = false,
+    this.whatsappProvisioned = false,
+    this.whatsappStatus = 'DISCONNECTED',
+    this.whatsappConnectedNumber,
+    this.whatsappResellPrice = 0,
   });
 
   /// Platform-level Paystack switch. When false, SMS-credit top-ups (which route
@@ -176,6 +259,32 @@ class SmsConfig {
   /// Masked preview of the resolved BMS API key (never the full value).
   final String? bmsApiKey;
 
+  // ── WhatsApp (waapi) channel ────────────────────────────────────────────────
+  /// The platform waapi gateway is configured (token present + enabled). When
+  /// false, WhatsApp can't be provisioned/connected for this tenant.
+  final bool whatsappPlatformEnabled;
+
+  /// The WhatsApp module is on for this tenant (an instance has been provisioned).
+  final bool whatsappEnabled;
+
+  /// Transactional messages route over WhatsApp instead of SMS.
+  final bool whatsappTransactionalEnabled;
+
+  /// A waapi instance exists for this tenant (a number can be connected).
+  final bool whatsappProvisioned;
+
+  /// Connection state of the tenant's number: 'CONNECTED' | 'DISCONNECTED'.
+  final String whatsappStatus;
+
+  /// The connected WhatsApp number, when known.
+  final String? whatsappConnectedNumber;
+
+  /// Per-message WhatsApp price charged to the wallet (GHS).
+  final double whatsappResellPrice;
+
+  /// Whether a number is connected and ready to send.
+  bool get whatsappConnected => whatsappStatus == 'CONNECTED';
+
   /// The central GoFoodBase gateway — which is what wallet top-ups always collect
   /// into — is holding Paystack TEST keys. Top-ups still work so the platform can
   /// be exercised end to end, but no real money moves, so the top-up sheet has to
@@ -208,6 +317,42 @@ class SmsConfig {
         tenantHasBmsCredentials: asBool(json['tenantHasBmsCredentials']),
         bmsManagedCentrally: asBool(json['bmsManagedCentrally'], true),
         bmsApiKey: json['bmsApiKey'] as String?,
+        whatsappPlatformEnabled: asBool(json['whatsappPlatformEnabled']),
+        whatsappEnabled: asBool(json['whatsappEnabled']),
+        whatsappTransactionalEnabled: asBool(json['whatsappTransactionalEnabled']),
+        whatsappProvisioned: asBool(json['whatsappProvisioned']),
+        whatsappStatus: (json['whatsappStatus'] as String?) ?? 'DISCONNECTED',
+        whatsappConnectedNumber: json['whatsappConnectedNumber'] as String?,
+        whatsappResellPrice: asDouble(json['whatsappResellPrice'], 0),
+      );
+}
+
+/// The pairing QR for connecting a WhatsApp number (or the fact it's already
+/// connected). `qr` is a data-URI/base64 image string the UI renders.
+class WhatsappQr {
+  const WhatsappQr({this.qr, this.connected = false, this.message});
+  final String? qr;
+  final bool connected;
+  final String? message;
+
+  factory WhatsappQr.fromJson(Map<String, dynamic> json) => WhatsappQr(
+        qr: json['qr'] as String?,
+        connected: asBool(json['connected']),
+        message: json['message'] as String?,
+      );
+}
+
+/// The resolved WhatsApp connection status.
+class WhatsappStatus {
+  const WhatsappStatus({this.connected = false, this.number, this.message});
+  final bool connected;
+  final String? number;
+  final String? message;
+
+  factory WhatsappStatus.fromJson(Map<String, dynamic> json) => WhatsappStatus(
+        connected: asBool(json['connected']),
+        number: json['number'] as String?,
+        message: json['message'] as String?,
       );
 }
 
@@ -282,12 +427,21 @@ class SmsCampaign {
     this.segmentIds = const [],
     this.couponId,
     this.totalClicks = 0,
+    this.channel = 'SMS',
+    this.pausedReason,
   });
 
   final String id;
   final String campaignNumber;
   final String name;
   final String message;
+
+  /// Delivery channel: 'SMS' | 'WHATSAPP'. Defaults to SMS for legacy campaigns.
+  final String channel;
+
+  /// Why the anti-ban guard auto-paused a WhatsApp campaign (null = not paused).
+  final String? pausedReason;
+
   final SmsCampaignStatus status;
   final int totalRecipients;
   final int totalSent;
@@ -316,6 +470,8 @@ class SmsCampaign {
         campaignNumber: (json['campaignNumber'] ?? '').toString(),
         name: (json['name'] ?? '').toString(),
         message: (json['message'] ?? '').toString(),
+        channel: (json['channel'] as String?) ?? 'SMS',
+        pausedReason: json['pausedReason'] as String?,
         status: SmsCampaignStatus.fromWire(json['status'] as String?),
         totalRecipients: asInt(json['totalRecipients']),
         totalClicks: asInt(json['totalClicks']),

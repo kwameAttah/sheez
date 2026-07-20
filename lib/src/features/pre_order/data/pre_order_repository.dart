@@ -51,9 +51,12 @@ class PreOrderRepository {
         parse: (d) => PreOrderTracked.fromJson(d as Map<String, dynamic>),
       );
 
-  /// Customer self-cancel — no request body (the code in the path is the auth).
-  Future<PreOrderCancelResult> cancelOrder(String code) => _api.post(
+  /// Customer self-cancel — the code in the path is the auth. [method] chooses a
+  /// cash 'REFUND' (default) or store 'CREDIT' when the policy offers it.
+  Future<PreOrderCancelResult> cancelOrder(String code, {String? method}) =>
+      _api.post(
         '$_base/orders/${Uri.encodeComponent(code)}/cancel',
+        body: {if (method != null) 'method': method},
         parse: (d) => PreOrderCancelResult.fromJson(d as Map<String, dynamic>),
       );
 

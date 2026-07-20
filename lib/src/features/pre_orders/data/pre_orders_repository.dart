@@ -94,19 +94,29 @@ class PreOrdersRepository {
       );
 
   // ---- Cancel + refund follow-up ----
-  Future<({num refundAmount, bool refunded})> cancelOrder(
+  Future<({num refundAmount, bool refunded, num storeCreditAmount})> cancelOrder(
     String orderId, {
     required num refundPct,
     String? reason,
+    // When true, issue store credit instead of a cash refund. `creditAmount`
+    // (major units) defaults server-side to the full amount paid.
+    bool storeCredit = false,
+    num? creditAmount,
   }) =>
       _api.post(
         '/private-ordering/orders/$orderId/cancel',
-        body: {'refundPct': refundPct, if (reason != null && reason.isNotEmpty) 'reason': reason},
+        body: {
+          'refundPct': refundPct,
+          if (reason != null && reason.isNotEmpty) 'reason': reason,
+          if (storeCredit) 'storeCredit': true,
+          if (storeCredit && creditAmount != null) 'creditAmount': creditAmount,
+        },
         parse: (d) {
           final m = d as Map<String, dynamic>;
           return (
             refundAmount: (m['refundAmount'] as num?) ?? 0,
             refunded: m['refunded'] == true,
+            storeCreditAmount: (m['storeCreditAmount'] as num?) ?? 0,
           );
         },
       );

@@ -14,6 +14,8 @@ import '../../offline/presentation/sync_status_bar.dart';
 import '../../pos/presentation/online_order_alarm_bar.dart';
 import '../../subscription/data/subscription_repository.dart';
 import '../../subscription/presentation/subscription_banner.dart';
+import '../../system/application/acting_tenant_controller.dart';
+import '../../system/presentation/support_session_banner.dart';
 import '../../system_update/presentation/update_banner.dart';
 import '../../system_update/presentation/update_flow.dart';
 import '../../system_update/application/app_update_provider.dart';
@@ -65,25 +67,50 @@ class AppShell extends ConsumerWidget {
     // Keep the active-branch → x-branch-id header synced while signed in (also
     // triggers the branch list/config load that the switcher renders from).
     ref.watch(branchHeaderSyncProvider);
+    // Same for the x-acting-tenant header (platform staff acting on another
+    // tenant); also restores an unexpired support session on boot.
+    ref.watch(actingTenantHeaderSyncProvider);
 
-    final primary = primaryDestinations
-        .where((d) => d.visibleFor(role, permissions))
-        .toList();
-    // Hide the Expenses-module items unless the tenant's own toggle AND the
-    // platform entitlement are both on (routes stay reachable;
-    // FinanceModuleGate handles deep links).
-    final financeEnabled = ref.watch(financeModuleEnabledProvider) &&
-        ref.watch(defaultOnFlagProvider('finance_module'));
-    final preOrdersEntitled = ref.watch(privateOrderingEntitledProvider);
-    final hiddenPaths = <String>{
-      if (!financeEnabled) ...kFinanceModulePaths,
-      if (!preOrdersEntitled) ...kPreOrdersModulePaths,
-      // Modules a System Admin has switched off for this tenant.
-      for (final entry in kFlagModulePaths.entries)
-        if (!ref.watch(defaultOnFlagProvider(entry.key))) ...entry.value,
-    };
-    final groups = visibleGroupsFor(role, permissions, hiddenPaths: hiddenPaths);
-    final all = allDestinationsFor(role, permissions, hiddenPaths: hiddenPaths);
+    // Platform staff outside a support (impersonation) session belong to no
+    // store: the shell shows ONLY the System console and skips the tenant
+    // module lookups entirely. A support session swaps the full tenant menu in
+    // for the acting store; a mere console pick (mode CONSOLE) does not.
+    final acting = ref.watch(actingTenantControllerProvider).valueOrNull;
+    final platformOnly =
+        role == UserRole.systemAdmin && acting?.mode != 'SUPPORT';
+
+    final primary = platformOnly
+        ? const <NavDestination>[]
+        : primaryDestinations
+            .where((d) => d.visibleFor(role, permissions))
+            .toList();
+    final List<NavGroup> groups;
+    final List<NavDestination> all;
+    if (platformOnly) {
+      groups = platformOnlyGroups;
+      all = [for (final g in platformOnlyGroups) ...g.destinations];
+    } else {
+      // Hide the Expenses-module items unless the tenant's own toggle AND the
+      // platform entitlement are both on (routes stay reachable;
+      // FinanceModuleGate handles deep links).
+      final financeEnabled = ref.watch(financeModuleEnabledProvider) &&
+          ref.watch(defaultOnFlagProvider('finance_module'));
+      final preOrdersEntitled = ref.watch(privateOrderingEntitledProvider);
+      final hiddenPaths = <String>{
+        if (!financeEnabled) ...kFinanceModulePaths,
+        if (!preOrdersEntitled) ...kPreOrdersModulePaths,
+        // Modules a System Admin has switched off for this tenant.
+        for (final entry in kFlagModulePaths.entries)
+          if (!ref.watch(defaultOnFlagProvider(entry.key))) ...entry.value,
+        // During a support session the tenant menu is shown, but the way back
+        // to the console is the banner's Exit (which ends the session) — not a
+        // "System" nav item that would strand the operator on a console page
+        // wearing tenant chrome.
+        if (role == UserRole.systemAdmin) '/system',
+      };
+      groups = visibleGroupsFor(role, permissions, hiddenPaths: hiddenPaths);
+      all = allDestinationsFor(role, permissions, hiddenPaths: hiddenPaths);
+    }
 
     // Route-keyed help "?" overlay, wrapped once so every layout branch below
     // inherits it (phone / tablet / desktop / immersive POS).
@@ -113,6 +140,7 @@ class AppShell extends ConsumerWidget {
             location: location,
             auth: auth,
             immersive: immersive,
+            platformOnly: platformOnly,
             child: content,
           );
         }
@@ -142,6 +170,7 @@ class AppShell extends ConsumerWidget {
                 Expanded(
                   child: Column(
                     children: [
+                      const SupportSessionBanner(),
                       const OfflineBanner(),
                       const UpdateBanner(),
                       const SubscriptionBanner(),
@@ -168,6 +197,7 @@ class AppShell extends ConsumerWidget {
               Expanded(
                 child: Column(
                   children: [
+                    const SupportSessionBanner(),
                     const OfflineBanner(),
                     const UpdateBanner(),
                     const SubscriptionBanner(),
@@ -192,6 +222,7 @@ class _PhoneScaffold extends StatelessWidget {
     required this.location,
     required this.auth,
     required this.immersive,
+    required this.platformOnly,
     required this.child,
   });
 
@@ -201,6 +232,10 @@ class _PhoneScaffold extends StatelessWidget {
   final String location;
   final AuthState? auth;
   final bool immersive;
+
+  /// Platform staff outside a support session: no store context — the app bar
+  /// drops the tenant name and the bottom bar (the console is the only page).
+  final bool platformOnly;
   final Widget child;
 
   @override
@@ -234,7 +269,9 @@ class _PhoneScaffold extends StatelessWidget {
               ],
             )
           : AppBar(
-              title: Text(auth?.tenant?.name ?? 'goFoodBase'),
+              title: Text(platformOnly
+                  ? 'System console'
+                  : (auth?.tenant?.name ?? 'goFoodBase')),
               actions: [
                 const Padding(
                   padding: EdgeInsets.only(right: 4),
@@ -253,6 +290,7 @@ class _PhoneScaffold extends StatelessWidget {
       drawer: _AppDrawer(groups: groups, location: location),
       body: Column(
         children: [
+          const SupportSessionBanner(),
           const OfflineBanner(),
           const UpdateBanner(),
           const SubscriptionBanner(),
@@ -260,7 +298,7 @@ class _PhoneScaffold extends StatelessWidget {
           Expanded(child: child),
         ],
       ),
-      bottomNavigationBar: immersive
+      bottomNavigationBar: immersive || primary.isEmpty
           ? null
           : Builder(
         builder: (scaffoldContext) => NavigationBar(

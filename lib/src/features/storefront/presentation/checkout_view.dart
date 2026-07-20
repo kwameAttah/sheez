@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/widgets/terms_consent_row.dart';
+import '../../../core/widgets/terms_policy_sheet.dart';
 import '../application/order_type_pref.dart';
 import '../application/storefront_cart_controller.dart';
 import '../application/storefront_providers.dart';
@@ -63,6 +65,9 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
 
   bool _placing = false;
   String? _error;
+  // Customer ticked "I agree to the Terms & Refund Policy". Only meaningful (and
+  // gated on) when the tenant has terms enabled — see [_TermsConsent].
+  bool _acceptedTerms = false;
   final _fieldErrors = <String, String>{};
 
   /// Set once the order is created, so a retry after a cancelled/failed payment
@@ -204,6 +209,15 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
 
   Future<void> _placeOrder(StoreCartState cart, String payMethod) async {
     if (cart.isEmpty || !_validate()) return;
+    // Terms of Service + Refund Policy gate: when the tenant has terms enabled,
+    // the customer must tick "I agree" before we place the order. (The server
+    // enforces this too.)
+    final branding = ref.read(storeBrandingProvider(widget.slug)).valueOrNull;
+    if (branding?.termsEnabled == true && !_acceptedTerms) {
+      setState(() => _error =
+          'Please accept the Terms of Service & Refund Policy to continue.');
+      return;
+    }
     setState(() {
       _placing = true;
       _error = null;
@@ -228,6 +242,8 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
                 ? _selectedZoneFrom(_zones())?.id
                 : null,
             paymentMethod: payMethod,
+            termsAcceptedVersion:
+                branding?.termsEnabled == true ? branding!.termsVersion : null,
           );
       _createdOrder = order;
       repo.trackEvent(
@@ -415,6 +431,17 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
                     processingFee,
                     feePercent,
                   ),
+                  if (branding?.termsEnabled == true) ...[
+                    const SizedBox(height: 12),
+                    TermsConsentRow(
+                      accepted: _acceptedTerms,
+                      onChanged: (v) => setState(() => _acceptedTerms = v),
+                      onView: () => showTermsPolicySheet(
+                        context,
+                        text: branding?.termsText ?? '',
+                      ),
+                    ),
+                  ],
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     Text(_error!, style: Sf.body(13.5, color: Sf.danger)),

@@ -279,31 +279,49 @@ class RefundPolicy {
     required this.beforeCutoffPct,
     required this.afterCutoffPct,
     required this.selfCancelUntil,
+    this.storeCreditEnabled = false,
+    this.storeCreditPct = 100,
   });
 
   final num beforeCutoffPct;
   final num afterCutoffPct;
   final CutoffRule selfCancelUntil;
 
+  /// When on, a self-cancelling customer may take STORE CREDIT (worth
+  /// [storeCreditPct]% of what they paid) instead of a cash refund.
+  final bool storeCreditEnabled;
+  final num storeCreditPct;
+
   factory RefundPolicy.fromJson(Map<String, dynamic> j) => RefundPolicy(
         beforeCutoffPct: asDouble(j['beforeCutoffPct']),
         afterCutoffPct: asDouble(j['afterCutoffPct']),
         selfCancelUntil: CutoffRule.fromJson(
             (j['selfCancelUntil'] as Map<String, dynamic>?) ?? const {}),
+        storeCreditEnabled: asBool(j['storeCreditEnabled']),
+        storeCreditPct: asDouble(j['storeCreditPct'], 100),
       );
 
   Map<String, dynamic> toJson() => {
         'beforeCutoffPct': beforeCutoffPct,
         'afterCutoffPct': afterCutoffPct,
         'selfCancelUntil': selfCancelUntil.toJson(),
+        'storeCreditEnabled': storeCreditEnabled,
+        'storeCreditPct': storeCreditPct,
       };
 
-  RefundPolicy copyWith(
-          {num? beforeCutoffPct, num? afterCutoffPct, CutoffRule? selfCancelUntil}) =>
+  RefundPolicy copyWith({
+    num? beforeCutoffPct,
+    num? afterCutoffPct,
+    CutoffRule? selfCancelUntil,
+    bool? storeCreditEnabled,
+    num? storeCreditPct,
+  }) =>
       RefundPolicy(
         beforeCutoffPct: beforeCutoffPct ?? this.beforeCutoffPct,
         afterCutoffPct: afterCutoffPct ?? this.afterCutoffPct,
         selfCancelUntil: selfCancelUntil ?? this.selfCancelUntil,
+        storeCreditEnabled: storeCreditEnabled ?? this.storeCreditEnabled,
+        storeCreditPct: storeCreditPct ?? this.storeCreditPct,
       );
 }
 
@@ -359,6 +377,7 @@ class PrivateOrderingConfig {
     required this.refundPolicy,
     required this.checkoutForm,
     required this.notifications,
+    this.preorderKitchenLeadHours = 0,
   });
 
   final bool enabled;
@@ -367,6 +386,10 @@ class PrivateOrderingConfig {
   final RefundPolicy refundPolicy;
   final CheckoutFormConfig checkoutForm;
   final NotificationsConfig notifications;
+
+  /// How many hours before a pre-order's delivery day begins to auto-fire it onto
+  /// the live Kitchen Display board (0 = at the start of the day; day-granular).
+  final int preorderKitchenLeadHours;
 
   factory PrivateOrderingConfig.fromJson(Map<String, dynamic> j) => PrivateOrderingConfig(
         enabled: asBool(j['enabled']),
@@ -378,6 +401,7 @@ class PrivateOrderingConfig {
             (j['checkoutForm'] as Map<String, dynamic>?) ?? const {}),
         notifications: NotificationsConfig.fromJson(
             (j['notifications'] as Map<String, dynamic>?) ?? const {}),
+        preorderKitchenLeadHours: asInt(j['preorderKitchenLeadHours']),
       );
 
   PrivateOrderingConfig copyWith({
@@ -387,6 +411,7 @@ class PrivateOrderingConfig {
     RefundPolicy? refundPolicy,
     CheckoutFormConfig? checkoutForm,
     NotificationsConfig? notifications,
+    int? preorderKitchenLeadHours,
   }) =>
       PrivateOrderingConfig(
         enabled: enabled ?? this.enabled,
@@ -395,6 +420,8 @@ class PrivateOrderingConfig {
         refundPolicy: refundPolicy ?? this.refundPolicy,
         checkoutForm: checkoutForm ?? this.checkoutForm,
         notifications: notifications ?? this.notifications,
+        preorderKitchenLeadHours:
+            preorderKitchenLeadHours ?? this.preorderKitchenLeadHours,
       );
 }
 
