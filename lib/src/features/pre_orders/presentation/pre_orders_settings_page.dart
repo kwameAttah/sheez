@@ -266,6 +266,35 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             ),
             const SizedBox(height: 16),
 
+            // ── Kitchen ────────────────────────────────────────────────────
+            _section(
+              'Kitchen',
+              'When pre-orders appear on the live Kitchen Display board. They are '
+                  'always visible in the Kitchen Display → Scheduled view by day; '
+                  'this only controls when they also join the live board (with the '
+                  'new-order sound).',
+              [
+                DropdownButtonFormField<int>(
+                  initialValue: _leadPresets
+                          .map((p) => p.$1)
+                          .contains(_draft.preorderKitchenLeadHours)
+                      ? _draft.preorderKitchenLeadHours
+                      : 0,
+                  decoration: const InputDecoration(
+                    labelText: 'Send to the live board',
+                    isDense: true,
+                  ),
+                  items: [
+                    for (final p in _leadPresets)
+                      DropdownMenuItem(value: p.$1, child: Text(p.$2)),
+                  ],
+                  onChanged: (v) => _update(
+                      _draft.copyWith(preorderKitchenLeadHours: v ?? 0)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
             // ── Default checkout form ──────────────────────────────────────
             _section(
               'Default checkout form',

@@ -17,6 +17,8 @@ import '../../auth/application/auth_controller.dart';
 import '../../custom_domain/presentation/custom_domain_card.dart';
 import '../../media/presentation/media_picker.dart';
 import '../../pos/application/online_order_sounds.dart';
+import '../../sms/data/sms_repository.dart';
+import '../../sms/presentation/whatsapp_connection_card.dart';
 import '../../system_update/application/app_update_provider.dart';
 import '../../system_update/presentation/update_flow.dart';
 import '../data/settings_repository.dart';
@@ -372,6 +374,14 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 ),
               ),
             ),
+            // WhatsApp pairing lives here (not on the SMS page): connect the
+            // shop's number by QR and choose to send order messages over WhatsApp.
+            // Only shown once the platform gateway is enabled.
+            if (ref.watch(smsConfigProvider).valueOrNull?.whatsappPlatformEnabled ??
+                false) ...[
+              const SizedBox(height: 16),
+              const WhatsappConnectionCard(),
+            ],
             const SizedBox(height: 16),
             InkWell(
               borderRadius: BorderRadius.circular(20),
