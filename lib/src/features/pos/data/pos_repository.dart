@@ -85,6 +85,8 @@ class CreateSaleInput {
         'items': items.map((e) => e.toJson()).toList(),
         'paymentMethod': paymentMethod.wire,
         'amountPaid': amountPaid,
+        if (payments != null && payments!.isNotEmpty)
+          'payments': payments!.map((e) => e.toJson()).toList(),
         'orderType': orderType.wire,
         if (discount != null && discount! > 0) 'discount': discount,
         if (notes != null && notes!.isNotEmpty) 'notes': notes,
