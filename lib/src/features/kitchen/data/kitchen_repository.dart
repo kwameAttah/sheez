@@ -182,6 +182,19 @@ class KitchenRepository {
     return map;
   }
 
+  /// Ingredients that recent sales could NOT take because kitchen stock was
+  /// empty. Deduction caps at zero rather than failing the sale, so this is the
+  /// only signal that the kitchen ran dry.
+  Future<List<IngredientShortfall>> shortfalls({int days = 7}) =>
+      _api.get<List<IngredientShortfall>>(
+        '/ingredients/shortfalls',
+        query: {'days': days},
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(IngredientShortfall.fromJson)
+            .toList(),
+      );
+
   // ---- recipes ----
   Future<Paginated<Recipe>> listRecipes({String? search, int page = 1}) =>
       _api.getPaginated(
@@ -314,6 +327,13 @@ final ingredientStockMapProvider =
     FutureProvider.autoDispose<Map<String, double>>((ref) {
   ref.watch(currentTenantIdProvider); // rebuild on tenant switch
   return ref.watch(kitchenRepositoryProvider).ingredientStockMap();
+});
+
+/// Ingredients recent sales ran out of — drives the Inventory tab's warning.
+final ingredientShortfallsProvider =
+    FutureProvider.autoDispose<List<IngredientShortfall>>((ref) {
+  ref.watch(currentTenantIdProvider); // rebuild on tenant switch
+  return ref.watch(kitchenRepositoryProvider).shortfalls();
 });
 
 /// Detail (per-kitchen stock + purchased/consumed counters) for one ingredient.

@@ -189,6 +189,41 @@ class IngredientPurchase {
       );
 }
 
+/// An ingredient recent sales could not fully take because stock was empty.
+/// Sales deliberately succeed anyway (the money path never blocks), so this is
+/// the only place "the kitchen ran out" ever surfaces.
+class IngredientShortfall {
+  const IngredientShortfall({
+    required this.ingredientId,
+    required this.ingredientName,
+    required this.totalShortfall,
+    required this.occurrences,
+    this.lastAt,
+  });
+
+  final String ingredientId;
+  final String ingredientName;
+
+  /// Quantity sales could not take, in the ingredient's stock unit.
+  final double totalShortfall;
+
+  /// How many sales hit this ingredient empty.
+  final int occurrences;
+  final DateTime? lastAt;
+
+  factory IngredientShortfall.fromJson(Map<String, dynamic> json) =>
+      IngredientShortfall(
+        ingredientId: (json['ingredientId'] ?? '').toString(),
+        ingredientName:
+            (json['ingredientName'] ?? 'Unknown ingredient').toString(),
+        totalShortfall: asDouble(json['totalShortfall']),
+        occurrences: (asDouble(json['occurrences'])).round(),
+        lastAt: json['lastAt'] == null
+            ? null
+            : DateTime.tryParse(json['lastAt'].toString()),
+      );
+}
+
 class KitchenDashboardStats {
   const KitchenDashboardStats({
     required this.totalIngredients,

@@ -62,6 +62,7 @@ class _IngredientsTabState extends ConsumerState<IngredientsTab> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
               children: [
+                _shortfallBanner(),
                 for (final cat in orderedCats) ...[
                   _sectionHeader(cat, byCat[cat]!.length),
                   if (_expanded.contains(cat))
@@ -82,6 +83,73 @@ class _IngredientsTabState extends ConsumerState<IngredientsTab> {
   Future<void> _refresh() async {
     ref.invalidate(ingredientsProvider);
     ref.invalidate(ingredientStockMapProvider);
+    ref.invalidate(ingredientShortfallsProvider);
+  }
+
+  /// "Sales ran out of these" warning. A sale whose ingredients aren't in stock
+  /// still goes through (the money path never blocks) and records a shortfall,
+  /// which is otherwise invisible — this is the only surface for it. Renders
+  /// nothing when there's nothing wrong, and stays silent while loading or on
+  /// error so a failed side-call never disturbs the inventory list.
+  Widget _shortfallBanner() {
+    final rows = ref.watch(ingredientShortfallsProvider).valueOrNull ??
+        const <IngredientShortfall>[];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final shown = rows.take(4).toList();
+    final more = rows.length - shown.length;
+    return Container(
+      margin: const EdgeInsets.only(top: 8, bottom: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.warning.withValues(alpha: .35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 1),
+            child: Icon(Icons.error_outline_rounded,
+                size: 18, color: AppColors.warning),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  rows.length == 1
+                      ? '1 item ran out during sales'
+                      : '${rows.length} items ran out during sales',
+                  style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.charcoal800),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    for (final r in shown)
+                      '${r.ingredientName} — ${r.occurrences} '
+                          '${r.occurrences == 1 ? 'sale' : 'sales'}',
+                    if (more > 0) '+$more more',
+                  ].join(' · '),
+                  style: const TextStyle(
+                      fontSize: 12, color: AppColors.charcoal600),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Sales still went through. Receive stock to fix the counts.',
+                  style: TextStyle(
+                      fontSize: 11, color: AppColors.charcoal500),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   /// A tappable, collapsible category header. Collapsed by default (see
