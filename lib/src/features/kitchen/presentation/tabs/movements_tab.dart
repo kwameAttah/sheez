@@ -165,25 +165,24 @@ class MovementsTab extends ConsumerWidget {
     };
     final stripe = m.hasShortfall ? AppColors.warning : tone;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
+    // A Material, not a coloured Container: the card wraps an ExpansionTile,
+    // and a DecoratedBox with a background colour between that tile and its
+    // nearest Material swallows the tap ripple.
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.charcoal100),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 10,
-            offset: Offset(0, 2),
-          ),
-        ],
+        side: const BorderSide(color: AppColors.charcoal100),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      // A Stack, not a stretch Row: inside a ListView the cross axis is
+      // unbounded, so CrossAxisAlignment.stretch has no height to stretch the
+      // stripe to and the whole card collapses to nothing. The stripe is
+      // positioned against the tile's own height instead.
+      child: Stack(
         children: [
-          Container(width: 3, color: stripe),
-          Expanded(
+          Padding(
+            padding: const EdgeInsets.only(left: 3),
             child: Theme(
               // The default divider lines fight the card border.
               data: ThemeData(dividerColor: Colors.transparent),
@@ -248,6 +247,13 @@ class MovementsTab extends ConsumerWidget {
                 children: [_lines(m)],
               ),
             ),
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 3,
+            child: ColoredBox(color: stripe),
           ),
         ],
       ),
