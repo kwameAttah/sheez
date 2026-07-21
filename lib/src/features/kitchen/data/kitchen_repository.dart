@@ -195,12 +195,24 @@ class KitchenRepository {
             .toList(),
       );
 
-  /// The kitchen ledger — everything that entered or left (sales, deliveries,
-  /// waste), newest first.
-  Future<List<KitchenMovement>> movements({int days = 30, int limit = 60}) =>
+  /// One page of the kitchen ledger — everything that entered or left (sales,
+  /// deliveries, waste), newest first.
+  ///
+  /// [from] is the start of the range being viewed, computed locally so that
+  /// "today" means the viewer's midnight. [before] pages backwards: pass the
+  /// oldest `at` already held.
+  Future<List<KitchenMovement>> movements({
+    DateTime? from,
+    DateTime? before,
+    int limit = 40,
+  }) =>
       _api.get<List<KitchenMovement>>(
         '/ingredients/movements',
-        query: {'days': days, 'limit': limit},
+        query: {
+          'limit': limit,
+          if (from != null) 'from': from.toUtc().toIso8601String(),
+          if (before != null) 'before': before.toUtc().toIso8601String(),
+        },
         parse: (d) => (d as List? ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(KitchenMovement.fromJson)
@@ -348,16 +360,100 @@ final ingredientShortfallsProvider =
   return ref.watch(kitchenRepositoryProvider).shortfalls();
 });
 
-/// How many days of ledger the Movements tab shows.
-final movementsRangeProvider = StateProvider.autoDispose<int>((ref) => 30);
+/// The window the Movements tab shows. `today` is the default — the kitchen's
+/// own shift is the question staff actually have.
+enum MovementRange {
+  today('Today'),
+  week('7 days'),
+  month('30 days'),
+  quarter('3 months');
 
-/// The kitchen ledger for the selected range.
+  const MovementRange(this.label);
+  final String label;
+
+  /// Start of the window, in the viewer's own timezone.
+  DateTime startFrom(DateTime now) => switch (this) {
+        MovementRange.today => DateTime(now.year, now.month, now.day),
+        MovementRange.week => now.subtract(const Duration(days: 7)),
+        MovementRange.month => now.subtract(const Duration(days: 30)),
+        MovementRange.quarter => now.subtract(const Duration(days: 90)),
+      };
+}
+
+final movementsRangeProvider =
+    StateProvider.autoDispose<MovementRange>((ref) => MovementRange.today);
+
+/// A page of the ledger plus whether more is waiting behind it.
+class MovementsFeed {
+  const MovementsFeed({
+    required this.items,
+    required this.hasMore,
+    this.loadingMore = false,
+  });
+
+  final List<KitchenMovement> items;
+  final bool hasMore;
+  final bool loadingMore;
+
+  MovementsFeed copyWith({
+    List<KitchenMovement>? items,
+    bool? hasMore,
+    bool? loadingMore,
+  }) =>
+      MovementsFeed(
+        items: items ?? this.items,
+        hasMore: hasMore ?? this.hasMore,
+        loadingMore: loadingMore ?? this.loadingMore,
+      );
+}
+
+/// The kitchen ledger for the selected range, paged newest-first.
+class MovementsNotifier extends AutoDisposeAsyncNotifier<MovementsFeed> {
+  static const pageSize = 40;
+
+  @override
+  Future<MovementsFeed> build() async {
+    ref.watch(currentTenantIdProvider); // rebuild on tenant switch
+    final range = ref.watch(movementsRangeProvider);
+    final rows = await ref
+        .watch(kitchenRepositoryProvider)
+        .movements(from: range.startFrom(DateTime.now()), limit: pageSize);
+    return MovementsFeed(items: rows, hasMore: rows.length >= pageSize);
+  }
+
+  /// Fetch the next page, keeping what's already on screen.
+  Future<void> loadMore() async {
+    final current = state.valueOrNull;
+    if (current == null || !current.hasMore || current.loadingMore) return;
+    state = AsyncData(current.copyWith(loadingMore: true));
+
+    final range = ref.read(movementsRangeProvider);
+    final oldest = current.items.isEmpty ? null : current.items.last.at;
+    try {
+      final next = await ref.read(kitchenRepositoryProvider).movements(
+            from: range.startFrom(DateTime.now()),
+            before: oldest,
+            limit: pageSize,
+          );
+      // The cursor drops exact-millisecond ties, but a row could still repeat
+      // if two movements share one — de-dupe rather than show it twice.
+      final seen = current.items.map((m) => m.id).toSet();
+      final fresh = next.where((m) => !seen.contains(m.id)).toList();
+      state = AsyncData(MovementsFeed(
+        items: [...current.items, ...fresh],
+        hasMore: fresh.isNotEmpty && next.length >= pageSize,
+      ));
+    } catch (_) {
+      // Keep what's on screen; the row stays tappable to retry.
+      state = AsyncData(current.copyWith(loadingMore: false));
+    }
+  }
+}
+
 final kitchenMovementsProvider =
-    FutureProvider.autoDispose<List<KitchenMovement>>((ref) {
-  ref.watch(currentTenantIdProvider); // rebuild on tenant switch
-  final days = ref.watch(movementsRangeProvider);
-  return ref.watch(kitchenRepositoryProvider).movements(days: days);
-});
+    AsyncNotifierProvider.autoDispose<MovementsNotifier, MovementsFeed>(
+  MovementsNotifier.new,
+);
 
 /// Detail (per-kitchen stock + purchased/consumed counters) for one ingredient.
 final ingredientDetailProvider =

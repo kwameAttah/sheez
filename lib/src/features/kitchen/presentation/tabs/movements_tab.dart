@@ -28,25 +28,21 @@ class MovementsTab extends ConsumerWidget {
       children: [
         _rangeBar(ref, days),
         Expanded(
-          child: AsyncValueView<List<KitchenMovement>>(
+          child: AsyncValueView<MovementsFeed>(
             value: movements,
             onRetry: () => ref.invalidate(kitchenMovementsProvider),
-            isEmpty: (d) => d.isEmpty,
-            empty: const EmptyState(
-              title: 'Nothing moved yet',
-              message:
-                  'Sales, deliveries and waste show up here the moment they happen.',
-              icon: Icons.receipt_long_outlined,
-            ),
-            data: (rows) => RefreshIndicator(
+            isEmpty: (d) => d.items.isEmpty,
+            empty: _emptyFor(ref, days),
+            data: (feed) => RefreshIndicator(
               onRefresh: () async =>
                   ref.invalidate(kitchenMovementsProvider),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
                 children: [
-                  _summary(rows),
-                  ..._withDayHeaders(rows),
+                  _summary(feed),
+                  ..._withDayHeaders(feed.items),
+                  if (feed.hasMore) _loadMore(ref, feed),
                 ],
               ),
             ),
@@ -56,37 +52,74 @@ class MovementsTab extends ConsumerWidget {
     );
   }
 
+  /// Today is the default, so an empty tab is the common first impression —
+  /// point at the wider ranges instead of leaving a dead end.
+  Widget _emptyFor(WidgetRef ref, MovementRange range) => EmptyState(
+        title: range == MovementRange.today
+            ? 'Nothing moved today yet'
+            : 'Nothing moved in this range',
+        message: range == MovementRange.today
+            ? 'Sales, deliveries and waste appear here the moment they happen.'
+            : 'Try a wider range, or check back after the next sale.',
+        icon: Icons.receipt_long_outlined,
+        action: range == MovementRange.quarter
+            ? null
+            : TextButton(
+                onPressed: () => ref
+                    .read(movementsRangeProvider.notifier)
+                    .state = range == MovementRange.today
+                    ? MovementRange.week
+                    : MovementRange.quarter,
+                child: Text(range == MovementRange.today
+                    ? 'Show the last 7 days'
+                    : 'Show the last 3 months'),
+              ),
+      );
+
+  Widget _loadMore(WidgetRef ref, MovementsFeed feed) => Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Center(
+          child: feed.loadingMore
+              ? const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : OutlinedButton(
+                  onPressed: () =>
+                      ref.read(kitchenMovementsProvider.notifier).loadMore(),
+                  child: const Text('Load older movements'),
+                ),
+        ),
+      );
+
   // ---- range selector ----------------------------------------------------
 
-  Widget _rangeBar(WidgetRef ref, int days) {
-    const options = [
-      (7, '7 days'),
-      (30, '30 days'),
-      (90, '3 months'),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-      child: Row(
-        children: [
-          for (final (value, label) in options)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: Text(label),
-                selected: days == value,
+  Widget _rangeBar(WidgetRef ref, MovementRange selected) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final range in MovementRange.values)
+              ChoiceChip(
+                label: Text(range.label),
+                selected: selected == range,
                 selectedColor: AppColors.brand500.withValues(alpha: .15),
                 onSelected: (_) =>
-                    ref.read(movementsRangeProvider.notifier).state = value,
+                    ref.read(movementsRangeProvider.notifier).state = range,
               ),
-            ),
-        ],
-      ),
-    );
-  }
+          ],
+        ),
+      );
 
   // ---- summary strip -----------------------------------------------------
 
-  Widget _summary(List<KitchenMovement> rows) {
+  Widget _summary(MovementsFeed feed) {
+    final rows = feed.items;
     final used = rows.where((m) => m.type == MovementType.used).length;
     final received = rows.where((m) => m.type == MovementType.received).length;
     final waste = rows.where((m) => m.type == MovementType.waste).length;
@@ -94,15 +127,30 @@ class MovementsTab extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 10),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _summaryPill('$used sold', AppColors.brand500),
-          _summaryPill('$received received', AppColors.success),
-          if (waste > 0) _summaryPill('$waste waste', AppColors.danger),
-          if (short > 0)
-            _summaryPill('$short came up short', AppColors.warning),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _summaryPill('$used sold', AppColors.brand500),
+              _summaryPill('$received received', AppColors.success),
+              if (waste > 0) _summaryPill('$waste waste', AppColors.danger),
+              if (short > 0)
+                _summaryPill('$short came up short', AppColors.warning),
+            ],
+          ),
+          // With more pages behind it these counts describe what's loaded, not
+          // the whole range — say so rather than quietly under-reporting.
+          if (feed.hasMore)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Counts cover the movements loaded so far.',
+                style: TextStyle(fontSize: 11, color: AppColors.charcoal500),
+              ),
+            ),
         ],
       ),
     );

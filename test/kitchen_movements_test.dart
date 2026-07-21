@@ -45,10 +45,26 @@ final _received = KitchenMovement(
   reversed: false,
 );
 
-Widget _harness(List<KitchenMovement> rows) => ProviderScope(
-      overrides: [kitchenMovementsProvider.overrideWith((_) async => rows)],
-      child: const MaterialApp(home: Scaffold(body: MovementsTab())),
-    );
+class _StubMovements extends MovementsNotifier {
+  _StubMovements(this.feed);
+  final MovementsFeed feed;
+  int loadMoreCalls = 0;
+
+  @override
+  Future<MovementsFeed> build() async => feed;
+
+  @override
+  Future<void> loadMore() async => loadMoreCalls++;
+}
+
+Widget _harness(List<KitchenMovement> rows, {bool hasMore = false, _StubMovements? stub}) {
+  final notifier =
+      stub ?? _StubMovements(MovementsFeed(items: rows, hasMore: hasMore));
+  return ProviderScope(
+    overrides: [kitchenMovementsProvider.overrideWith(() => notifier)],
+    child: const MaterialApp(home: Scaffold(body: MovementsTab())),
+  );
+}
 
 void main() {
   group('MovementsTab', () {
@@ -97,13 +113,72 @@ void main() {
       expect(find.textContaining('still went through'), findsOneWidget);
     });
 
-    testWidgets('empty ledger shows the empty state, not a blank tab',
+    testWidgets('opens on Today', (tester) async {
+      await tester.pumpWidget(_harness([_used]));
+      await tester.pumpAndSettle();
+
+      final today =
+          tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Today'));
+      expect(today.selected, isTrue);
+      for (final other in ['7 days', '30 days', '3 months']) {
+        expect(
+          tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, other)).selected,
+          isFalse,
+          reason: '$other must not also be selected',
+        );
+      }
+    });
+
+    testWidgets('empty Today offers the wider range instead of a dead end',
         (tester) async {
       await tester.pumpWidget(_harness(const []));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Nothing moved yet'), findsOneWidget);
+      expect(find.text('Nothing moved today yet'), findsOneWidget);
+      expect(find.text('Show the last 7 days'), findsOneWidget);
+    });
+
+    testWidgets('a full page offers Load older movements', (tester) async {
+      final stub = _StubMovements(
+        MovementsFeed(items: [_used, _received], hasMore: true),
+      );
+      await tester.pumpWidget(_harness(const [], stub: stub));
+      await tester.pumpAndSettle();
+
+      // Counts describe only what is loaded — say so while more is pending.
+      expect(find.textContaining('loaded so far'), findsOneWidget);
+
+      await tester.tap(find.text('Load older movements'));
+      await tester.pumpAndSettle();
+
+      expect(stub.loadMoreCalls, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a final page has no Load more control', (tester) async {
+      await tester.pumpWidget(_harness([_used]));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Load older movements'), findsNothing);
+      expect(find.textContaining('loaded so far'), findsNothing);
+    });
+  });
+
+  group('MovementRange', () {
+    test('today starts at local midnight, not 24 hours ago', () {
+      final now = DateTime(2026, 7, 21, 3, 7);
+      expect(
+        MovementRange.today.startFrom(now),
+        DateTime(2026, 7, 21),
+      );
+    });
+
+    test('the other ranges look back from now', () {
+      final now = DateTime(2026, 7, 21, 3, 7);
+      expect(MovementRange.week.startFrom(now), DateTime(2026, 7, 14, 3, 7));
+      expect(MovementRange.month.startFrom(now), DateTime(2026, 6, 21, 3, 7));
+      expect(MovementRange.quarter.startFrom(now), DateTime(2026, 4, 22, 3, 7));
     });
   });
 }
