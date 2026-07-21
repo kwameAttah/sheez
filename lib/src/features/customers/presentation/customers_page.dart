@@ -16,6 +16,7 @@ import '../../../core/widgets/skeletons.dart';
 import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/customer.dart';
+import '../../roles/data/roles_repository.dart';
 import '../data/customers_repository.dart';
 import '../import/presentation/import_sheet.dart';
 
@@ -55,6 +56,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
   @override
   Widget build(BuildContext context) {
     final selectionMode = ref.watch(customerSelectionModeProvider);
+    final canDelete = ref.watch(permissionsProvider).can('customers.delete');
     return Scaffold(
       floatingActionButton: selectionMode
           ? null
@@ -101,6 +103,13 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                               icon: const Icon(Icons.upload_file_rounded),
                               onPressed: () => showCustomerImportSheet(context),
                             ),
+                            if (canDelete)
+                              IconButton(
+                                tooltip: 'Recently deleted',
+                                icon: const Icon(Icons.delete_outline_rounded),
+                                onPressed: () =>
+                                    context.push('/customers/deleted'),
+                              ),
                           ],
                         ],
                       ),
@@ -142,11 +151,87 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _CustomerSheet(customer: customer, onEdit: () {
-        Navigator.pop(context);
-        _edit(context, existing: customer);
-      }),
+      builder: (_) => _CustomerSheet(
+        customer: customer,
+        onEdit: () {
+          Navigator.pop(context);
+          _edit(context, existing: customer);
+        },
+        onDelete: () {
+          Navigator.pop(context);
+          _delete(context, customer);
+        },
+      ),
     );
+  }
+
+  /// Soft delete with an inline undo. The record moves to the trash rather than
+  /// being erased, so "Undo" (and the Recently deleted page) is just a restore.
+  Future<void> _delete(BuildContext context, Customer customer) async {
+    final hasHistory = customer.totalOrders > 0;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete ${customer.name}?'),
+        content: Text(
+          hasHistory
+              ? 'They have ${customer.totalOrders} '
+                  '${customer.totalOrders == 1 ? 'order' : 'orders'} '
+                  '(${Formatters.money(customer.totalSpent)}). Past sales are kept, '
+                  'but they leave the customer list, POS lookup and SMS audiences. '
+                  'You can restore them from Recently deleted.'
+              : 'They leave the customer list, POS lookup and SMS audiences. '
+                  'You can restore them from Recently deleted.',
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    final repo = ref.read(customersRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await repo.delete(customer.id);
+      if (!mounted) return;
+      _refreshLists();
+      messenger.showSnackBar(SnackBar(
+        content: Text('${customer.name} deleted.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => _restore(customer.id),
+        ),
+      ));
+    } on ApiException catch (e) {
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Future<void> _restore(String id) async {
+    final repo = ref.read(customersRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await repo.restore(id);
+      if (!mounted) return;
+      _refreshLists();
+    } on ApiException catch (e) {
+      // 409 when the number was re-used by a live customer in the meantime.
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  void _refreshLists() {
+    ref.invalidate(customersListProvider);
+    ref.invalidate(customerStatsProvider);
+    ref.invalidate(deletedCustomersProvider);
   }
 
   Future<void> _edit(BuildContext context, {Customer? existing}) async {
@@ -435,6 +520,7 @@ class _SelectionBar extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final count = ref.watch(customerSelectionProvider.select((s) => s.length));
+    final canDelete = ref.watch(permissionsProvider).can('customers.delete');
 
     return Container(
       decoration: const BoxDecoration(
@@ -455,6 +541,13 @@ class _SelectionBar extends ConsumerWidget {
             onPressed: () => _selectPage(ref),
             child: const Text('Select page'),
           ),
+          if (canDelete)
+            IconButton(
+              tooltip: 'Delete selected',
+              onPressed: count == 0 ? null : () => _deleteSelected(context, ref),
+              icon: const Icon(Icons.delete_outline_rounded,
+                  color: AppColors.danger),
+            ),
           const SizedBox(width: 6),
           FilledButton.icon(
             onPressed: count == 0 ? null : () => _addToGroup(context, ref),
@@ -464,6 +557,60 @@ class _SelectionBar extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// Soft-delete every selected customer. Sent in chunks of 200 (the server's
+  /// per-request cap) so a selection spanning many pages still goes through.
+  Future<void> _deleteSelected(BuildContext context, WidgetRef ref) async {
+    final ids = ref.read(customerSelectionProvider).toList();
+    if (ids.isEmpty) return;
+    final noun = ids.length == 1 ? 'customer' : 'customers';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete ${ids.length} $noun?'),
+        content: Text(
+          'They leave the customer list, POS lookup and SMS audiences — past '
+          'sales are kept. You can restore them from Recently deleted.',
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+
+    final repo = ref.read(customersRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      var deleted = 0;
+      for (var i = 0; i < ids.length; i += 200) {
+        deleted += await repo
+            .bulkDelete(ids.sublist(i, (i + 200).clamp(0, ids.length)));
+      }
+      ref.read(customerSelectionProvider.notifier).state = const {};
+      ref.read(customerSelectionModeProvider.notifier).state = false;
+      ref.invalidate(customersListProvider);
+      ref.invalidate(customerStatsProvider);
+      ref.invalidate(deletedCustomersProvider);
+      messenger.showSnackBar(SnackBar(
+        content: Text(
+            'Deleted $deleted ${deleted == 1 ? 'customer' : 'customers'}.'),
+        action: SnackBarAction(
+          label: 'View trash',
+          onPressed: () => context.push('/customers/deleted'),
+        ),
+      ));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   /// Add every customer on the current page to the selection.
@@ -745,12 +892,18 @@ class _CustomerTile extends ConsumerWidget {
 }
 
 class _CustomerSheet extends ConsumerWidget {
-  const _CustomerSheet({required this.customer, required this.onEdit});
+  const _CustomerSheet({
+    required this.customer,
+    required this.onEdit,
+    required this.onDelete,
+  });
   final Customer customer;
   final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final canDelete = ref.watch(permissionsProvider).can('customers.delete');
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -764,6 +917,13 @@ class _CustomerSheet extends ConsumerWidget {
               ),
               IconButton(
                   onPressed: onEdit, icon: const Icon(Icons.edit_outlined)),
+              if (canDelete)
+                IconButton(
+                  tooltip: 'Delete customer',
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline_rounded,
+                      color: AppColors.danger),
+                ),
             ],
           ),
           Text(customer.phone, style: const TextStyle(color: AppColors.charcoal500)),

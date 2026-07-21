@@ -17,6 +17,7 @@ import '../features/coupons/presentation/coupons_page.dart';
 import '../features/credits/presentation/credits_page.dart';
 import '../features/customers/presentation/customers_page.dart';
 import '../features/customers/presentation/customer_groups_page.dart';
+import '../features/customers/presentation/deleted_customers_page.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/data_management/presentation/data_management_page.dart';
 import '../features/delivery/presentation/delivery_page.dart';
@@ -346,6 +347,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/customers/groups',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: CustomerGroupsPage())),
+          GoRoute(
+              path: '/customers/deleted',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: DeletedCustomersPage())),
           // Old bookmark path for the former Finance tab — the module is now
           // split into the four Expenses routes below.
           GoRoute(path: '/finance', redirect: (_, __) => '/expenses'),

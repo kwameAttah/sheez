@@ -79,6 +79,7 @@ class SyncRepository {
     final customers = data['customers'] as Map?;
     if (customers != null) {
       await _cache.upsertCustomers(_maps(customers['upserts']));
+      await _cache.deleteCustomers(_ids(customers['deletions']));
     }
     // Tax rates are returned as a full current set.
     final tax = _maps(data['taxRates']);

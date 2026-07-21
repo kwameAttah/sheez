@@ -144,6 +144,46 @@ class Customer {
   }
 }
 
+/// A soft-deleted customer sitting in the trash (`GET /customers/deleted`).
+/// Deleting moves the record out of the live customer collection entirely — it
+/// stops showing up in the list, POS lookup, SMS audiences and reports — but it
+/// keeps its original id, so [restore] puts it back with its order history
+/// still attached.
+class DeletedCustomer {
+  const DeletedCustomer({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.totalOrders,
+    required this.totalSpent,
+    this.email,
+    this.deletedAt,
+    this.deletedBy,
+  });
+
+  final String id;
+  final String name;
+  final String phone;
+  final int totalOrders;
+  final double totalSpent;
+  final String? email;
+  final DateTime? deletedAt;
+
+  /// Name of the staff member who deleted it (null for older entries).
+  final String? deletedBy;
+
+  factory DeletedCustomer.fromJson(Map<String, dynamic> json) => DeletedCustomer(
+        id: json['id'].toString(),
+        name: (json['name'] ?? '').toString(),
+        phone: (json['phone'] ?? '').toString(),
+        totalOrders: asInt(json['totalOrders']),
+        totalSpent: asDouble(json['totalSpent']),
+        email: asStringOrNull(json['email']),
+        deletedAt: asDateOrNull(json['deletedAt']),
+        deletedBy: asStringOrNull(json['deletedBy']),
+      );
+}
+
 /// Aggregate customer counts for the Customers page stat cards. Recomputed per
 /// selected period (server `GET /customers/stats?period=`).
 class CustomerStats {

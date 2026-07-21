@@ -79,7 +79,44 @@ class CustomersRepository {
       _api.put<Customer>('/customers/$id',
           body: patch, parse: (d) => Customer.fromJson(d as Map<String, dynamic>));
 
+  /// Soft delete — moves the customer to the trash. Reversible via [restore].
   Future<void> delete(String id) => _api.delete('/customers/$id');
+
+  /// Soft-deletes many at once. Returns how many actually moved to the trash.
+  Future<int> bulkDelete(List<String> ids) => _api.post<int>(
+        '/customers/bulk-delete',
+        body: {'ids': ids},
+        parse: (d) =>
+            ((d as Map<String, dynamic>?)?['deleted'] as num?)?.toInt() ?? 0,
+      );
+
+  Future<Paginated<DeletedCustomer>> listDeleted({
+    String? search,
+    int page = 1,
+  }) =>
+      _api.getPaginated(
+        '/customers/deleted',
+        query: {
+          if (search != null && search.isNotEmpty) 'search': search,
+          'page': page,
+          'limit': 25,
+        },
+        parseItem: DeletedCustomer.fromJson,
+      );
+
+  /// Puts a soft-deleted customer back under its original id. Throws (409) when
+  /// the phone number has since been claimed by another live customer.
+  Future<Customer> restore(String id) => _api.post<Customer>(
+        '/customers/deleted/$id/restore',
+        parse: (d) => Customer.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Permanently drops one trashed customer (ADMIN only, unrecoverable).
+  Future<void> purgeDeleted(String id) =>
+      _api.delete('/customers/deleted/$id');
+
+  /// Permanently drops the whole trash (ADMIN only, unrecoverable).
+  Future<void> emptyTrash() => _api.delete('/customers/deleted');
 
   Future<Customer> setTier(String id, String tierId) => _api.post<Customer>(
         '/customers/$id/tier',
@@ -187,6 +224,22 @@ final customerTiersProvider = FutureProvider.autoDispose<List<CustomerTier>>(
 
 final customerGroupsProvider = FutureProvider.autoDispose<List<CustomerGroup>>(
   (ref) => ref.watch(customersRepositoryProvider).listGroups(),
+);
+
+/// Search term for the trash view (independent of the live list's search).
+final deletedCustomerSearchProvider =
+    StateProvider.autoDispose<String>((ref) => '');
+
+/// Current page of the trash view.
+final deletedCustomerPageProvider = StateProvider.autoDispose<int>((ref) => 1);
+
+/// Soft-deleted customers, newest deletion first.
+final deletedCustomersProvider =
+    FutureProvider.autoDispose<Paginated<DeletedCustomer>>(
+  (ref) => ref.watch(customersRepositoryProvider).listDeleted(
+        search: ref.watch(deletedCustomerSearchProvider),
+        page: ref.watch(deletedCustomerPageProvider),
+      ),
 );
 
 /// Whether the customer list is in multi-select mode (checkboxes shown). Kept

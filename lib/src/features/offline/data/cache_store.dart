@@ -100,6 +100,10 @@ class CacheStore {
   Future<void> upsertCustomers(List<Map<String, dynamic>> items) =>
       _customers.putAll({for (final c in items) c['id'].toString(): c});
 
+  /// Drop soft-deleted customers from the offline cache, so a customer deleted
+  /// on another device stops showing up in this device's POS lookup.
+  Future<void> deleteCustomers(Iterable<String> ids) => _customers.deleteAll(ids);
+
   // ---- settings (single 'store' doc) ----
   Map<String, dynamic>? settings() =>
       _settings.containsKey('store') ? _asMap(_settings.get('store')) : null;
