@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../settings/data/settings_repository.dart';
 import 'tabs/ingredients_tab.dart';
+import 'tabs/movements_tab.dart';
 import 'tabs/preparations_tab.dart';
 import 'tabs/recipes_tab.dart';
 import 'tabs/waste_tab.dart';
@@ -26,12 +27,14 @@ class KitchenPage extends ConsumerWidget {
 
     final tabs = [
       const Tab(text: 'Inventory'),
+      const Tab(text: 'Movements'),
       const Tab(text: 'Recipes'),
       if (showPreparations) const Tab(text: 'Preparations'),
       const Tab(text: 'Waste'),
     ];
     final views = [
       const IngredientsTab(),
+      const MovementsTab(),
       const RecipesTab(),
       if (showPreparations) const PreparationsTab(),
       const WasteTab(),

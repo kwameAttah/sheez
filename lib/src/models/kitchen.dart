@@ -224,6 +224,98 @@ class IngredientShortfall {
       );
 }
 
+/// One line inside a [KitchenMovement]. A USED movement fills
+/// needed/taken/short; RECEIVED and WASTE fill quantity/unit/cost.
+class MovementLine {
+  const MovementLine({
+    required this.name,
+    this.needed,
+    this.taken,
+    this.short,
+    this.quantity,
+    this.unit,
+    this.costCents,
+  });
+
+  final String name;
+  final double? needed;
+  final double? taken;
+  final double? short;
+  final double? quantity;
+  final String? unit;
+  final int? costCents;
+
+  bool get isShort => (short ?? 0) > 0.000000001;
+
+  factory MovementLine.fromJson(Map<String, dynamic> json) => MovementLine(
+        name: (json['name'] ?? 'Unknown ingredient').toString(),
+        needed: json['needed'] == null ? null : asDouble(json['needed']),
+        taken: json['taken'] == null ? null : asDouble(json['taken']),
+        short: json['short'] == null ? null : asDouble(json['short']),
+        quantity:
+            json['quantity'] == null ? null : asDouble(json['quantity']),
+        unit: asStringOrNull(json['unit']),
+        costCents:
+            json['costCents'] == null ? null : asDouble(json['costCents']).round(),
+      );
+}
+
+enum MovementType { used, received, waste }
+
+/// One entry in the kitchen ledger: ingredients leaving on a sale, arriving on
+/// a delivery, or written off as waste.
+class KitchenMovement {
+  const KitchenMovement({
+    required this.id,
+    required this.type,
+    required this.reference,
+    required this.title,
+    required this.lines,
+    required this.shortCount,
+    required this.reversed,
+    this.at,
+    this.source,
+  });
+
+  final String id;
+  final MovementType type;
+  final DateTime? at;
+
+  /// Receipt number, order number, delivery note or waste reason.
+  final String reference;
+
+  /// 'POS' or 'ONLINE' for sales; null for deliveries and waste.
+  final String? source;
+  final String title;
+  final List<MovementLine> lines;
+  final int shortCount;
+  final bool reversed;
+
+  bool get hasShortfall => shortCount > 0;
+
+  factory KitchenMovement.fromJson(Map<String, dynamic> json) =>
+      KitchenMovement(
+        id: (json['id'] ?? '').toString(),
+        type: switch ((json['type'] ?? '').toString()) {
+          'RECEIVED' => MovementType.received,
+          'WASTE' => MovementType.waste,
+          _ => MovementType.used,
+        },
+        at: json['at'] == null
+            ? null
+            : DateTime.tryParse(json['at'].toString())?.toLocal(),
+        reference: (json['reference'] ?? '').toString(),
+        source: asStringOrNull(json['source']),
+        title: (json['title'] ?? '').toString(),
+        lines: (json['lines'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(MovementLine.fromJson)
+            .toList(),
+        shortCount: (asDouble(json['shortCount'])).round(),
+        reversed: json['reversed'] == true,
+      );
+}
+
 class KitchenDashboardStats {
   const KitchenDashboardStats({
     required this.totalIngredients,

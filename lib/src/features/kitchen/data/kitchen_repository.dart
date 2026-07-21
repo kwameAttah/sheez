@@ -195,6 +195,18 @@ class KitchenRepository {
             .toList(),
       );
 
+  /// The kitchen ledger — everything that entered or left (sales, deliveries,
+  /// waste), newest first.
+  Future<List<KitchenMovement>> movements({int days = 30, int limit = 60}) =>
+      _api.get<List<KitchenMovement>>(
+        '/ingredients/movements',
+        query: {'days': days, 'limit': limit},
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(KitchenMovement.fromJson)
+            .toList(),
+      );
+
   // ---- recipes ----
   Future<Paginated<Recipe>> listRecipes({String? search, int page = 1}) =>
       _api.getPaginated(
@@ -334,6 +346,17 @@ final ingredientShortfallsProvider =
     FutureProvider.autoDispose<List<IngredientShortfall>>((ref) {
   ref.watch(currentTenantIdProvider); // rebuild on tenant switch
   return ref.watch(kitchenRepositoryProvider).shortfalls();
+});
+
+/// How many days of ledger the Movements tab shows.
+final movementsRangeProvider = StateProvider.autoDispose<int>((ref) => 30);
+
+/// The kitchen ledger for the selected range.
+final kitchenMovementsProvider =
+    FutureProvider.autoDispose<List<KitchenMovement>>((ref) {
+  ref.watch(currentTenantIdProvider); // rebuild on tenant switch
+  final days = ref.watch(movementsRangeProvider);
+  return ref.watch(kitchenRepositoryProvider).movements(days: days);
 });
 
 /// Detail (per-kitchen stock + purchased/consumed counters) for one ingredient.
