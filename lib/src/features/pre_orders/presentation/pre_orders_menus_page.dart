@@ -55,12 +55,78 @@ String _timeLabel(String hhmm) {
   return DateFormat.jm().format(DateTime(2000, 1, 1, t.hour, t.minute));
 }
 
+/// The weekday key ('SUN'..'SAT') governing [date]. Dart weekday is Mon=1…Sun=7,
+/// so `% 7` lands Sunday on 0 — the server's `WEEKDAY_KEYS` order.
+String _weekdayKeyFor(DateTime date) => kWeekdayKeys[date.weekday % 7];
+
 /// The recurring weekday rule that governs [date] (before any per-date override).
 DayRule _weekdayRuleFor(PrivateLink link, DateTime date) =>
-    link.availability[kWeekdayKeys[date.weekday % 7]] ?? DayRule.defaults();
+    link.availability[_weekdayKeyFor(date)] ?? DayRule.defaults();
 
 bool _isSameDate(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// The absolute UTC moment a `{daysBefore, 'HH:mm'}` rule resolves to for
+/// [date] — the Dart twin of `cutoffAt` in private-availability.service.ts.
+/// `DateTime.utc` normalises the day underflow exactly as `Date.UTC` does.
+DateTime _cutoffAt(DateTime date, CutoffRule rule) {
+  final parts = rule.time.split(':');
+  final hh = int.tryParse(parts.first) ?? 0;
+  final mm = int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0;
+  return DateTime.utc(date.year, date.month, date.day - rule.daysBefore, hh, mm);
+}
+
+/// A date's *effective* configuration: the weekday rule merged with any
+/// per-date override. Mirrors `resolveDayRule` + `dayAvailability` on the
+/// server so the calendar can show what a customer actually sees on every day,
+/// not just the handful carrying an exception. Everything needed is already in
+/// hand (the link's availability + the month's overrides), so this costs no
+/// extra request.
+class _DayState {
+  const _DayState({
+    required this.closed,
+    required this.pinned,
+    required this.dishCount,
+    required this.orderCutoffAt,
+    required this.deadlinePassed,
+  });
+
+  /// Disabled weekday, or an explicit closed override.
+  final bool closed;
+
+  /// This date carries an override, so it no longer tracks the weekly rota.
+  final bool pinned;
+
+  /// Dishes offered; null = the full daily-dish catalog.
+  final int? dishCount;
+
+  final DateTime orderCutoffAt;
+
+  /// The order deadline has passed — the menu is still right, but a customer
+  /// can no longer book this day. The single most common cause of
+  /// "customers can't order for tomorrow".
+  final bool deadlinePassed;
+}
+
+_DayState _dayState(
+  PrivateLink link,
+  DateTime date,
+  DateOverride? override,
+  DateTime nowUtc,
+) {
+  final base = _weekdayRuleFor(link, date);
+  final enabled = override?.enabled ?? base.enabled;
+  final menu =
+      (override?.hasMenuKey ?? false) ? override!.menuProductIds : base.menuProductIds;
+  final cutoffAt = _cutoffAt(date, override?.orderCutoff ?? base.orderCutoff);
+  return _DayState(
+    closed: override?.closed == true || !enabled,
+    pinned: override != null,
+    dishCount: menu?.length,
+    orderCutoffAt: cutoffAt,
+    deadlinePassed: !nowUtc.isBefore(cutoffAt),
+  );
+}
 
 PrivateLink? _linkById(List<PrivateLink> links, String? id) {
   if (id == null) return null;
@@ -798,38 +864,51 @@ class _CalendarTabState extends ConsumerState<_CalendarTab>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        _monthHeader(),
-        if (overridesAsync.isLoading)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: LinearProgressIndicator(minHeight: 2),
-          ),
-        if (overridesAsync.hasError && !overridesAsync.isLoading)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Row(
+        // A 7-column grid stretched across a desktop window turns each day into
+        // a huge empty tile; cap it at a readable width and centre it.
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.error_outline_rounded, size: 18, color: AppColors.danger),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    "Couldn't load this month's exceptions.",
-                    style: TextStyle(fontSize: 13, color: AppColors.charcoal600),
+                _monthHeader(),
+                if (overridesAsync.isLoading)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: LinearProgressIndicator(minHeight: 2),
                   ),
-                ),
-                TextButton(
-                  onPressed: () => ref.invalidate(_monthOverridesProvider(key)),
-                  child: const Text('Retry'),
-                ),
+                if (overridesAsync.hasError && !overridesAsync.isLoading)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.error_outline_rounded,
+                            size: 18, color: AppColors.danger),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            "Couldn't load this month's exceptions.",
+                            style: TextStyle(fontSize: 13, color: AppColors.charcoal600),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => ref.invalidate(_monthOverridesProvider(key)),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                const _WeekdayHeaderRow(),
+                const SizedBox(height: 6),
+                _grid(link, overrides),
+                const SizedBox(height: 16),
+                const _CalendarLegend(),
               ],
             ),
           ),
-        const SizedBox(height: 12),
-        const _WeekdayHeaderRow(),
-        const SizedBox(height: 6),
-        _grid(link, overrides),
-        const SizedBox(height: 16),
-        const _CalendarLegend(),
+        ),
       ],
     );
   }
@@ -863,20 +942,25 @@ class _CalendarTabState extends ConsumerState<_CalendarTab>
     final days = DateTime(_month.year, _month.month + 1, 0).day;
     final today = DateTime.now();
 
+    // Cutoffs resolve in UTC on the server (Ghana is UTC+0), so compare against
+    // UTC here too rather than the admin device's local clock.
+    final nowUtc = DateTime.now().toUtc();
+
     final cells = <Widget>[
       for (var i = 0; i < lead; i++) const SizedBox.shrink(),
-      for (var d = 1; d <= days; d++)
-        _DayCell(
-          date: DateTime(_month.year, _month.month, d),
-          dayOverride: overrides[_iso(DateTime(_month.year, _month.month, d))],
-          isToday: _isSameDate(DateTime(_month.year, _month.month, d), today),
-          onTap: () => _openSheet(
-            link,
-            DateTime(_month.year, _month.month, d),
-            overrides[_iso(DateTime(_month.year, _month.month, d))],
-          ),
-        ),
     ];
+    for (var d = 1; d <= days; d++) {
+      final date = DateTime(_month.year, _month.month, d);
+      final dayOverride = overrides[_iso(date)];
+      cells.add(
+        _DayCell(
+          date: date,
+          state: _dayState(link, date, dayOverride, nowUtc),
+          isToday: _isSameDate(date, today),
+          onTap: () => _openSheet(link, date, dayOverride),
+        ),
+      );
+    }
 
     return GridView.count(
       crossAxisCount: 7,
@@ -917,62 +1001,113 @@ class _WeekdayHeaderRow extends StatelessWidget {
   }
 }
 
+/// Fill opacity for a closed day. Must stay far enough from `brand50` that the
+/// two read as different states at a glance — see the note in [_DayCell].
+const double _kClosedTint = 0.18;
+
+/// One day of the month, showing the menu a customer actually gets. Days that
+/// simply follow the weekly rota are drawn the same as customised ones — only
+/// the corner marker distinguishes them — because a blank cell reads as "no
+/// menu here" when in fact the rota covers every date forever.
 class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.date,
-    required this.dayOverride,
+    required this.state,
     required this.isToday,
     required this.onTap,
   });
 
   final DateTime date;
-  final DateOverride? dayOverride;
+  final _DayState state;
   final bool isToday;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final hasOverride = dayOverride != null;
-    final closed = dayOverride?.closed == true || dayOverride?.enabled == false;
-    final markerColor = closed ? AppColors.danger : AppColors.brand500;
+    final Color bg;
+    final Color fg;
+    final String label;
+
+    if (state.closed) {
+      // Deliberately stronger than the old 0.08: over white that landed on
+      // #FAEFEF, indistinguishable from the brand50 (#FEF3EE) used for open
+      // days — fine when only exceptions were tinted, misleading now that
+      // every cell carries a fill.
+      bg = AppColors.danger.withValues(alpha: _kClosedTint);
+      fg = AppColors.danger;
+      label = 'Closed';
+    } else {
+      final n = state.dishCount;
+      label = n == null ? 'All dishes' : '$n dish${n == 1 ? '' : 'es'}';
+      if (state.deadlinePassed) {
+        // The menu is still correct — it just can't be booked any more.
+        bg = Colors.transparent;
+        fg = AppColors.charcoal400;
+      } else {
+        bg = AppColors.brand50;
+        fg = AppColors.brand700;
+      }
+    }
 
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
         decoration: BoxDecoration(
-          color: !hasOverride
-              ? Colors.transparent
-              : (closed
-                  ? AppColors.danger.withValues(alpha: 0.08)
-                  : AppColors.brand50),
+          color: bg,
           borderRadius: BorderRadius.circular(10),
           border: isToday
               ? Border.all(color: AppColors.brand400, width: 1.5)
               : Border.all(color: AppColors.cream200),
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Stack(
           children: [
-            Text(
-              '${date.day}',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: hasOverride ? FontWeight.w700 : FontWeight.w500,
-                color: closed
-                    ? AppColors.danger
-                    : (hasOverride ? AppColors.brand700 : AppColors.charcoal800),
+            Positioned.fill(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '${date.day}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: state.pinned ? FontWeight.w700 : FontWeight.w500,
+                      color: fg,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w500,
+                          color: fg.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 3),
-            Container(
-              width: 5,
-              height: 5,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: hasOverride ? markerColor : Colors.transparent,
+            // Pinned days no longer track the rota, so a later rota edit won't
+            // reach them — worth flagging even though the menu looks identical.
+            if (state.pinned)
+              Positioned(
+                top: 4,
+                right: 4,
+                child: Container(
+                  width: 5,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: state.closed ? AppColors.danger : AppColors.brand500,
+                  ),
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -985,17 +1120,56 @@ class _CalendarLegend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 16,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: const [
-        _LegendDot(color: AppColors.brand500, label: 'Custom day'),
-        _LegendDot(color: AppColors.danger, label: 'Closed'),
-        Text(
-          'Tap a day to set an exception.',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const _LegendSwatch(color: AppColors.brand50, label: 'Open for pre-orders'),
+            const _LegendSwatch(color: Colors.transparent, label: 'Deadline passed'),
+            _LegendSwatch(
+              color: AppColors.danger.withValues(alpha: _kClosedTint),
+              label: 'Closed',
+            ),
+            const _LegendDot(color: AppColors.brand500, label: 'Custom day'),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          'Every day already serves its weekday rota — days without a dot are '
+          'covered automatically, however far ahead you look. Tap a day only to '
+          'override that one date; it then stops following the rota.',
           style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
         ),
+      ],
+    );
+  }
+}
+
+class _LegendSwatch extends StatelessWidget {
+  const _LegendSwatch({required this.color, required this.label});
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: AppColors.cream300),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(label, style: const TextStyle(fontSize: 12, color: AppColors.charcoal600)),
       ],
     );
   }
@@ -1128,9 +1302,17 @@ class _DateOverrideSheetState extends ConsumerState<_DateOverrideSheet> {
               style: AppTypography.display(size: 20),
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Overrides this date only. Reset to fall back to the weekday default.',
-              style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+            // Spelling out the trade-off here is what stops a tenant "filling
+            // in" dates that the rota already covers: a saved override pins the
+            // date, so later rota edits silently stop reaching it.
+            Text(
+              widget.initial == null
+                  ? 'This date already follows your '
+                      '${kWeekdayLabels[_weekdayKeyFor(widget.date)]} rota. Saving '
+                      'pins it to this date only — later rota changes will not reach it.'
+                  : 'This date is pinned and no longer follows your weekly rota. '
+                      'Reset it to track the rota again.',
+              style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
             ),
             const SizedBox(height: 12),
             Container(
