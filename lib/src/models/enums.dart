@@ -144,6 +144,49 @@ enum CouponStatus {
       .firstWhere((e) => e.wire == v, orElse: () => CouponStatus.draft);
 }
 
+/// Where a percentage / fixed-amount reward lands.
+enum CouponAppliesTo {
+  orderItems('ORDER_ITEMS', 'Order items'),
+  deliveryFee('DELIVERY_FEE', 'Delivery fee'),
+  entireOrder('ENTIRE_ORDER', 'Entire order');
+
+  const CouponAppliesTo(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static CouponAppliesTo fromWire(String? v) => CouponAppliesTo.values
+      .firstWhere((e) => e.wire == v, orElse: () => CouponAppliesTo.orderItems);
+}
+
+/// Which sales channel a coupon can be redeemed on.
+enum CouponChannel {
+  all('ALL', 'POS & Online'),
+  pos('POS', 'POS only'),
+  online('ONLINE', 'Online only');
+
+  const CouponChannel(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static CouponChannel fromWire(String? v) => CouponChannel.values
+      .firstWhere((e) => e.wire == v, orElse: () => CouponChannel.all);
+}
+
+/// Who is allowed to use a coupon.
+enum CouponAudienceType {
+  all('ALL', 'Everyone'),
+  customers('CUSTOMERS', 'Specific customers'),
+  tiers('TIERS', 'Customer tiers'),
+  segments('SEGMENTS', 'Segments');
+
+  const CouponAudienceType(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static CouponAudienceType fromWire(String? v) => CouponAudienceType.values
+      .firstWhere((e) => e.wire == v, orElse: () => CouponAudienceType.all);
+}
+
 enum TransactionType {
   income('INCOME', 'Income'),
   expense('EXPENSE', 'Expense');

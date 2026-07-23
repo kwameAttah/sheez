@@ -143,6 +143,18 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
       _couponError = null;
     });
     final fee = _deliveryFee();
+    // Resolve each line's category from the cached menu tree so a
+    // category-scoped coupon previews the same discount the server will charge
+    // (MenuProduct carries no categoryId of its own).
+    final menu = ref.read(storeMenuProvider(widget.slug)).valueOrNull;
+    final categoryOf = <String, String>{};
+    if (menu != null) {
+      for (final c in menu.categories) {
+        for (final p in c.products) {
+          categoryOf[p.id] = c.id;
+        }
+      }
+    }
     try {
       final res = await ref
           .read(storefrontRepositoryProvider)
@@ -152,6 +164,20 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
             cartSubtotal: cart.subtotal,
             cartItemCount: cart.itemCount,
             cartProductIds: cart.lines.map((l) => l.product.id).toList(),
+            cartCategoryIds: cart.lines
+                .map((l) => categoryOf[l.product.id])
+                .whereType<String>()
+                .toSet()
+                .toList(),
+            cartItems: [
+              for (final l in cart.lines)
+                {
+                  'productId': l.product.id,
+                  'categoryId': categoryOf[l.product.id],
+                  'lineTotal': l.lineTotal,
+                  'quantity': l.quantity,
+                },
+            ],
             deliveryFee: fee > 0 ? fee : null,
           );
       if (!mounted) return;

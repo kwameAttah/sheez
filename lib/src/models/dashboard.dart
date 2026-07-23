@@ -14,7 +14,10 @@ class DashboardActiveSession {
   final String sessionNumber;
   final String openedBy;
   final DateTime openedAt;
-  final double totalSales;
+
+  /// Null when the viewer lacks `dashboard.sales_today` — the session is still
+  /// shown (identity is not sensitive) but its takings are withheld.
+  final double? totalSales;
   final int totalTransactions;
 
   factory DashboardActiveSession.fromJson(Map<String, dynamic> json) =>
@@ -23,7 +26,7 @@ class DashboardActiveSession {
         sessionNumber: (json['sessionNumber'] ?? '').toString(),
         openedBy: (json['openedBy'] ?? '').toString(),
         openedAt: asDate(json['openedAt']),
-        totalSales: asDouble(json['totalSales']),
+        totalSales: asDoubleOrNull(json['totalSales']),
         totalTransactions: asInt(json['totalTransactions']),
       );
 }
@@ -39,21 +42,24 @@ class DashboardStats {
     this.activeSession,
   });
 
-  final double todaySales;
-  final double weekSales;
-  final double monthSales;
-  final int todayTransactions;
+  // Figures the caller's role may not see arrive as null (the server strips
+  // them per the `dashboard.*` permissions). The dashboard page also hides the
+  // matching card, so a null here is never rendered — it just means "withheld".
+  final double? todaySales;
+  final double? weekSales;
+  final double? monthSales;
+  final int? todayTransactions;
   final int activeProducts;
-  final int lowStockCount;
+  final int? lowStockCount;
   final DashboardActiveSession? activeSession;
 
   factory DashboardStats.fromJson(Map<String, dynamic> json) => DashboardStats(
-        todaySales: asDouble(json['todaySales']),
-        weekSales: asDouble(json['weekSales']),
-        monthSales: asDouble(json['monthSales']),
-        todayTransactions: asInt(json['todayTransactions']),
+        todaySales: asDoubleOrNull(json['todaySales']),
+        weekSales: asDoubleOrNull(json['weekSales']),
+        monthSales: asDoubleOrNull(json['monthSales']),
+        todayTransactions: asIntOrNull(json['todayTransactions']),
         activeProducts: asInt(json['activeProducts']),
-        lowStockCount: asInt(json['lowStockCount']),
+        lowStockCount: asIntOrNull(json['lowStockCount']),
         activeSession: json['activeSession'] is Map<String, dynamic>
             ? DashboardActiveSession.fromJson(
                 json['activeSession'] as Map<String, dynamic>)

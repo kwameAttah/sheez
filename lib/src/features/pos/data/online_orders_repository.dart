@@ -54,6 +54,20 @@ class OnlineOrdersRepository {
         '/pos/online-orders/$id/complete',
         parse: (_) {},
       );
+
+  /// Soft-remove an unpaid online order the customer no longer wants: the server
+  /// cancels it, dropping it off this list (and the KDS) while keeping a record.
+  /// Paid orders are refused server-side — those need the cancel-and-refund flow.
+  Future<void> dismiss(String id) => _api.post<void>(
+        '/pos/online-orders/$id/dismiss',
+        parse: (_) {},
+      );
+
+  /// Undo a [dismiss] — put the order back on the cashier's list.
+  Future<void> restore(String id) => _api.post<void>(
+        '/pos/online-orders/$id/restore',
+        parse: (_) {},
+      );
 }
 
 final onlineOrdersRepositoryProvider = Provider<OnlineOrdersRepository>(

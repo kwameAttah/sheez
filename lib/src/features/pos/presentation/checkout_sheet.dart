@@ -234,6 +234,15 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                 .where((id) => id != null)
                 .cast<String>()
                 .toList(),
+            cartItems: [
+              for (final l in cart.lines)
+                {
+                  'productId': l.product.id,
+                  'categoryId': l.product.categoryId,
+                  'lineTotal': l.lineTotal,
+                  'quantity': l.quantity,
+                },
+            ],
             customerId: _custName.text.trim().isNotEmpty ? 'customer' : null,
           );
 
@@ -244,7 +253,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
         });
       } else {
         setState(() {
-          _couponError = coupon['message'] as String? ?? 'Invalid coupon';
+          _couponError = coupon['reason'] as String? ?? 'Invalid coupon';
           _appliedCoupon = null;
         });
       }
@@ -551,11 +560,11 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _appliedCoupon!['couponName'] as String? ?? 'Coupon',
+                          _appliedCoupon!['name'] as String? ?? 'Coupon',
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         Text(
-                          'Discount: -${Formatters.money(((_appliedCoupon!['discountAmount'] as num?) ?? 0) / 100)}',
+                          'Discount: -${Formatters.money((_appliedCoupon!['discountAmount'] as num?) ?? 0)}',
                           style: const TextStyle(fontSize: 12),
                         ),
                       ],

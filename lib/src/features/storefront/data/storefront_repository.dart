@@ -97,6 +97,7 @@ class StorefrontRepository {
     int? cartItemCount,
     List<String>? cartProductIds,
     List<String>? cartCategoryIds,
+    List<Map<String, dynamic>>? cartItems,
     double? deliveryFee,
   }) =>
       _api.post(
@@ -108,6 +109,7 @@ class StorefrontRepository {
           if (cartItemCount != null) 'cartItemCount': cartItemCount,
           if (cartProductIds != null) 'cartProductIds': cartProductIds,
           if (cartCategoryIds != null) 'cartCategoryIds': cartCategoryIds,
+          if (cartItems != null && cartItems.isNotEmpty) 'cartItems': cartItems,
         },
         parse: (d) =>
             CouponValidationResult.fromJson(d as Map<String, dynamic>),

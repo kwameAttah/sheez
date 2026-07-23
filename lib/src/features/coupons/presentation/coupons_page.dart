@@ -11,6 +11,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../../../models/coupon.dart';
 import '../../../models/enums.dart';
 import '../data/coupons_repository.dart';
+import 'coupon_editor.dart';
 
 class CouponsPage extends ConsumerWidget {
   const CouponsPage({super.key});
@@ -54,15 +55,7 @@ class CouponsPage extends ConsumerWidget {
   }
 
   Future<void> _create(BuildContext context, WidgetRef ref) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => const _CouponEditor(),
-    );
+    await showCouponEditor(context);
   }
 }
 
@@ -115,24 +108,58 @@ class _CouponTile extends ConsumerWidget {
                 Text('${coupon.currentRedemptions} redeemed',
                     style: const TextStyle(
                         fontSize: 11, color: AppColors.charcoal400)),
+                if (_meta() != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(_meta()!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 11, color: AppColors.brand600)),
+                  ),
               ],
             ),
           ),
-          PopupMenuButton<CouponStatus>(
+          PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded),
-            onSelected: (s) => _setStatus(context, ref, s),
+            onSelected: (v) {
+              if (v == '__edit') {
+                showCouponEditor(context, existing: coupon);
+              } else {
+                _setStatus(context, ref, CouponStatus.values.byName(v));
+              }
+            },
             itemBuilder: (_) => [
+              const PopupMenuItem(value: '__edit', child: Text('Edit')),
+              const PopupMenuDivider(),
               for (final s in [
                 CouponStatus.active,
                 CouponStatus.paused,
                 CouponStatus.archived,
               ])
-                PopupMenuItem(value: s, child: Text('Mark ${s.label}')),
+                PopupMenuItem(value: s.name, child: Text('Mark ${s.label}')),
             ],
           ),
         ],
       ),
     );
+  }
+
+  /// Compact one-liner summarising a coupon's constraints, shown under the tile.
+  String? _meta() {
+    final parts = <String>[];
+    if (coupon.eligibleProductIds.isNotEmpty ||
+        coupon.eligibleCategoryIds.isNotEmpty) {
+      parts.add('Product-scoped');
+    }
+    if (coupon.audienceType != CouponAudienceType.all) {
+      parts.add(coupon.audienceType.label);
+    }
+    if (coupon.channel != CouponChannel.all) parts.add(coupon.channel.label);
+    if (coupon.endDate != null) {
+      parts.add('Ends ${Formatters.date(coupon.endDate!)}');
+    }
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   Future<void> _setStatus(
@@ -146,133 +173,5 @@ class _CouponTile extends ConsumerWidget {
             .showSnackBar(SnackBar(content: Text(e.message)));
       }
     }
-  }
-}
-
-class _CouponEditor extends ConsumerStatefulWidget {
-  const _CouponEditor();
-
-  @override
-  ConsumerState<_CouponEditor> createState() => _CouponEditorState();
-}
-
-class _CouponEditorState extends ConsumerState<_CouponEditor> {
-  final _code = TextEditingController();
-  final _name = TextEditingController();
-  final _value = TextEditingController();
-  CouponType _type = CouponType.percentage;
-  bool _saving = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _code.dispose();
-    _name.dispose();
-    _value.dispose();
-    super.dispose();
-  }
-
-  bool get _needsValue =>
-      _type == CouponType.percentage || _type == CouponType.fixedAmount;
-
-  Future<void> _save() async {
-    if (_code.text.trim().isEmpty || _name.text.trim().isEmpty) {
-      setState(() => _error = 'Code and name are required.');
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await ref.read(couponsRepositoryProvider).create(
-            code: _code.text.trim().toUpperCase(),
-            name: _name.text.trim(),
-            type: _type,
-            value: double.tryParse(_value.text.trim()) ?? 0,
-          );
-      ref.invalidate(couponsListProvider);
-      if (mounted) Navigator.pop(context);
-    } on ApiException catch (e) {
-      setState(() => _error = e.message);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('New coupon', style: AppTypography.display(size: 22)),
-          const SizedBox(height: 16),
-          if (_error != null) ...[
-            Text(_error!, style: const TextStyle(color: AppColors.danger)),
-            const SizedBox(height: 12),
-          ],
-          TextField(
-            controller: _code,
-            textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(labelText: 'Code (e.g. SAVE10)'),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _name,
-            decoration: const InputDecoration(labelText: 'Name'),
-          ),
-          const SizedBox(height: 14),
-          InputDecorator(
-            decoration: const InputDecoration(labelText: 'Type'),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<CouponType>(
-                isExpanded: true,
-                value: _type,
-                items: [
-                  for (final t in CouponType.values)
-                    DropdownMenuItem(value: t, child: Text(t.label)),
-                ],
-                onChanged: (v) => setState(() => _type = v ?? _type),
-              ),
-            ),
-          ),
-          if (_needsValue) ...[
-            const SizedBox(height: 14),
-            TextField(
-              controller: _value,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: _type == CouponType.percentage
-                    ? 'Percentage off'
-                    : 'Amount off',
-                suffixText: _type == CouponType.percentage ? '%' : null,
-                prefixText: _type == CouponType.fixedAmount ? '₵ ' : null,
-              ),
-            ),
-          ],
-          const SizedBox(height: 22),
-          SizedBox(
-            height: 50,
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2.4, color: Colors.white))
-                  : const Text('Create coupon'),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

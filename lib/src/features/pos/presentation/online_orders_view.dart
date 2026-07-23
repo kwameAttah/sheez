@@ -487,6 +487,54 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
     }
   }
 
+  /// Soft-remove an unpaid order the customer walked away from. The server
+  /// cancels it (keeping a record); this drops it off the list and offers an
+  /// inline Undo — nothing is destroyed, mirroring the customer trash's Undo.
+  Future<void> _dismiss() async {
+    // Capture everything that must outlive the sheet BEFORE popping / awaiting:
+    // the Undo fires after this sheet is gone, so its callback can't touch `ref`.
+    final repo = ref.read(onlineOrdersRepositoryProvider);
+    final notifier = ref.read(onlineOrdersProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await repo.dismiss(order.id);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _error = e.message;
+        });
+      }
+      return;
+    }
+
+    notifier.refresh(); // drop the card immediately
+    navigator.pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('${order.orderNumber} removed.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            // Best-effort: the order may no longer be restorable (409), or the
+            // cashier may have navigated away from POS, disposing the notifier.
+            // Neither is actionable — swallow and move on.
+            try {
+              await repo.restore(order.id);
+              notifier.refresh();
+            } catch (_) {}
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final showFulfillment = !kitchenOn && !order.isPaid;
@@ -713,6 +761,22 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
                     ),
             ),
           ),
+          // Escape hatch for an unpaid order the customer no longer wants: soft-
+          // remove it so it stops clogging the list. Paid orders are excluded —
+          // those need a refund, which the server enforces too. Undo is offered.
+          if (!order.isPaid) ...[
+            const SizedBox(height: 6),
+            Center(
+              child: TextButton.icon(
+                onPressed: _submitting ? null : _dismiss,
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                label: const Text('Remove — customer no longer wants it'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.charcoal500,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -26,6 +26,13 @@ int asInt(dynamic v, [int fallback = 0]) {
   return fallback;
 }
 
+int? asIntOrNull(dynamic v) {
+  if (v == null) return null;
+  if (v is num) return v.toInt();
+  if (v is String) return int.tryParse(v) ?? double.tryParse(v)?.toInt();
+  return null;
+}
+
 bool asBool(dynamic v, [bool fallback = false]) {
   if (v == null) return fallback;
   if (v is bool) return v;

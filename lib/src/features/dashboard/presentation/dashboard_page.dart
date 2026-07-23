@@ -14,6 +14,7 @@ import '../../../core/widgets/stat_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/dashboard.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../roles/data/roles_repository.dart';
 import '../data/dashboard_repository.dart';
 
 class DashboardPage extends ConsumerWidget {
@@ -23,6 +24,7 @@ class DashboardPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final stats = ref.watch(dashboardStatsProvider);
     final user = ref.watch(authControllerProvider).valueOrNull?.user;
+    final perms = ref.watch(permissionsProvider);
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -45,89 +47,110 @@ class DashboardPage extends ConsumerWidget {
             loading: const _StatsLoading(),
             data: (s) => _StatsContent(stats: s),
           ),
-          const SizedBox(height: 28),
-          Text('Top products', style: AppTypography.display(size: 20)),
-          const SizedBox(height: 12),
-          _TopProducts(),
+          if (perms.can('dashboard.top_products')) ...[
+            const SizedBox(height: 28),
+            Text('Top products', style: AppTypography.display(size: 20)),
+            const SizedBox(height: 12),
+            _TopProducts(),
+          ],
         ],
       ),
     );
   }
 }
 
-class _StatsContent extends StatelessWidget {
+class _StatsContent extends ConsumerWidget {
   const _StatsContent({required this.stats});
   final DashboardStats stats;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final perms = ref.watch(permissionsProvider);
+    // Each card is gated by its dashboard.* permission. The server also strips
+    // the underlying figure from the response, so a withheld value can never be
+    // shown as ₵0 even if a card slipped through.
     final cards = <Widget>[
-      StatCard(
-        label: "Today's sales",
-        value: Formatters.money(stats.todaySales),
-        icon: Icons.payments_rounded,
-        tone: AppColors.brand500,
-      ),
-      StatCard(
-        label: 'Transactions',
-        value: Formatters.number(stats.todayTransactions),
-        icon: Icons.receipt_long_rounded,
-        tone: AppColors.sage500,
-      ),
-      StatCard(
-        label: 'This week',
-        value: Formatters.money(stats.weekSales),
-        icon: Icons.calendar_view_week_rounded,
-        tone: AppColors.info,
-      ),
-      StatCard(
-        label: 'Low stock',
-        value: Formatters.number(stats.lowStockCount),
-        icon: Icons.warning_amber_rounded,
-        tone: AppColors.warning,
-      ),
+      if (perms.can('dashboard.sales_today'))
+        StatCard(
+          label: "Today's sales",
+          value: Formatters.money(stats.todaySales ?? 0),
+          icon: Icons.payments_rounded,
+          tone: AppColors.brand500,
+        ),
+      if (perms.can('dashboard.sales_today'))
+        StatCard(
+          label: 'Transactions',
+          value: Formatters.number(stats.todayTransactions ?? 0),
+          icon: Icons.receipt_long_rounded,
+          tone: AppColors.sage500,
+        ),
+      if (perms.can('dashboard.sales_trends'))
+        StatCard(
+          label: 'This week',
+          value: Formatters.money(stats.weekSales ?? 0),
+          icon: Icons.calendar_view_week_rounded,
+          tone: AppColors.info,
+        ),
+      if (perms.can('dashboard.low_stock'))
+        StatCard(
+          label: 'Low stock',
+          value: Formatters.number(stats.lowStockCount ?? 0),
+          icon: Icons.warning_amber_rounded,
+          tone: AppColors.warning,
+        ),
     ];
     return Column(
       children: [
-        LayoutBuilder(
-          builder: (context, c) {
-            // Mobile: horizontal carousel of stat cards.
-            if (c.maxWidth <= 560) {
-              return SizedBox(
-                height: 140,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.zero,
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: cards.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 12),
-                  itemBuilder: (_, i) => SizedBox(width: 150, child: cards[i]),
-                ),
+        if (cards.isNotEmpty)
+          LayoutBuilder(
+            builder: (context, c) {
+              // Mobile: horizontal carousel of stat cards.
+              if (c.maxWidth <= 560) {
+                return SizedBox(
+                  height: 140,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.zero,
+                    physics: const BouncingScrollPhysics(),
+                    itemCount: cards.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (_, i) => SizedBox(width: 150, child: cards[i]),
+                  ),
+                );
+              }
+              // Tablet / desktop: responsive grid. Never make more columns than
+              // there are visible cards, so a locked-down role doesn't get a
+              // lonely card stranded in a 4-wide row.
+              final maxCols = c.maxWidth > 900 ? 4 : 2;
+              final cols = cards.length < maxCols ? cards.length : maxCols;
+              return GridView.count(
+                crossAxisCount: cols,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 14,
+                crossAxisSpacing: 14,
+                childAspectRatio: 1.6,
+                children: cards,
               );
-            }
-            // Tablet / desktop: responsive grid.
-            final cols = c.maxWidth > 900 ? 4 : 2;
-            return GridView.count(
-              crossAxisCount: cols,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 14,
-              crossAxisSpacing: 14,
-              childAspectRatio: 1.6,
-              children: cards,
-            );
-          },
+            },
+          ),
+        if (cards.isNotEmpty) const SizedBox(height: 16),
+        _SessionCard(
+          session: stats.activeSession,
+          canSeeTakings: perms.can('dashboard.sales_today'),
         ),
-        const SizedBox(height: 16),
-        _SessionCard(session: stats.activeSession),
       ],
     );
   }
 }
 
 class _SessionCard extends ConsumerWidget {
-  const _SessionCard({required this.session});
+  const _SessionCard({required this.session, required this.canSeeTakings});
   final DashboardActiveSession? session;
+
+  /// Whether the viewer may see the session's takings (`dashboard.sales_today`).
+  /// The session's identity (number, who opened it, sale count) is always shown.
+  final bool canSeeTakings;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -171,7 +194,7 @@ class _SessionCard extends ConsumerWidget {
               ],
             ),
           ),
-          MoneyText(session!.totalSales, size: 18),
+          if (canSeeTakings) MoneyText(session!.totalSales ?? 0, size: 18),
         ],
       ),
     );
