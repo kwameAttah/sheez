@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/network/api_exception.dart';
@@ -536,11 +537,11 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            order.customer?.name ?? 'Online customer',
-            style: const TextStyle(color: AppColors.charcoal600),
-          ),
+          const SizedBox(height: 12),
+          // Everything the customer entered at checkout — name, phone (tap to
+          // call), delivery address + zone, and any note. Cashiers and drivers
+          // need these to fulfil the order, so they sit right under the header.
+          _CustomerInfoCard(order: order),
           const Divider(height: 28),
           for (final item in order.items)
             Padding(
@@ -732,6 +733,215 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
       ],
     ),
   );
+}
+
+/// The contact + delivery details a customer entered at checkout, surfaced on
+/// the settle sheet so staff can actually reach and deliver to them.
+///
+/// Only rows with data show: an unnamed order falls back to "Online customer",
+/// the phone row (with a tap-to-call button) appears when a number is on file,
+/// the address block only for orders that carry one (delivery), and the note
+/// only when the customer left one. Phone and address are [SelectableText] so
+/// they can be copied on a desktop POS as well as long-pressed on mobile.
+class _CustomerInfoCard extends StatelessWidget {
+  const _CustomerInfoCard({required this.order});
+
+  final DeliveryOrder order;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = (order.customer?.name.trim().isNotEmpty ?? false)
+        ? order.customer!.name.trim()
+        : 'Online customer';
+    final phone = order.customer?.phone?.trim() ?? '';
+    // The storefront only captures an address for delivery, so a non-empty
+    // value is exactly "this is a delivery" — safe even on legacy payloads
+    // where orderType is null.
+    final address = order.deliveryAddress.trim();
+    final zone = order.zoneName?.trim() ?? '';
+    final notes = order.customerNotes?.trim() ?? '';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppColors.cream100,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.cream300),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _row(
+                icon: Icons.person_outline_rounded,
+                content: Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.charcoal800,
+                  ),
+                ),
+              ),
+              if (phone.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _row(
+                  icon: Icons.phone_outlined,
+                  content: SelectableText(
+                    phone,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.charcoal800,
+                    ),
+                  ),
+                  trailing: _CallButton(phone: phone),
+                ),
+              ],
+              if (address.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _row(
+                  icon: Icons.location_on_outlined,
+                  content: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SelectableText(
+                        address,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          height: 1.3,
+                          color: AppColors.charcoal800,
+                        ),
+                      ),
+                      if (zone.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            'Zone · $zone',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.charcoal500,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (notes.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.warning.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: AppColors.warning.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.sticky_note_2_outlined,
+                  size: 18,
+                  color: AppColors.warning,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Customer note',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.3,
+                          color: AppColors.charcoal500,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        notes,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          height: 1.3,
+                          color: AppColors.charcoal800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _row({
+    required IconData icon,
+    required Widget content,
+    Widget? trailing,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, size: 18, color: AppColors.charcoal400),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: content),
+        if (trailing != null) ...[const SizedBox(width: 8), trailing],
+      ],
+    );
+  }
+}
+
+/// Compact "Call" affordance next to a customer's phone number. Opens the OS
+/// dialer via a `tel:` link; best-effort, since a desktop POS may have no
+/// handler — the number stays visible and selectable regardless.
+class _CallButton extends StatelessWidget {
+  const _CallButton({required this.phone});
+
+  final String phone;
+
+  Future<void> _call() async {
+    final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.isEmpty) return;
+    try {
+      await launchUrl(
+        Uri(scheme: 'tel', path: digits),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      // No dialer available — nothing to do; the number is shown above.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: _call,
+      icon: const Icon(Icons.call_rounded, size: 16),
+      label: const Text('Call'),
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.brand700,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        minimumSize: const Size(0, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+      ),
+    );
+  }
 }
 
 class _ChoiceTile extends StatelessWidget {
