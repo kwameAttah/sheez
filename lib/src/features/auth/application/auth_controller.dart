@@ -148,3 +148,17 @@ final currentTenantIdProvider = Provider<String?>((ref) {
   if (acting != null) return acting.tenantId;
   return ref.watch(authControllerProvider).valueOrNull?.tenant?.id;
 });
+
+/// The public storefront slug of the tenant the app is currently OPERATING ON.
+///
+/// The sibling of [currentTenantIdProvider], for the same reason: `auth.tenant`
+/// is the OPERATOR's own tenant (from the Firebase claims), so building an
+/// `/order/:slug` link from `auth.tenant.slug` shows the operator's store even
+/// during a SYSTEM_ADMIN support session on another tenant. Anything that
+/// renders the public ordering URL/QR must read the slug from here so a support
+/// session shows the ACTING store's storefront, not the operator's.
+final currentTenantSlugProvider = Provider<String>((ref) {
+  final acting = ref.watch(actingTenantControllerProvider).valueOrNull;
+  if (acting != null && acting.slug.isNotEmpty) return acting.slug;
+  return ref.watch(authControllerProvider).valueOrNull?.tenant?.slug ?? '';
+});

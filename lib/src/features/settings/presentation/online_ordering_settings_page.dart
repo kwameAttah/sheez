@@ -120,7 +120,7 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget build(BuildContext context) {
     final multiBranch = ref.watch(isMultiBranchActiveProvider);
     final branches = ref.watch(activeBranchesProvider);
-    final slug = ref.watch(authControllerProvider).valueOrNull?.tenant?.slug ?? '';
+    final slug = ref.watch(currentTenantSlugProvider);
 
     return Stack(
       children: [

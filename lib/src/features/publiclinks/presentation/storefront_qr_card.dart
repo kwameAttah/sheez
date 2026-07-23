@@ -22,8 +22,7 @@ class StorefrontQrCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tenant = ref.watch(authControllerProvider).valueOrNull?.tenant;
-    final slug = tenant?.slug ?? '';
+    final slug = ref.watch(currentTenantSlugProvider);
 
     if (slug.isEmpty) {
       return const AppCard(
