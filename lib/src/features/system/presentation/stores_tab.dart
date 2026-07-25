@@ -752,7 +752,12 @@ class _StoreRecord extends StatelessWidget {
 
 /// The store's onboarding checklist — server-computed, so this card, the
 /// owner's dashboard card and the agent manifest can never disagree.
-class _SetupCard extends ConsumerWidget {
+///
+/// LIVE MODE: while a non-expired BYA agent key exists for the store, the card
+/// polls every 10s (checklist + key stamps) and shows an AGENT ACTIVE chip, so
+/// staff can watch the agent seed the catalog from the console — counts climb
+/// on the categories/products rows as it works. Idle records don't poll.
+class _SetupCard extends ConsumerStatefulWidget {
   const _SetupCard({required this.tenantId, required this.onSetBilling});
 
   final String tenantId;
@@ -761,8 +766,40 @@ class _SetupCard extends ConsumerWidget {
   final VoidCallback onSetBilling;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_SetupCard> createState() => _SetupCardState();
+}
+
+class _SetupCardState extends ConsumerState<_SetupCard> {
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _poll = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!mounted) return;
+      final keys = ref.read(agentKeysProvider(widget.tenantId)).valueOrNull;
+      final active = keys?.any((k) => !k.expired) ?? false;
+      if (active) {
+        ref.invalidate(tenantSetupProvider(widget.tenantId));
+        ref.invalidate(agentKeysProvider(widget.tenantId));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tenantId = widget.tenantId;
+    final onSetBilling = widget.onSetBilling;
     final setup = ref.watch(tenantSetupProvider(tenantId));
+    final hasActiveAgent =
+        (ref.watch(agentKeysProvider(tenantId)).valueOrNull ?? const [])
+            .any((k) => !k.expired);
 
     return AppCard(
       child: Column(
@@ -770,11 +807,17 @@ class _SetupCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              const Expanded(
-                child: Text('Setup',
-                    style:
-                        TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-              ),
+              const Text('Setup',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              if (hasActiveAgent) ...[
+                const SizedBox(width: 8),
+                const StatusChip('AGENT ACTIVE', tone: StatusTone.brand),
+                const SizedBox(width: 6),
+                const Text('auto-refreshing',
+                    style: TextStyle(
+                        fontSize: 11, color: AppColors.charcoal400)),
+              ],
+              const Spacer(),
               IconButton(
                 tooltip: 'Refresh setup',
                 icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -848,6 +891,23 @@ class _SetupCard extends ConsumerWidget {
                                         ),
                                       ),
                                     ),
+                                    // Live seeding progress while an agent
+                                    // (or anyone) fills the catalog.
+                                    if (item.key == 'products' &&
+                                        s.productCount > 0) ...[
+                                      const SizedBox(width: 6),
+                                      Text('× ${s.productCount}',
+                                          style: AppTypography.mono(
+                                              size: 11.5,
+                                              color: AppColors.charcoal500)),
+                                    ] else if (item.key == 'categories' &&
+                                        s.categoryCount > 0) ...[
+                                      const SizedBox(width: 6),
+                                      Text('× ${s.categoryCount}',
+                                          style: AppTypography.mono(
+                                              size: 11.5,
+                                              color: AppColors.charcoal500)),
+                                    ],
                                     if (!item.done && item.isRequired) ...[
                                       const SizedBox(width: 6),
                                       const StatusChip('Required',

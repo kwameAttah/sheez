@@ -12,6 +12,8 @@ class SetupStatus {
     required this.requiredTotal,
     required this.complete,
     required this.items,
+    required this.categoryCount,
+    required this.productCount,
   });
 
   final String tenantId;
@@ -22,16 +24,26 @@ class SetupStatus {
   final bool complete;
   final List<SetupItem> items;
 
-  factory SetupStatus.fromJson(Map<String, dynamic> json) => SetupStatus(
-        tenantId: (json['tenantId'] ?? '').toString(),
-        requiredDone: asInt(json['requiredDone']),
-        requiredTotal: asInt(json['requiredTotal']),
-        complete: json['complete'] == true,
-        items: (json['items'] as List? ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(SetupItem.fromJson)
-            .toList(),
-      );
+  /// Live size signals — the console shows these climbing while a BYA agent
+  /// seeds the catalog.
+  final int categoryCount;
+  final int productCount;
+
+  factory SetupStatus.fromJson(Map<String, dynamic> json) {
+    final counts = (json['counts'] as Map<String, dynamic>?) ?? const {};
+    return SetupStatus(
+      tenantId: (json['tenantId'] ?? '').toString(),
+      requiredDone: asInt(json['requiredDone']),
+      requiredTotal: asInt(json['requiredTotal']),
+      complete: json['complete'] == true,
+      items: (json['items'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SetupItem.fromJson)
+          .toList(),
+      categoryCount: asInt(counts['categories']),
+      productCount: asInt(counts['products']),
+    );
+  }
 }
 
 class SetupItem {
