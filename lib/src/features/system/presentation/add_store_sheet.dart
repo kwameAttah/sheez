@@ -48,8 +48,11 @@ Future<void> showTempPasswordDialog(
   required String ownerEmail,
   required String tempPassword,
 }) {
+  // gofoodbasev2.web.app is the LIVE Flutter app; the bare gofoodbase.web.app
+  // default site still serves the retired React shell (its /api proxy is all
+  // that's still used). Owners must be sent to the v2 host.
   final credentials = 'Store: $storeName\n'
-      'Login: https://gofoodbase.web.app\n'
+      'Login: https://gofoodbasev2.web.app\n'
       'Email: $ownerEmail\n'
       'Temporary password: $tempPassword\n'
       '(You will be asked to choose a new password on first login.)';
@@ -542,7 +545,7 @@ class _AddStoreSheetState extends ConsumerState<_AddStoreSheet> {
                   onPressed: () {
                     Clipboard.setData(ClipboardData(
                         text: 'Store: ${t.name}\n'
-                            'Login: https://gofoodbase.web.app\n'
+                            'Login: https://gofoodbasev2.web.app\n'
                             'Email: ${t.ownerEmail}\n'
                             'Temporary password: $password\n'
                             '(You will be asked to choose a new password on first login.)'));
