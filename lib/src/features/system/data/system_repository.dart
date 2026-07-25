@@ -8,6 +8,7 @@ import '../../../core/network/api_response.dart';
 import '../../../core/providers.dart';
 import '../../../core/utils/json_utils.dart';
 import '../../../models/provider_test_result.dart';
+import '../../../models/setup_status.dart';
 import '../../../models/subscription.dart';
 
 /// One platform feature as seen by the System console: the catalog entry plus
@@ -801,6 +802,112 @@ class SystemRepository {
         parse: (_) {},
       );
 
+  // ---- Store onboarding (Add store, setup checklist, leads, agent keys) ----
+
+  /// Create + fully provision a store (owner Auth account, seeded settings,
+  /// tiers, tax rates, features, TRIAL status). Returns the tenant and the
+  /// owner's temp password — shown ONCE; the server keeps only the Auth hash.
+  /// Deliberately writes NO billing line: the store reads "Unconfigured" until
+  /// staff save the Subscription tab.
+  Future<({SystemTenant tenant, String tempPassword})> createTenant({
+    required String name,
+    required String slug,
+    required String ownerName,
+    required String ownerEmail,
+    String? ownerPhone,
+    String? leadId,
+  }) =>
+      _api.post(
+        '/system/tenants',
+        body: {
+          'name': name,
+          'slug': slug,
+          'ownerName': ownerName,
+          'ownerEmail': ownerEmail,
+          if (ownerPhone != null && ownerPhone.isNotEmpty)
+            'ownerPhone': ownerPhone,
+          if (leadId != null && leadId.isNotEmpty) 'leadId': leadId,
+        },
+        parse: (d) {
+          final m = d as Map<String, dynamic>;
+          return (
+            tenant: SystemTenant.fromJson(m['tenant'] as Map<String, dynamic>),
+            tempPassword: (m['tempPassword'] ?? '').toString(),
+          );
+        },
+      );
+
+  /// Retry a store stuck in PENDING_SETUP (provisioning failed midway).
+  /// Returns a FRESH temp password for the owner.
+  Future<({SystemTenant tenant, String tempPassword})> reprovisionTenant(
+          String id) =>
+      _api.post(
+        '/system/tenants/$id/reprovision',
+        parse: (d) {
+          final m = d as Map<String, dynamic>;
+          return (
+            tenant: SystemTenant.fromJson(m['tenant'] as Map<String, dynamic>),
+            tempPassword: (m['tempPassword'] ?? '').toString(),
+          );
+        },
+      );
+
+  /// One store's onboarding checklist (the full staff view).
+  Future<SetupStatus> tenantSetup(String tenantId) => _api.get<SetupStatus>(
+        '/system/tenants/$tenantId/setup',
+        parse: (d) => SetupStatus.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Landing-page "Get started" leads.
+  Future<List<SignupLead>> leads({String? search, String? status}) => _api.get(
+        '/system/leads',
+        query: {
+          if (search != null && search.isNotEmpty) 'search': search,
+          if (status != null && status.isNotEmpty) 'status': status,
+        },
+        parse: (d) => ((d as Map<String, dynamic>)['leads'] as List? ??
+                const [])
+            .whereType<Map<String, dynamic>>()
+            .map(SignupLead.fromJson)
+            .toList(),
+      );
+
+  Future<void> updateLead(String id, {String? status, String? notes}) =>
+      _api.patch<void>(
+        '/system/leads/$id',
+        body: {
+          if (status != null) 'status': status,
+          if (notes != null) 'notes': notes,
+        },
+        parse: (_) {},
+      );
+
+  /// Mint a BYA agent key for one store. The `raw` on the result is the ONLY
+  /// time the key is visible; it expires after [ttlHours] (max 7 days).
+  Future<AgentKey> mintAgentKey(
+    String tenantId, {
+    required String name,
+    int ttlHours = 72,
+  }) =>
+      _api.post<AgentKey>(
+        '/system/tenants/$tenantId/agent-keys',
+        body: {'name': name, 'ttlHours': ttlHours},
+        parse: (d) => AgentKey.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<List<AgentKey>> agentKeys(String tenantId) => _api.get<List<AgentKey>>(
+        '/system/tenants/$tenantId/agent-keys',
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(AgentKey.fromJson)
+            .toList(),
+      );
+
+  Future<void> revokeAgentKey(String id) => _api.post<void>(
+        '/system/agent-keys/$id/revoke',
+        parse: (_) {},
+      );
+
   /// Start acting on [tenantId]. The server writes the session row + platform
   /// audit; the actual retargeting is the `x-acting-tenant` header, which
   /// ActingTenantController flips on after this succeeds.
@@ -1244,6 +1351,84 @@ class PlatformApiKey {
       );
 }
 
+/// One landing-page "Get started" lead (pre-sales row, no account attached).
+class SignupLead {
+  const SignupLead({
+    required this.id,
+    required this.name,
+    required this.company,
+    required this.phone,
+    required this.businessType,
+    required this.status,
+    this.notes,
+    this.convertedTenantId,
+    this.createdAt,
+  });
+
+  final String id;
+  final String name;
+  final String company;
+  final String phone;
+  final String businessType;
+  final String status;
+  final String? notes;
+  final String? convertedTenantId;
+  final DateTime? createdAt;
+
+  factory SignupLead.fromJson(Map<String, dynamic> json) => SignupLead(
+        id: (json['id'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        company: (json['company'] ?? '').toString(),
+        phone: (json['phone'] ?? '').toString(),
+        businessType: (json['businessType'] ?? '').toString(),
+        status: (json['status'] ?? 'NEW').toString(),
+        notes: asStringOrNull(json['notes']),
+        convertedTenantId: asStringOrNull(json['convertedTenantId']),
+        createdAt: asDateOrNull(json['createdAt']),
+      );
+}
+
+/// A tenant-scoped, expiring BYA agent key. [raw] is set only on the mint
+/// response — the server stores a hash and can never show it again.
+class AgentKey {
+  const AgentKey({
+    required this.id,
+    required this.name,
+    required this.tenantId,
+    required this.fingerprint,
+    required this.expired,
+    this.expiresAt,
+    this.createdAt,
+    this.createdBy,
+    this.lastUsedAt,
+    this.raw,
+  });
+
+  final String id;
+  final String name;
+  final String tenantId;
+  final String fingerprint;
+  final bool expired;
+  final DateTime? expiresAt;
+  final DateTime? createdAt;
+  final String? createdBy;
+  final DateTime? lastUsedAt;
+  final String? raw;
+
+  factory AgentKey.fromJson(Map<String, dynamic> json) => AgentKey(
+        id: (json['id'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        tenantId: (json['tenantId'] ?? '').toString(),
+        fingerprint: (json['fingerprint'] ?? '').toString(),
+        expired: json['expired'] == true,
+        expiresAt: asDateOrNull(json['expiresAt']),
+        createdAt: asDateOrNull(json['createdAt']),
+        createdBy: asStringOrNull(json['createdBy']),
+        lastUsedAt: asDateOrNull(json['lastUsedAt']),
+        raw: asStringOrNull(json['raw']),
+      );
+}
+
 /// Platform-wide aggregates across every store (`GET /api/system/stats`).
 class SystemStats {
   const SystemStats({
@@ -1636,6 +1821,30 @@ final fleetDevicesProvider =
   (ref, search) => ref
       .watch(systemRepositoryProvider)
       .allDevices(search: search.isEmpty ? null : search),
+);
+
+/// One store's onboarding checklist, keyed by tenant id (path-scoped — no
+/// acting header, so any store's setup loads without retargeting the console).
+final tenantSetupProvider =
+    FutureProvider.autoDispose.family<SetupStatus, String>(
+  (ref, tenantId) => ref.watch(systemRepositoryProvider).tenantSetup(tenantId),
+);
+
+/// Landing-page leads, keyed by (search, status) — empty string = no filter.
+typedef LeadsFilter = ({String search, String status});
+
+final signupLeadsProvider =
+    FutureProvider.autoDispose.family<List<SignupLead>, LeadsFilter>(
+  (ref, f) => ref.watch(systemRepositoryProvider).leads(
+        search: f.search.isEmpty ? null : f.search,
+        status: f.status.isEmpty ? null : f.status,
+      ),
+);
+
+/// One store's active BYA agent keys, keyed by tenant id.
+final agentKeysProvider =
+    FutureProvider.autoDispose.family<List<AgentKey>, String>(
+  (ref, tenantId) => ref.watch(systemRepositoryProvider).agentKeys(tenantId),
 );
 
 /// Platform audit page, keyed by (category, tenantId) — empty string = no filter.

@@ -12,6 +12,8 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../application/acting_tenant_controller.dart';
 import '../data/system_repository.dart';
+import 'add_store_sheet.dart';
+import 'agent_access_card.dart';
 import 'console_scaffold.dart';
 import 'devices_page.dart';
 
@@ -194,6 +196,34 @@ class _StoresTabState extends ConsumerState<StoresTab> {
     }
   }
 
+  /// A failed provisioning leaves the store in PENDING_SETUP; retry finishes
+  /// the job and mints a FRESH owner temp password (shown once).
+  Future<void> _retrySetup(SystemTenant t) async {
+    setState(() => _busy = true);
+    try {
+      final result =
+          await ref.read(systemRepositoryProvider).reprovisionTenant(t.id);
+      ref.invalidate(systemTenantsProvider);
+      ref.invalidate(systemStatsProvider);
+      if (mounted) {
+        await showTempPasswordDialog(
+          context,
+          storeName: t.name,
+          ownerEmail: t.ownerEmail,
+          tempPassword: result.tempPassword,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Retry failed: $e'),
+            backgroundColor: AppColors.danger));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// The lifecycle menu, shared by the list rows and the open record.
   List<PopupMenuEntry<String>> _actionItems(SystemTenant t,
           {bool includeManage = true}) =>
@@ -206,6 +236,16 @@ class _StoresTabState extends ConsumerState<StoresTab> {
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.tune_rounded, size: 19),
               title: Text('Manage store'),
+            ),
+          ),
+        if (t.status == 'PENDING_SETUP')
+          const PopupMenuItem(
+            value: 'retry-setup',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.build_circle_outlined, size: 19),
+              title: Text('Retry setup'),
             ),
           ),
         if (t.status == 'TRIAL')
@@ -245,6 +285,7 @@ class _StoresTabState extends ConsumerState<StoresTab> {
 
   void _onAction(SystemTenant t, String action) => switch (action) {
         'manage' => _manage(t),
+        'retry-setup' => _retrySetup(t),
         'suspend' => _suspend(t),
         'reactivate' => _confirmAnd(
             t,
@@ -296,6 +337,8 @@ class _StoresTabState extends ConsumerState<StoresTab> {
         onRefresh: () {
           ref.invalidate(systemTenantsProvider(_search));
           ref.invalidate(storeDevicesProvider(fresh.id));
+          ref.invalidate(tenantSetupProvider(fresh.id));
+          ref.invalidate(agentKeysProvider(fresh.id));
         },
         actionItems: _actionItems(fresh, includeManage: false),
         onAction: (a) => _onAction(fresh, a),
@@ -340,6 +383,12 @@ class _StoresTabState extends ConsumerState<StoresTab> {
                 ),
               ),
               const SizedBox(width: 8),
+              FilledButton.icon(
+                onPressed: _busy ? null : () => showAddStoreSheet(context),
+                icon: const Icon(Icons.add_business_rounded, size: 18),
+                label: const Text('Add store'),
+              ),
+              const SizedBox(width: 4),
               IconButton(
                 tooltip: 'Refresh',
                 icon: const Icon(Icons.refresh_rounded, size: 20),
@@ -604,6 +653,11 @@ class _StoreRecord extends StatelessWidget {
         ),
         const SizedBox(height: 18),
 
+        // ── Onboarding progress — what still stands between this store and
+        //    trading (the same checklist the BYA agent works against) ──
+        _SetupCard(tenantId: store.id, onSetBilling: onManage),
+        const SizedBox(height: 16),
+
         // ── Who they are, and how to reach them ──
         _RecordCard(
           title: 'Store information',
@@ -682,11 +736,152 @@ class _StoreRecord extends StatelessWidget {
             _Row('Messages sent', '${store.smsMessages}'),
           ],
         ),
+        const SizedBox(height: 16),
+
+        // ── BYA: mint agent keys + bootstrap prompt for AI onboarding ──
+        AgentAccessCard(
+            tenantId: store.id, storeName: store.name, slug: store.slug),
         const SizedBox(height: 22),
 
         // ── Our hardware, out with this store ──
         StoreDevicesSection(tenantId: store.id, storeName: store.name),
       ],
+    );
+  }
+}
+
+/// The store's onboarding checklist — server-computed, so this card, the
+/// owner's dashboard card and the agent manifest can never disagree.
+class _SetupCard extends ConsumerWidget {
+  const _SetupCard({required this.tenantId, required this.onSetBilling});
+
+  final String tenantId;
+
+  /// Jumps to the Subscription editor (the billing-line item's action).
+  final VoidCallback onSetBilling;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final setup = ref.watch(tenantSetupProvider(tenantId));
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Setup',
+                    style:
+                        TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              ),
+              IconButton(
+                tooltip: 'Refresh setup',
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                onPressed: () => ref.invalidate(tenantSetupProvider(tenantId)),
+              ),
+            ],
+          ),
+          AsyncValueView(
+            value: setup,
+            onRetry: () => ref.invalidate(tenantSetupProvider(tenantId)),
+            data: (s) {
+              final items = [...s.items]..sort((a, b) =>
+                  (b.isRequired ? 1 : 0).compareTo(a.isRequired ? 1 : 0));
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: s.requiredTotal == 0
+                                ? 0
+                                : s.requiredDone / s.requiredTotal,
+                            minHeight: 6,
+                            backgroundColor: AppColors.cream100,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        '${s.requiredDone}/${s.requiredTotal} required done',
+                        style: AppTypography.mono(
+                            size: 11, color: AppColors.charcoal500),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  for (final item in items)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            item.done
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 18,
+                            color: item.done
+                                ? AppColors.success
+                                : AppColors.charcoal400,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        item.label,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: item.done
+                                              ? AppColors.charcoal500
+                                              : AppColors.charcoal900,
+                                        ),
+                                      ),
+                                    ),
+                                    if (!item.done && item.isRequired) ...[
+                                      const SizedBox(width: 6),
+                                      const StatusChip('Required',
+                                          tone: StatusTone.warning),
+                                    ],
+                                  ],
+                                ),
+                                if (!item.done && item.hint.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      item.hint,
+                                      style: const TextStyle(
+                                          fontSize: 11.5,
+                                          color: AppColors.charcoal500),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (item.key == 'billing_line' && !item.done)
+                            TextButton(
+                              onPressed: onSetBilling,
+                              child: const Text('Set billing'),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }

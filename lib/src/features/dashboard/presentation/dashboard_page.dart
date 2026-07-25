@@ -16,6 +16,7 @@ import '../../../models/dashboard.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../roles/data/roles_repository.dart';
 import '../data/dashboard_repository.dart';
+import 'getting_started_card.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -41,6 +42,9 @@ class DashboardPage extends ConsumerWidget {
           const Text('Here is how your store is doing today.',
               style: TextStyle(color: AppColors.charcoal500)),
           const SizedBox(height: 24),
+          // First-run checklist for admins of a fresh store; renders nothing
+          // once setup is complete (or for roles that can't action it).
+          if (perms.can('settings.edit')) const GettingStartedCard(),
           AsyncValueView<DashboardStats>(
             value: stats,
             onRetry: () => ref.invalidate(dashboardStatsProvider),

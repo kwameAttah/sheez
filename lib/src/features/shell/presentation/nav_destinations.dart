@@ -353,6 +353,13 @@ const _sysStores = NavDestination(
   selectedIcon: Icons.storefront_rounded,
   roles: [UserRole.systemAdmin],
 );
+const _sysLeads = NavDestination(
+  label: 'Leads',
+  path: '/system/leads',
+  icon: Icons.person_add_alt_outlined,
+  selectedIcon: Icons.person_add_alt_1_rounded,
+  roles: [UserRole.systemAdmin],
+);
 const _sysSupport = NavDestination(
   label: 'Support login',
   path: '/system/support',
@@ -445,7 +452,7 @@ const _sysDevices = NavDestination(
 const platformOnlyGroups = <NavGroup>[
   NavGroup(
       label: 'Console',
-      destinations: [_sysStores, _sysSupport, _sysAudit]),
+      destinations: [_sysStores, _sysLeads, _sysSupport, _sysAudit]),
   NavGroup(
     label: 'Platform setup',
     destinations: [_sysProviders, _sysWhatsapp, _sysReceipt],

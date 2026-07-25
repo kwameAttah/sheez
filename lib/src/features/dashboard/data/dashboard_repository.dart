@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/providers.dart';
 import '../../../models/dashboard.dart';
+import '../../../models/setup_status.dart';
 
 /// Port of `../client/src/api/dashboard.ts`.
 class DashboardRepository {
@@ -27,6 +28,14 @@ class DashboardRepository {
         query: {'limit': limit, 'days': days},
         parse: (d) => asMapListDynamic(d).map(TopProduct.fromJson).toList(),
       );
+
+  /// The store's onboarding progress, owner-visible items only (staff-only
+  /// steps like the billing line are filtered server-side). Powers the
+  /// dashboard's getting-started card; admin-gated on the server.
+  Future<SetupStatus> getSetupStatus() => _api.get<SetupStatus>(
+        '/setup-status',
+        parse: (d) => SetupStatus.fromJson(d as Map<String, dynamic>),
+      );
 }
 
 List<Map<String, dynamic>> asMapListDynamic(dynamic v) =>
@@ -43,3 +52,13 @@ final dashboardStatsProvider = FutureProvider.autoDispose<DashboardStats>(
 final topProductsProvider = FutureProvider.autoDispose<List<TopProduct>>(
   (ref) => ref.watch(dashboardRepositoryProvider).getTopProducts(),
 );
+
+/// Fails soft by design: the getting-started card renders nothing while this
+/// loads or errors — a broken checklist must never break the dashboard.
+final setupStatusProvider = FutureProvider.autoDispose<SetupStatus>(
+  (ref) => ref.watch(dashboardRepositoryProvider).getSetupStatus(),
+);
+
+/// Session-scoped dismissal of the getting-started card. No persistence
+/// needed: the card retires itself for good once the required items complete.
+final gettingStartedDismissedProvider = StateProvider<bool>((_) => false);
