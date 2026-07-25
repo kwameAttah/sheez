@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
@@ -882,6 +885,33 @@ class SystemRepository {
   Future<void> deleteDevice(String deviceId) =>
       _api.delete('/system/devices/$deviceId');
 
+  /// Upload one piece of handover evidence and get its public URL back.
+  ///
+  /// This does NOT go to the store's media library: evidence lands on a
+  /// platform-owned path, so it never appears on the store's Media page and a
+  /// store admin cannot delete the proof of what they were given. Images only
+  /// — the server rejects anything else with a 400.
+  Future<String> uploadDevicePhoto(
+    Uint8List bytes,
+    String filename, {
+    String? mimeType,
+    String? tenantId,
+  }) {
+    final form = FormData.fromMap({
+      'file': MultipartFile.fromBytes(
+        bytes,
+        filename: filename,
+        contentType: mimeType != null ? DioMediaType.parse(mimeType) : null,
+      ),
+      if (tenantId != null && tenantId.isNotEmpty) 'tenantId': tenantId,
+    });
+    return _api.post<String>(
+      '/system/devices/photo',
+      body: form,
+      parse: (d) => ((d as Map<String, dynamic>)['url'] ?? '').toString(),
+    );
+  }
+
   /// Platform audit log (top-level, both eras: retired-portal rows and in-app
   /// console rows), newest first.
   Future<({List<PlatformAuditEntry> logs, Pagination pagination})> auditLogs({
@@ -947,6 +977,7 @@ class TenantDevice {
     this.amount,
     this.otherSpecs,
     this.note,
+    this.photoUrls = const [],
     this.tenantName,
     this.tenantSlug,
   });
@@ -974,6 +1005,10 @@ class TenantDevice {
   final double? amount; // GHS value of the unit, when the register carries one
   final String? otherSpecs;
   final String? note;
+
+  /// Handover evidence — public URLs of photos of the unit as it was given
+  /// over. Stored platform-side, so the store can neither see nor delete them.
+  final List<String> photoUrls;
 
   /// Set only on the fleet-wide list, which joins each row to its store.
   final String? tenantName;
@@ -1027,6 +1062,10 @@ class TenantDevice {
         amount: asDoubleOrNull(json['amount']),
         otherSpecs: asStringOrNull(json['otherSpecs']),
         note: asStringOrNull(json['note']),
+        photoUrls: (json['photoUrls'] as List? ?? const [])
+            .map((u) => u.toString())
+            .where((u) => u.isNotEmpty)
+            .toList(),
         tenantName: asStringOrNull(json['tenantName']),
         tenantSlug: asStringOrNull(json['tenantSlug']),
       );
@@ -1053,6 +1092,7 @@ class DeviceDraft {
     this.sendAmount = false,
     this.otherSpecs,
     this.note,
+    this.photoUrls,
   });
 
   final String? type;
@@ -1076,6 +1116,10 @@ class DeviceDraft {
   final String? otherSpecs;
   final String? note;
 
+  /// The FULL evidence list — the server replaces what it has, so sending a
+  /// shorter list is how a photo is removed. Null leaves the photos alone.
+  final List<String>? photoUrls;
+
   /// Closing an assignment out — the server stamps the return date.
   static DeviceDraft statusOnly(String status) => DeviceDraft(status: status);
 
@@ -1096,6 +1140,7 @@ class DeviceDraft {
         if (sendAmount || amount != null) 'amount': amount,
         if (otherSpecs != null) 'otherSpecs': otherSpecs,
         if (note != null) 'note': note,
+        if (photoUrls != null) 'photoUrls': photoUrls,
       };
 }
 

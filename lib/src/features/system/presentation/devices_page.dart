@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
@@ -40,6 +41,10 @@ IconData deviceIcon(String type) => switch (type) {
       'ROUTER' => Icons.router_rounded,
       _ => Icons.devices_other_rounded,
     };
+
+/// Enough for "front, back, serial plate, signed note" without becoming an
+/// album. Mirrors MAX_DEVICE_PHOTOS server-side.
+const kMaxDevicePhotos = 8;
 
 StatusTone _statusTone(String status) => switch (status) {
       'ASSIGNED' => StatusTone.success,
@@ -540,6 +545,8 @@ class _DeviceTile extends ConsumerWidget {
                     fontStyle: FontStyle.italic,
                     color: AppColors.charcoal500)),
           ],
+          if (device.photoUrls.isNotEmpty)
+            _EvidenceStrip(urls: device.photoUrls),
         ],
       ),
       trailing: PopupMenuButton<String>(
@@ -629,6 +636,163 @@ class _DeviceTile extends ConsumerWidget {
   }
 }
 
+// ─────────────────────── evidence viewer ───────────────────────
+
+/// Full-size evidence, swipeable when there is more than one shot.
+Future<void> showDevicePhotos(
+  BuildContext context,
+  List<String> urls, {
+  int initialIndex = 0,
+}) {
+  if (urls.isEmpty) return Future.value();
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => _PhotoViewer(
+      urls: urls,
+      initialIndex: initialIndex < 0 ? 0 : initialIndex,
+    ),
+  );
+}
+
+class _PhotoViewer extends StatefulWidget {
+  const _PhotoViewer({required this.urls, required this.initialIndex});
+  final List<String> urls;
+  final int initialIndex;
+
+  @override
+  State<_PhotoViewer> createState() => _PhotoViewerState();
+}
+
+class _PhotoViewerState extends State<_PhotoViewer> {
+  late final PageController _controller =
+      PageController(initialPage: widget.initialIndex);
+  late int _index = widget.initialIndex;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.black87,
+      insetPadding: const EdgeInsets.all(24),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SizedBox(
+            width: 900,
+            height: 620,
+            child: PageView.builder(
+              controller: _controller,
+              itemCount: widget.urls.length,
+              onPageChanged: (i) => setState(() => _index = i),
+              itemBuilder: (_, i) => InteractiveViewer(
+                maxScale: 4,
+                child: Image.network(widget.urls[i],
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Center(
+                          child: Text('This photo could not be loaded',
+                              style: TextStyle(color: Colors.white70)),
+                        )),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: IconButton(
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+          if (widget.urls.length > 1)
+            Positioned(
+              bottom: 12,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text('${_index + 1} / ${widget.urls.length}',
+                    style: AppTypography.mono(size: 12, color: Colors.white)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A strip of evidence thumbnails under a device row. Shows the first few and
+/// rolls the rest into a "+N" tile; either opens the full-size viewer.
+class _EvidenceStrip extends StatelessWidget {
+  const _EvidenceStrip({required this.urls});
+
+  final List<String> urls;
+
+  /// Beyond this the row competes with the text it sits under.
+  static const max = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = urls.take(max).toList();
+    final extra = urls.length - shown.length;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          for (var i = 0; i < shown.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: InkWell(
+                onTap: () => showDevicePhotos(context, urls, initialIndex: i),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Image.network(shown[i],
+                      width: 38,
+                      height: 38,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                            width: 38,
+                            height: 38,
+                            color: AppColors.cream200,
+                            child: const Icon(Icons.broken_image_outlined,
+                                size: 14, color: AppColors.charcoal400),
+                          )),
+                ),
+              ),
+            ),
+          if (extra > 0)
+            InkWell(
+              onTap: () =>
+                  showDevicePhotos(context, urls, initialIndex: max),
+              child: Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.cream100,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: AppColors.cream400),
+                ),
+                child: Text('+$extra',
+                    style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.charcoal600)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 // ─────────────────────── editor ───────────────────────
 
 /// Add or edit one assignment. Returns true when something was saved.
@@ -688,7 +852,12 @@ class _DeviceEditorDialogState extends ConsumerState<_DeviceEditorDialog> {
           : widget.existing!.amount!.toStringAsFixed(2));
   late final _note = TextEditingController(text: widget.existing?.note ?? '');
 
+  /// Evidence photos already uploaded (URLs). Edited in place; the full list
+  /// is sent on save, so removing one here removes it from the record.
+  late final List<String> _photos = [...?widget.existing?.photoUrls];
+
   bool _saving = false;
+  int _uploading = 0;
 
   bool get _isEdit => widget.existing != null;
 
@@ -713,6 +882,66 @@ class _DeviceEditorDialogState extends ConsumerState<_DeviceEditorDialog> {
     return _isEdit ? v : (v.isEmpty ? null : v);
   }
 
+  void _snack(String message, {bool danger = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(message),
+        backgroundColor: danger ? AppColors.danger : null));
+  }
+
+  /// Pick and upload evidence photos. `pickMultiImage` is images-only by
+  /// construction, and the server rejects any other type at the boundary —
+  /// so a PDF can never end up standing in for a photo of the handover.
+  Future<void> _addPhotos() async {
+    final room = kMaxDevicePhotos - _photos.length;
+    if (room <= 0) {
+      _snack('A device can carry at most $kMaxDevicePhotos photos');
+      return;
+    }
+    final List<XFile> picked;
+    try {
+      picked = await ImagePicker()
+          .pickMultiImage(imageQuality: 75, maxWidth: 1800);
+    } catch (e) {
+      _snack('Could not open the photo picker: $e', danger: true);
+      return;
+    }
+    if (picked.isEmpty) return;
+
+    final take = picked.take(room).toList();
+    if (picked.length > room) {
+      _snack('Only $room more ${room == 1 ? 'photo fits' : 'photos fit'} — '
+          'the rest were skipped');
+    }
+
+    setState(() => _uploading += take.length);
+    final repo = ref.read(systemRepositoryProvider);
+    for (final file in take) {
+      try {
+        final bytes = await file.readAsBytes();
+        final url = await repo.uploadDevicePhoto(
+          bytes,
+          file.name,
+          mimeType: file.mimeType,
+          tenantId: widget.tenantId,
+        );
+        if (!mounted) return;
+        setState(() {
+          _photos.add(url);
+          _uploading--;
+        });
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        setState(() => _uploading--);
+        _snack('${file.name}: ${e.detailedMessage}', danger: true);
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _uploading--);
+        _snack('${file.name}: $e', danger: true);
+      }
+    }
+  }
+
   Future<void> _save() async {
     final brand = _brand.text.trim();
     if (brand.isEmpty) {
@@ -727,6 +956,10 @@ class _DeviceEditorDialogState extends ConsumerState<_DeviceEditorDialog> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Enter a valid value, or leave it blank'),
           backgroundColor: AppColors.danger));
+      return;
+    }
+    if (_uploading > 0) {
+      _snack('Still uploading — give the photos a moment');
       return;
     }
 
@@ -745,6 +978,7 @@ class _DeviceEditorDialogState extends ConsumerState<_DeviceEditorDialog> {
       amount: amount,
       sendAmount: _isEdit, // an emptied box clears the value
       note: _text(_note),
+      photoUrls: _photos, // full list — a removal here is a removal there
     );
 
     setState(() => _saving = true);
@@ -928,6 +1162,8 @@ class _DeviceEditorDialogState extends ConsumerState<_DeviceEditorDialog> {
               const SizedBox(height: 12),
               _field(_note, 'Note', hint: 'anything worth remembering',
                   maxLines: 2),
+              const SizedBox(height: 16),
+              _photosSection(),
               const SizedBox(height: 8),
             ],
           ),
@@ -950,6 +1186,131 @@ class _DeviceEditorDialogState extends ConsumerState<_DeviceEditorDialog> {
       ],
     );
   }
+
+  /// Handover evidence: what the unit looked like when it left us. Thumbnails
+  /// with a remove button, an "add" tile, and one busy tile per upload still
+  /// in flight.
+  Widget _photosSection() {
+    final full = _photos.length + _uploading >= kMaxDevicePhotos;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text('Evidence photos',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.charcoal700)),
+            ),
+            Text('${_photos.length}/$kMaxDevicePhotos',
+                style: AppTypography.mono(
+                    size: 11, color: AppColors.charcoal400)),
+          ],
+        ),
+        const SizedBox(height: 2),
+        const Text(
+          'Photos of the unit as handed over — serial plate, condition, the '
+          'signed note. Images only, and the store can neither see nor delete '
+          'them.',
+          style: TextStyle(fontSize: 11.5, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final url in _photos) _thumb(url),
+            for (var i = 0; i < _uploading; i++) _busyTile(),
+            if (!full) _addTile(),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _thumb(String url) => SizedBox(
+        width: 84,
+        height: 84,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: InkWell(
+                onTap: () => showDevicePhotos(context, _photos,
+                    initialIndex: _photos.indexOf(url)),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.network(url,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                            color: AppColors.cream200,
+                            child: const Icon(Icons.broken_image_outlined,
+                                size: 20, color: AppColors.charcoal400),
+                          )),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 2,
+              right: 2,
+              child: Material(
+                color: Colors.black54,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => setState(() => _photos.remove(url)),
+                  child: const Padding(
+                    padding: EdgeInsets.all(3),
+                    child: Icon(Icons.close_rounded,
+                        size: 14, color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _busyTile() => Container(
+        width: 84,
+        height: 84,
+        decoration: BoxDecoration(
+          color: AppColors.cream100,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.cream400),
+        ),
+        child: const Center(
+          child: SizedBox(
+              height: 18,
+              width: 18,
+              child: CircularProgressIndicator(strokeWidth: 2)),
+        ),
+      );
+
+  Widget _addTile() => InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: _addPhotos,
+        child: Container(
+          width: 84,
+          height: 84,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.cream400),
+          ),
+          child: const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.add_a_photo_outlined,
+                  size: 20, color: AppColors.charcoal500),
+              SizedBox(height: 4),
+              Text('Add photos',
+                  style:
+                      TextStyle(fontSize: 10.5, color: AppColors.charcoal500)),
+            ],
+          ),
+        ),
+      );
 
   InputDecoration _dense() => InputDecoration(
         isDense: true,
