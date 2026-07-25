@@ -75,6 +75,7 @@ import '../features/shell/presentation/app_shell.dart';
 import '../features/offline/presentation/connection_required_screen.dart';
 import '../features/system/presentation/branches_page.dart';
 import '../features/system/presentation/custom_domain_page.dart';
+import '../features/system/presentation/devices_page.dart';
 import '../features/system/presentation/feature_flags_page.dart';
 import '../features/system/presentation/payouts_page.dart';
 import '../features/system/presentation/sms_wallet_page.dart';
@@ -543,6 +544,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/system/sms-wallet',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: SystemSmsWalletPage())),
+          GoRoute(
+              path: '/system/devices',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SystemDevicesPage())),
         ],
       ),
     ],

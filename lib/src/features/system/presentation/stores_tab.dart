@@ -7,17 +7,22 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../application/acting_tenant_controller.dart';
 import '../data/system_repository.dart';
+import 'console_scaffold.dart';
+import 'devices_page.dart';
 
 /// The console's home: every store on the platform with its billing state —
 /// the cross-tenant subscription overview (chips derive from the SAME pure
 /// state function as enforcement, so they can never disagree).
 ///
-///  - tap a row → manage that store (console pick; per-store tabs light up)
-///  - "Log in as" → full support session inside their app
+///  - tap a row → the store's full record (contact, billing, size, money, and
+///    the devices of ours it is holding)
+///  - "Manage store" → console pick; the per-store sections light up
+///  - "Log in as" → full support session inside their app (Support login page)
 class StoresTab extends ConsumerStatefulWidget {
   const StoresTab({super.key});
 
@@ -29,6 +34,9 @@ class _StoresTabState extends ConsumerState<StoresTab> {
   String _search = '';
   Timer? _debounce;
   bool _busy = false;
+
+  /// The store whose record is open. Null = the list.
+  SystemTenant? _selected;
 
   @override
   void dispose() {
@@ -60,6 +68,7 @@ class _StoresTabState extends ConsumerState<StoresTab> {
     try {
       await action();
       ref.invalidate(systemTenantsProvider);
+      ref.invalidate(systemStatsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..clearSnackBars()
@@ -185,13 +194,137 @@ class _StoresTabState extends ConsumerState<StoresTab> {
     }
   }
 
+  /// The lifecycle menu, shared by the list rows and the open record.
+  List<PopupMenuEntry<String>> _actionItems(SystemTenant t,
+          {bool includeManage = true}) =>
+      [
+        if (includeManage)
+          const PopupMenuItem(
+            value: 'manage',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.tune_rounded, size: 19),
+              title: Text('Manage store'),
+            ),
+          ),
+        if (t.status == 'TRIAL')
+          const PopupMenuItem(
+            value: 'activate',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.verified_outlined, size: 19),
+              title: Text('End trial (activate)'),
+            ),
+          ),
+        if (t.status == 'ACTIVE' || t.status == 'TRIAL')
+          const PopupMenuItem(
+            value: 'suspend',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.pause_circle_outlined,
+                  size: 19, color: AppColors.danger),
+              title: Text('Suspend…',
+                  style: TextStyle(color: AppColors.danger)),
+            ),
+          ),
+        if (t.status == 'SUSPENDED')
+          const PopupMenuItem(
+            value: 'reactivate',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.play_circle_outline_rounded,
+                  size: 19, color: AppColors.success),
+              title: Text('Reactivate'),
+            ),
+          ),
+      ];
+
+  void _onAction(SystemTenant t, String action) => switch (action) {
+        'manage' => _manage(t),
+        'suspend' => _suspend(t),
+        'reactivate' => _confirmAnd(
+            t,
+            title: 'Reactivate ${t.name}?',
+            message: 'Staff can sign in again and the store\'s app comes back '
+                'immediately.',
+            confirmLabel: 'Reactivate',
+            action: () =>
+                ref.read(systemRepositoryProvider).reactivateTenant(t.id),
+            doneMessage: '${t.name} reactivated',
+          ),
+        'activate' => _confirmAnd(
+            t,
+            title: 'End trial for ${t.name}?',
+            message: 'The store\'s status becomes ACTIVE and the trial marker '
+                'is cleared. Billing dates are managed on the Subscription '
+                'page.',
+            confirmLabel: 'End trial',
+            action: () =>
+                ref.read(systemRepositoryProvider).activateTenant(t.id),
+            doneMessage: '${t.name} is now ACTIVE',
+          ),
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context) {
     final acting = ref.watch(actingTenantControllerProvider).valueOrNull;
     final results = ref.watch(systemTenantsProvider(_search));
+    final stats = ref.watch(systemStatsProvider).valueOrNull;
+
+    if (_selected != null) {
+      // Re-read the open store from the (invalidated-on-action) list, so the
+      // record reflects a suspend/activate without a manual refresh.
+      var fresh = _selected!;
+      for (final t in results.valueOrNull?.tenants ?? const <SystemTenant>[]) {
+        if (t.id == fresh.id) {
+          fresh = t;
+          break;
+        }
+      }
+      return _StoreRecord(
+        store: fresh,
+        isCurrent: acting?.tenantId == fresh.id,
+        busy: _busy,
+        tone: _toneFor(fresh),
+        onBack: () => setState(() => _selected = null),
+        onManage: () => _manage(fresh),
+        onRefresh: () {
+          ref.invalidate(systemTenantsProvider(_search));
+          ref.invalidate(storeDevicesProvider(fresh.id));
+        },
+        actionItems: _actionItems(fresh, includeManage: false),
+        onAction: (a) => _onAction(fresh, a),
+      );
+    }
 
     return Column(
       children: [
+        if (stats != null)
+          ConsoleStatRow([
+            ConsoleStat(
+                label: 'Stores',
+                value: '${stats.storeCount}',
+                accent: AppColors.brand600),
+            ConsoleStat(
+                label: 'On subscription',
+                value: '${stats.onSubscription}',
+                accent: AppColors.success),
+            ConsoleStat(
+                label: 'On trial',
+                value: '${stats.onTrial}',
+                accent: AppColors.info),
+            ConsoleStat(
+                label: 'Needs attention',
+                value: '${stats.needsAttention}',
+                accent: stats.needsAttention > 0
+                    ? AppColors.danger
+                    : AppColors.charcoal900),
+          ]),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
           child: Row(
@@ -210,7 +343,10 @@ class _StoresTabState extends ConsumerState<StoresTab> {
               IconButton(
                 tooltip: 'Refresh',
                 icon: const Icon(Icons.refresh_rounded, size: 20),
-                onPressed: () => ref.invalidate(systemTenantsProvider),
+                onPressed: () {
+                  ref.invalidate(systemTenantsProvider);
+                  ref.invalidate(systemStatsProvider);
+                },
               ),
             ],
           ),
@@ -236,6 +372,7 @@ class _StoresTabState extends ConsumerState<StoresTab> {
                       final identityBits = [
                         t.slug,
                         t.ownerEmail,
+                        if (t.phone != null && t.phone!.isNotEmpty) t.phone!,
                         if (t.billingMode != null && expiry != null)
                           '${t.billingMode == 'TRIAL' ? 'Trial ends' : 'Subscription ends'} '
                               '${Formatters.date(expiry)}'
@@ -289,6 +426,14 @@ class _StoresTabState extends ConsumerState<StoresTab> {
                                       ? StatusTone.info
                                       : StatusTone.danger),
                             ],
+                            // Our hardware, at a glance: which stores are
+                            // holding kit we lent them.
+                            if (t.devicesAssigned > 0) ...[
+                              const SizedBox(width: 6),
+                              StatusChip('${t.devicesAssigned}',
+                                  tone: StatusTone.brand,
+                                  icon: Icons.devices_other_rounded),
+                            ],
                             if (isCurrent) ...[
                               const SizedBox(width: 6),
                               const StatusChip('MANAGING',
@@ -321,92 +466,298 @@ class _StoresTabState extends ConsumerState<StoresTab> {
                           enabled: !_busy,
                           icon: const Icon(Icons.more_vert_rounded,
                               size: 20, color: AppColors.charcoal500),
-                          onSelected: (action) => switch (action) {
-                            'manage' => _manage(t),
-                            'suspend' => _suspend(t),
-                            'reactivate' => _confirmAnd(
-                                t,
-                                title: 'Reactivate ${t.name}?',
-                                message:
-                                    'Staff can sign in again and the store\'s '
-                                    'app comes back immediately.',
-                                confirmLabel: 'Reactivate',
-                                action: () => ref
-                                    .read(systemRepositoryProvider)
-                                    .reactivateTenant(t.id),
-                                doneMessage: '${t.name} reactivated',
-                              ),
-                            'activate' => _confirmAnd(
-                                t,
-                                title: 'End trial for ${t.name}?',
-                                message:
-                                    'The store\'s status becomes ACTIVE and '
-                                    'the trial marker is cleared. Billing '
-                                    'dates are managed on the Subscription '
-                                    'page.',
-                                confirmLabel: 'End trial',
-                                action: () => ref
-                                    .read(systemRepositoryProvider)
-                                    .activateTenant(t.id),
-                                doneMessage: '${t.name} is now ACTIVE',
-                              ),
-                            _ => null,
-                          },
-                          itemBuilder: (_) => [
-                            const PopupMenuItem(
-                              value: 'manage',
-                              child: ListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                leading: Icon(Icons.tune_rounded, size: 19),
-                                title: Text('Manage store'),
-                              ),
-                            ),
-                            if (t.status == 'TRIAL')
-                              const PopupMenuItem(
-                                value: 'activate',
-                                child: ListTile(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: Icon(Icons.verified_outlined,
-                                      size: 19),
-                                  title: Text('End trial (activate)'),
-                                ),
-                              ),
-                            if (t.status == 'ACTIVE' || t.status == 'TRIAL')
-                              const PopupMenuItem(
-                                value: 'suspend',
-                                child: ListTile(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: Icon(Icons.pause_circle_outlined,
-                                      size: 19, color: AppColors.danger),
-                                  title: Text('Suspend…',
-                                      style: TextStyle(
-                                          color: AppColors.danger)),
-                                ),
-                              ),
-                            if (t.status == 'SUSPENDED')
-                              const PopupMenuItem(
-                                value: 'reactivate',
-                                child: ListTile(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: Icon(
-                                      Icons.play_circle_outline_rounded,
-                                      size: 19,
-                                      color: AppColors.success),
-                                  title: Text('Reactivate'),
-                                ),
-                              ),
-                          ],
+                          onSelected: (action) => _onAction(t, action),
+                          itemBuilder: (_) => _actionItems(t),
                         ),
-                        onTap:
-                            _busy || isCurrent ? null : () => _manage(t),
+                        // Opening the record is read-first — picking the store
+                        // to manage stays an explicit action, so a stray tap
+                        // can no longer retarget the console.
+                        onTap: _busy ? null : () => setState(() => _selected = t),
                       );
                     },
                   ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────── one store's record ───────────────────────
+
+/// Everything the platform knows about one store, on one screen: who to call,
+/// what they pay, how big they are, what money is in flight — and which of our
+/// devices they are holding.
+class _StoreRecord extends StatelessWidget {
+  const _StoreRecord({
+    required this.store,
+    required this.isCurrent,
+    required this.busy,
+    required this.tone,
+    required this.onBack,
+    required this.onManage,
+    required this.onRefresh,
+    required this.actionItems,
+    required this.onAction,
+  });
+
+  final SystemTenant store;
+  final bool isCurrent;
+  final bool busy;
+  final StatusTone tone;
+  final VoidCallback onBack;
+  final VoidCallback onManage;
+  final VoidCallback onRefresh;
+  final List<PopupMenuEntry<String>> actionItems;
+  final ValueChanged<String> onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final expiry = store.billingExpiresAt;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+      children: [
+        Row(
+          children: [
+            TextButton.icon(
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+              label: const Text('All stores'),
+              style: TextButton.styleFrom(
+                  foregroundColor: AppColors.charcoal600,
+                  padding: const EdgeInsets.symmetric(horizontal: 8)),
+            ),
+            const Spacer(),
+            IconButton(
+              tooltip: 'Refresh',
+              icon: const Icon(Icons.refresh_rounded, size: 20),
+              onPressed: onRefresh,
+            ),
+            if (actionItems.isNotEmpty)
+              PopupMenuButton<String>(
+                tooltip: 'Store actions',
+                enabled: !busy,
+                icon: const Icon(Icons.more_vert_rounded,
+                    size: 20, color: AppColors.charcoal500),
+                onSelected: onAction,
+                itemBuilder: (_) => actionItems,
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: AppColors.brand600,
+              child: Text(
+                store.name.isEmpty
+                    ? '?'
+                    : store.name.characters.first.toUpperCase(),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 18),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(store.name, style: AppTypography.display(size: 24)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      StatusChip(store.billingStateLabel, tone: tone),
+                      if (store.status.isNotEmpty)
+                        StatusChip(store.status,
+                            tone: switch (store.status) {
+                              'ACTIVE' => StatusTone.neutral,
+                              'TRIAL' => StatusTone.info,
+                              _ => StatusTone.danger,
+                            }),
+                      if (isCurrent)
+                        const StatusChip('MANAGING', tone: StatusTone.brand),
+                      if (store.devicesAssigned > 0)
+                        StatusChip(
+                            '${store.devicesAssigned} '
+                            '${store.devicesAssigned == 1 ? 'device' : 'devices'}',
+                            tone: StatusTone.brand,
+                            icon: Icons.devices_other_rounded),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            FilledButton.icon(
+              onPressed: busy || isCurrent ? null : onManage,
+              icon: const Icon(Icons.tune_rounded, size: 18),
+              label: Text(isCurrent ? 'Managing' : 'Manage store'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+
+        // ── Who they are, and how to reach them ──
+        _RecordCard(
+          title: 'Store information',
+          rows: [
+            _Row('Store name', store.name),
+            _Row('Slug', store.slug, mono: true),
+            _Row('Owner email', store.ownerEmail.isEmpty ? null : store.ownerEmail),
+            _Row('Phone', store.phone),
+            _Row('Location', store.locationLine),
+            _Row('Plan', store.planName),
+            _Row('Signed up',
+                store.createdAt == null ? null : Formatters.date(store.createdAt!)),
+            _Row(
+                'Last active',
+                store.lastActivityAt == null
+                    ? 'Never active'
+                    : Formatters.smartDate(store.lastActivityAt!)),
+            if (store.suspendedAt != null)
+              _Row('Suspended on', Formatters.date(store.suspendedAt!),
+                  danger: true),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // ── What they pay ──
+        _RecordCard(
+          title: 'Billing',
+          rows: [
+            _Row('State', store.billingStateLabel),
+            _Row('Mode', store.billingMode ?? 'Not set'),
+            _Row(
+                store.billingMode == 'TRIAL' ? 'Trial ends' : 'Period ends',
+                expiry == null
+                    ? 'No billing line set'
+                    : '${Formatters.date(expiry)}'
+                        '${store.billingDaysLeft != null ? '  (${store.billingDaysLeft}d left)' : ''}'),
+            _Row(
+                'Monthly price',
+                store.billingMonthlyPrice == null
+                    ? null
+                    : Formatters.money(store.billingMonthlyPrice!)),
+            _Row('Minimum term',
+                store.billingMinMonths == null ? null : '${store.billingMinMonths} months'),
+            _Row(
+                'Renewal amount',
+                store.billingRenewalAmount == null
+                    ? null
+                    : Formatters.money(store.billingRenewalAmount!)),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // ── How big they are ──
+        _RecordCard(
+          title: 'Size & activity',
+          rows: [
+            _Row('Users', '${store.userCount}'),
+            _Row('Products', '${store.productCount}'),
+            _Row('Branches', '${store.branchCount}'),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // ── Money in flight ──
+        _RecordCard(
+          title: 'Money',
+          rows: [
+            _Row('Payout pending', Formatters.money(store.payoutPending)),
+            _Row('Paid out to date', Formatters.money(store.payoutLifetimePaid)),
+            _Row('SMS wallet balance', Formatters.money(store.smsWalletBalance)),
+            _Row('SMS spent', Formatters.money(store.smsWalletSpent)),
+            _Row('Messages sent', '${store.smsMessages}'),
+          ],
+        ),
+        const SizedBox(height: 22),
+
+        // ── Our hardware, out with this store ──
+        StoreDevicesSection(tenantId: store.id, storeName: store.name),
+      ],
+    );
+  }
+}
+
+/// One label/value pair in a record card. A null [value] renders as "—" so a
+/// blank field is visibly blank rather than silently missing.
+class _Row {
+  const _Row(this.label, this.value, {this.mono = false, this.danger = false});
+  final String label;
+  final String? value;
+  final bool mono;
+  final bool danger;
+}
+
+class _RecordCard extends StatelessWidget {
+  const _RecordCard({required this.title, required this.rows});
+
+  final String title;
+  final List<_Row> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, c) {
+              // Two columns on a wide console, one on a narrow window.
+              final perRow = c.maxWidth >= 620 ? 2 : 1;
+              const gap = 20.0;
+              final w = (c.maxWidth - gap * (perRow - 1)) / perRow;
+              return Wrap(
+                spacing: gap,
+                runSpacing: 12,
+                children: [
+                  for (final r in rows) SizedBox(width: w, child: _cell(r)),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cell(_Row r) {
+    final value = (r.value == null || r.value!.trim().isEmpty) ? '—' : r.value!;
+    final empty = value == '—';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(r.label.toUpperCase(),
+            style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.4,
+                color: AppColors.charcoal400)),
+        const SizedBox(height: 3),
+        SelectableText(
+          value,
+          maxLines: 2,
+          style: r.mono
+              ? AppTypography.mono(size: 13)
+              : TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: empty
+                      ? AppColors.charcoal400
+                      : (r.danger ? AppColors.danger : AppColors.charcoal900),
+                ),
         ),
       ],
     );

@@ -37,13 +37,15 @@ import 'whatsapp_tab.dart';
 // ── Console (cross-store) ──
 
 /// Every store on the platform + its billing state — the console's home. Tap a
-/// row = manage it (console pick); "Log in as" = a full support session.
+/// row = its full record (contact, billing, size, money, our devices);
+/// "Manage store" = console pick; "Log in as" = a full support session.
 class StoresPage extends StatelessWidget {
   const StoresPage({super.key});
   @override
   Widget build(BuildContext context) => const ConsolePage(
         title: 'Stores',
-        subtitle: 'Every store on the platform, with its billing status.',
+        subtitle:
+            'Every store on the platform. Tap one for its full record.',
         child: StoresTab(),
       );
 }

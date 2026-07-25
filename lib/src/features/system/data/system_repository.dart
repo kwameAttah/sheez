@@ -827,6 +827,61 @@ class SystemRepository {
             d == null ? null : SupportSession.fromJson(d as Map<String, dynamic>),
       );
 
+  // ---- Device assignments (our hardware, out with a store) ----
+
+  /// Everything one store is holding (and has held) — newest first, with
+  /// anything still out ranked above closed rows.
+  Future<List<TenantDevice>> storeDevices(String tenantId) =>
+      _api.get<List<TenantDevice>>(
+        '/system/tenants/$tenantId/devices',
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(TenantDevice.fromJson)
+            .toList(),
+      );
+
+  /// The whole fleet across every store, each row carrying its store's name —
+  /// the "who has serial X?" search. [search] matches serial, asset tag,
+  /// brand, model, type, location, receiver and store name.
+  Future<List<TenantDevice>> allDevices({String? search, String? status}) =>
+      _api.get<List<TenantDevice>>(
+        '/system/devices',
+        query: {
+          if (search != null && search.isNotEmpty) 'search': search,
+          if (status != null && status.isNotEmpty) 'status': status,
+        },
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(TenantDevice.fromJson)
+            .toList(),
+      );
+
+  /// Record a handover. Everything but [type] and [brand] is optional;
+  /// `assignedAt` defaults to now server-side so "since when" is never blank.
+  Future<TenantDevice> assignDevice(
+    String tenantId,
+    DeviceDraft draft,
+  ) =>
+      _api.post<TenantDevice>(
+        '/system/tenants/$tenantId/devices',
+        body: draft.toJson(),
+        parse: (d) => TenantDevice.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Edit an assignment, or close it out — sending a non-ASSIGNED [status]
+  /// stamps the return date server-side (and re-opening clears it).
+  Future<TenantDevice> updateDevice(String deviceId, DeviceDraft draft) =>
+      _api.patch<TenantDevice>(
+        '/system/devices/$deviceId',
+        body: draft.toJson(),
+        parse: (d) => TenantDevice.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Only for a row recorded in error — a device coming back is a status
+  /// change, so the history survives.
+  Future<void> deleteDevice(String deviceId) =>
+      _api.delete('/system/devices/$deviceId');
+
   /// Platform audit log (top-level, both eras: retired-portal rows and in-app
   /// console rows), newest first.
   Future<({List<PlatformAuditEntry> logs, Pagination pagination})> auditLogs({
@@ -864,6 +919,184 @@ class SystemRepository {
           );
         },
       );
+}
+
+/// One piece of OUR hardware, out with a store.
+///
+/// This is an ASSIGNMENT, not an asset record: the device register (purchase,
+/// warranty, depreciation) is managed elsewhere — [assetTag] is the seam back
+/// to it. One row per physical unit, so a serial, a condition and a return
+/// date stay attached to the thing they describe.
+class TenantDevice {
+  const TenantDevice({
+    required this.id,
+    required this.tenantId,
+    required this.type,
+    required this.brand,
+    required this.status,
+    this.model,
+    this.color,
+    this.serialNumber,
+    this.assetTag,
+    this.condition,
+    this.assignedAt,
+    this.returnedAt,
+    this.assignedToName,
+    this.assignedToPhone,
+    this.location,
+    this.amount,
+    this.otherSpecs,
+    this.note,
+    this.tenantName,
+    this.tenantSlug,
+  });
+
+  final String id;
+  final String tenantId;
+
+  /// LAPTOP | DESKTOP | TABLET | PHONE | PRINTER | SCANNER | MONITOR |
+  /// CASH_DRAWER | ROUTER | OTHER.
+  final String type;
+  final String brand;
+
+  /// ASSIGNED | RETURNED | LOST | DAMAGED. Only ASSIGNED is "out there".
+  final String status;
+  final String? model;
+  final String? color;
+  final String? serialNumber;
+  final String? assetTag;
+  final String? condition; // NEW | GOOD | FAIR | POOR
+  final DateTime? assignedAt;
+  final DateTime? returnedAt;
+  final String? assignedToName;
+  final String? assignedToPhone;
+  final String? location;
+  final double? amount; // GHS value of the unit, when the register carries one
+  final String? otherSpecs;
+  final String? note;
+
+  /// Set only on the fleet-wide list, which joins each row to its store.
+  final String? tenantName;
+  final String? tenantSlug;
+
+  bool get isOut => status == 'ASSIGNED';
+
+  /// "HP EliteBook" — what an operator scans the list for.
+  String get title =>
+      [brand, model].where((s) => s != null && s.isNotEmpty).join(' ');
+
+  static const typeLabels = {
+    'LAPTOP': 'Laptop',
+    'DESKTOP': 'Desktop computer',
+    'TABLET': 'Tablet',
+    'PHONE': 'Phone',
+    'PRINTER': 'Printer',
+    'SCANNER': 'Scanner',
+    'MONITOR': 'Monitor',
+    'CASH_DRAWER': 'Cash drawer',
+    'ROUTER': 'Router / MiFi',
+    'OTHER': 'Other',
+  };
+
+  static const statusLabels = {
+    'ASSIGNED': 'With store',
+    'RETURNED': 'Returned',
+    'LOST': 'Lost',
+    'DAMAGED': 'Damaged',
+  };
+
+  String get typeLabel => typeLabels[type] ?? type;
+  String get statusLabel => statusLabels[status] ?? status;
+
+  factory TenantDevice.fromJson(Map<String, dynamic> json) => TenantDevice(
+        id: (json['id'] ?? '').toString(),
+        tenantId: (json['tenantId'] ?? '').toString(),
+        type: (json['type'] ?? 'OTHER').toString(),
+        brand: (json['brand'] ?? '').toString(),
+        status: (json['status'] ?? 'ASSIGNED').toString(),
+        model: asStringOrNull(json['model']),
+        color: asStringOrNull(json['color']),
+        serialNumber: asStringOrNull(json['serialNumber']),
+        assetTag: asStringOrNull(json['assetTag']),
+        condition: asStringOrNull(json['condition']),
+        assignedAt: asDateOrNull(json['assignedAt']),
+        returnedAt: asDateOrNull(json['returnedAt']),
+        assignedToName: asStringOrNull(json['assignedToName']),
+        assignedToPhone: asStringOrNull(json['assignedToPhone']),
+        location: asStringOrNull(json['location']),
+        amount: asDoubleOrNull(json['amount']),
+        otherSpecs: asStringOrNull(json['otherSpecs']),
+        note: asStringOrNull(json['note']),
+        tenantName: asStringOrNull(json['tenantName']),
+        tenantSlug: asStringOrNull(json['tenantSlug']),
+      );
+}
+
+/// The fields the device editor sends. Every value is optional on update —
+/// an omitted key means "leave it alone" (the server patches by key).
+class DeviceDraft {
+  const DeviceDraft({
+    this.type,
+    this.brand,
+    this.model,
+    this.color,
+    this.serialNumber,
+    this.assetTag,
+    this.status,
+    this.condition,
+    this.assignedAt,
+    this.returnedAt,
+    this.assignedToName,
+    this.assignedToPhone,
+    this.location,
+    this.amount,
+    this.sendAmount = false,
+    this.otherSpecs,
+    this.note,
+  });
+
+  final String? type;
+  final String? brand;
+  final String? model;
+  final String? color;
+  final String? serialNumber;
+  final String? assetTag;
+  final String? status;
+  final String? condition;
+  final DateTime? assignedAt;
+  final DateTime? returnedAt;
+  final String? assignedToName;
+  final String? assignedToPhone;
+  final String? location;
+  final double? amount;
+
+  /// Send `amount` even when it is null — the only way to CLEAR a value the
+  /// editor emptied (an absent key means "keep what's stored").
+  final bool sendAmount;
+  final String? otherSpecs;
+  final String? note;
+
+  /// Closing an assignment out — the server stamps the return date.
+  static DeviceDraft statusOnly(String status) => DeviceDraft(status: status);
+
+  Map<String, dynamic> toJson() => {
+        if (type != null) 'type': type,
+        if (brand != null) 'brand': brand,
+        if (model != null) 'model': model,
+        if (color != null) 'color': color,
+        if (serialNumber != null) 'serialNumber': serialNumber,
+        if (assetTag != null) 'assetTag': assetTag,
+        if (status != null) 'status': status,
+        if (condition != null) 'condition': condition,
+        if (assignedAt != null) 'assignedAt': assignedAt!.toIso8601String(),
+        if (returnedAt != null) 'returnedAt': returnedAt!.toIso8601String(),
+        if (assignedToName != null) 'assignedToName': assignedToName,
+        if (assignedToPhone != null) 'assignedToPhone': assignedToPhone,
+        if (location != null) 'location': location,
+        if (sendAmount || amount != null) 'amount': amount,
+        if (otherSpecs != null) 'otherSpecs': otherSpecs,
+        if (note != null) 'note': note,
+      };
 }
 
 /// `GET /api/system/whatsapp-gateway` — central waapi gateway (token masked)
@@ -981,6 +1214,12 @@ class SystemStats {
     required this.smsSpent,
     required this.smsMessages,
     required this.fundedStores,
+    required this.devicesOut,
+    required this.devicesTotal,
+    required this.devicesReturned,
+    required this.devicesUnaccounted,
+    required this.storesHoldingDevices,
+    required this.devicesOutValue,
   });
 
   final int storeCount;
@@ -996,10 +1235,21 @@ class SystemStats {
   final int smsMessages;
   final int fundedStores;
 
+  /// Our hardware: units currently out with a store, every unit ever recorded,
+  /// units back with us, units lost/damaged, and how many stores hold at least
+  /// one. [devicesOutValue] is the GHS value of what is out there.
+  final int devicesOut;
+  final int devicesTotal;
+  final int devicesReturned;
+  final int devicesUnaccounted;
+  final int storesHoldingDevices;
+  final double devicesOutValue;
+
   factory SystemStats.fromJson(Map<String, dynamic> json) {
     final sub = (json['subscription'] as Map<String, dynamic>?) ?? const {};
     final pay = (json['payouts'] as Map<String, dynamic>?) ?? const {};
     final sms = (json['sms'] as Map<String, dynamic>?) ?? const {};
+    final dev = (json['devices'] as Map<String, dynamic>?) ?? const {};
     return SystemStats(
       storeCount: asInt(json['storeCount']),
       onSubscription: asInt(sub['onSubscription']),
@@ -1013,6 +1263,12 @@ class SystemStats {
       smsSpent: asInt(sms['spentCents']) / 100,
       smsMessages: asInt(sms['messages']),
       fundedStores: asInt(sms['fundedStores']),
+      devicesOut: asInt(dev['assigned']),
+      devicesTotal: asInt(dev['total']),
+      devicesReturned: asInt(dev['returned']),
+      devicesUnaccounted: asInt(dev['unaccounted']),
+      storesHoldingDevices: asInt(dev['storesHolding']),
+      devicesOutValue: asDouble(dev['assignedValue']),
     );
   }
 }
@@ -1037,6 +1293,14 @@ class SystemTenant {
     this.smsWalletBalance = 0,
     this.smsWalletSpent = 0,
     this.smsMessages = 0,
+    this.deviceCount = 0,
+    this.devicesAssigned = 0,
+    this.phone,
+    this.address,
+    this.city,
+    this.country,
+    this.createdAt,
+    this.suspendedAt,
     required this.billingConfigured,
     required this.billingWarning,
     required this.billingInGrace,
@@ -1070,8 +1334,30 @@ class SystemTenant {
   final double smsWalletBalance; // GHS
   final double smsWalletSpent; // GHS
   final int smsMessages; // messages sent
+
+  /// Our hardware: every unit ever recorded against this store, and the ones
+  /// it is holding right now (what the list shows).
+  final int deviceCount;
+  final int devicesAssigned;
+
+  /// Contact + location as captured at signup — the "who do I call about this
+  /// store" details, which the directory returns but the list used to drop.
+  final String? phone;
+  final String? address;
+  final String? city;
+  final String? country;
+  final DateTime? createdAt;
+  final DateTime? suspendedAt;
   final DateTime? lastActivityAt;
   final String? planName;
+
+  /// "Osu, Accra" — whatever location parts the store actually filled in.
+  String? get locationLine {
+    final parts = [address, city, country]
+        .where((s) => s != null && s.trim().isNotEmpty)
+        .map((s) => s!.trim());
+    return parts.isEmpty ? null : parts.join(', ');
+  }
 
   /// The self-service renewal amount a store pays (price/month × min term).
   double? get billingRenewalAmount =>
@@ -1092,6 +1378,7 @@ class SystemTenant {
     final billing = (json['billing'] as Map<String, dynamic>?) ?? const {};
     final payout = (json['payout'] as Map<String, dynamic>?) ?? const {};
     final wallet = (json['smsWallet'] as Map<String, dynamic>?) ?? const {};
+    final devices = (json['devices'] as Map<String, dynamic>?) ?? const {};
     return SystemTenant(
       id: (json['id'] ?? '').toString(),
       slug: (json['slug'] ?? '').toString(),
@@ -1119,6 +1406,14 @@ class SystemTenant {
       smsWalletBalance: asInt(wallet['balanceCents']) / 100,
       smsWalletSpent: asInt(wallet['totalSpentCents']) / 100,
       smsMessages: asInt(wallet['totalMessages']),
+      deviceCount: asInt(devices['total']),
+      devicesAssigned: asInt(devices['assigned']),
+      phone: asStringOrNull(json['phone']),
+      address: asStringOrNull(json['address']),
+      city: asStringOrNull(json['city']),
+      country: asStringOrNull(json['country']),
+      createdAt: asDateOrNull(json['createdAt']),
+      suspendedAt: asDateOrNull(json['suspendedAt']),
       lastActivityAt: asDateOrNull(json['lastActivityAt']),
       planName: asStringOrNull(
           (json['currentPlan'] as Map<String, dynamic>?)?['name']),
@@ -1271,6 +1566,21 @@ final systemTenantsProvider = FutureProvider.autoDispose
   (ref, search) => ref
       .watch(systemRepositoryProvider)
       .tenants(search: search.isEmpty ? null : search),
+);
+
+/// One store's device assignments, keyed by tenant id. Path-scoped (no acting
+/// header), so any store's kit loads without changing the "managing" store.
+final storeDevicesProvider =
+    FutureProvider.autoDispose.family<List<TenantDevice>, String>(
+  (ref, tenantId) => ref.watch(systemRepositoryProvider).storeDevices(tenantId),
+);
+
+/// Fleet-wide device search, keyed by the search text (empty = everything).
+final fleetDevicesProvider =
+    FutureProvider.autoDispose.family<List<TenantDevice>, String>(
+  (ref, search) => ref
+      .watch(systemRepositoryProvider)
+      .allDevices(search: search.isEmpty ? null : search),
 );
 
 /// Platform audit page, keyed by (category, tenantId) — empty string = no filter.

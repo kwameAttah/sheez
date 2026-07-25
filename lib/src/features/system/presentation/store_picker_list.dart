@@ -181,7 +181,12 @@ class ConsoleDetailHeader extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontSize: 16, fontWeight: FontWeight.w700)),
-                  Text('${store.slug} · ${store.ownerEmail}',
+                  // Only the parts we actually have — a store reached from a
+                  // device search carries its slug but no owner email.
+                  Text(
+                      [store.slug, store.ownerEmail]
+                          .where((s) => s.isNotEmpty)
+                          .join(' · '),
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontSize: 12, color: AppColors.charcoal500)),

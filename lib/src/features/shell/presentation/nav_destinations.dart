@@ -430,6 +430,13 @@ const _sysSmsWallet = NavDestination(
   selectedIcon: Icons.account_balance_wallet_rounded,
   roles: [UserRole.systemAdmin],
 );
+const _sysDevices = NavDestination(
+  label: 'Devices',
+  path: '/system/devices',
+  icon: Icons.devices_other_outlined,
+  selectedIcon: Icons.devices_other_rounded,
+  roles: [UserRole.systemAdmin],
+);
 
 /// The menu a SYSTEM_ADMIN sees while NOT in a support session: platform staff
 /// belong to no store, so the console's sections are the whole map. A support
@@ -452,6 +459,7 @@ const platformOnlyGroups = <NavGroup>[
       _sysBranches,
       _sysDomain,
       _sysSmsWallet,
+      _sysDevices,
     ],
   ),
 ];
