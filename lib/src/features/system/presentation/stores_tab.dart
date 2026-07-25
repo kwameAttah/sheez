@@ -660,7 +660,11 @@ class _StoreRecord extends StatelessWidget {
         _RecordCard(
           title: 'Size & activity',
           rows: [
-            _Row('Users', '${store.userCount}'),
+            _Row(
+                'Users',
+                store.activeUserCount == store.userCount
+                    ? '${store.userCount}'
+                    : '${store.userCount}  (${store.activeUserCount} active)'),
             _Row('Products', '${store.productCount}'),
             _Row('Branches', '${store.branchCount}'),
           ],

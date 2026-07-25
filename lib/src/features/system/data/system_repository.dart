@@ -1329,6 +1329,7 @@ class SystemTenant {
     required this.status,
     required this.ownerEmail,
     required this.userCount,
+    this.activeUserCount = 0,
     required this.productCount,
     required this.branchCount,
     this.billingMonthlyPrice,
@@ -1362,7 +1363,13 @@ class SystemTenant {
   final String name;
   final String status;
   final String ownerEmail;
+
+  /// Everyone in the store's own Users list — staff added in the app included,
+  /// which the platform's email-lookup index never knew about.
   final int userCount;
+
+  /// …minus anyone explicitly deactivated.
+  final int activeUserCount;
   final int productCount;
   final int branchCount;
   final bool billingConfigured;
@@ -1431,6 +1438,9 @@ class SystemTenant {
       status: (json['status'] ?? '').toString(),
       ownerEmail: (json['ownerEmail'] ?? '').toString(),
       userCount: asInt(json['userCount']),
+      activeUserCount: json['activeUserCount'] == null
+          ? asInt(json['userCount'])
+          : asInt(json['activeUserCount']),
       productCount: asInt(json['productCount']),
       branchCount: asInt(json['branchCount']),
       billingConfigured: billing['configured'] == true,
