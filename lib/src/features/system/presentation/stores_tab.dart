@@ -435,6 +435,8 @@ class _StoresTabState extends ConsumerState<StoresTab> {
                         '${t.userCount} ${t.userCount == 1 ? 'user' : 'users'}',
                         '${t.productCount} ${t.productCount == 1 ? 'product' : 'products'}',
                         '${t.branchCount} ${t.branchCount == 1 ? 'branch' : 'branches'}',
+                        'media ${t.mediaImages}/${t.mediaMaxImages} · '
+                            '${_prettyBytes(t.mediaBytes)}/${_prettyBytes(t.mediaMaxBytes)}',
                         t.lastActivityAt != null
                             ? 'Last active ${Formatters.smartDate(t.lastActivityAt!)}'
                             : 'Never active',
@@ -484,6 +486,13 @@ class _StoresTabState extends ConsumerState<StoresTab> {
                               StatusChip('${t.devicesAssigned}',
                                   tone: StatusTone.brand,
                                   icon: Icons.devices_other_rounded),
+                            ],
+                            // Uploads are about to start failing for this store.
+                            if (t.mediaNearLimit) ...[
+                              const SizedBox(width: 6),
+                              const StatusChip('MEDIA FULL',
+                                  tone: StatusTone.warning,
+                                  icon: Icons.photo_library_outlined),
                             ],
                             if (isCurrent) ...[
                               const SizedBox(width: 6),
@@ -728,6 +737,10 @@ class _StoreRecord extends StatelessWidget {
         ),
         const SizedBox(height: 16),
 
+        // ── What they may store, and what they've used ──
+        _MediaQuotaCard(store: store),
+        const SizedBox(height: 16),
+
         // ── Money in flight ──
         _RecordCard(
           title: 'Money',
@@ -749,6 +762,189 @@ class _StoreRecord extends StatelessWidget {
         // ── Our hardware, out with this store ──
         StoreDevicesSection(tenantId: store.id, storeName: store.name),
       ],
+    );
+  }
+}
+
+/// How much media this store holds against the limits we set it. Uploads are
+/// refused server-side once either bar is full, so this is also the place to
+/// give a store more room.
+class _MediaQuotaCard extends ConsumerStatefulWidget {
+  const _MediaQuotaCard({required this.store});
+
+  final SystemTenant store;
+
+  @override
+  ConsumerState<_MediaQuotaCard> createState() => _MediaQuotaCardState();
+}
+
+class _MediaQuotaCardState extends ConsumerState<_MediaQuotaCard> {
+  bool _busy = false;
+
+  Future<void> _edit() async {
+    final s = widget.store;
+    final images = TextEditingController(text: '${s.mediaMaxImages}');
+    final gb = TextEditingController(
+        text: (s.mediaMaxBytes / (1024 * 1024 * 1024)).toStringAsFixed(1));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Media limits — ${s.name}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Currently holding ${s.mediaImages} images '
+              '(${_prettyBytes(s.mediaBytes)}). Uploads are refused once either '
+              'limit is reached.',
+              style: const TextStyle(
+                  fontSize: 13, color: AppColors.charcoal600),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: images,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Maximum images',
+                helperText: 'Default 50',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: gb,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Maximum storage (GB)',
+                helperText: 'Default 2.0',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Save limits')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    final maxImages = int.tryParse(images.text.trim());
+    final maxGb = double.tryParse(gb.text.trim());
+    if (maxImages == null || maxGb == null || maxImages < 0 || maxGb < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Enter a whole number of images and a storage size in GB'),
+          backgroundColor: AppColors.danger));
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      await ref.read(systemRepositoryProvider).updateMediaQuota(
+            s.id,
+            maxImages: maxImages,
+            maxBytes: (maxGb * 1024 * 1024 * 1024).round(),
+          );
+      ref.invalidate(systemTenantsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(
+              content: Text(
+                  'Limits updated — $maxImages images, ${maxGb.toStringAsFixed(1)} GB')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Could not update limits: $e'),
+            backgroundColor: AppColors.danger));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _bar(String label, String value, double fraction) {
+    final full = fraction >= 0.9;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(label.toUpperCase(),
+                    style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
+                        color: AppColors.charcoal400)),
+              ),
+              Text(value,
+                  style: AppTypography.mono(
+                      size: 12,
+                      color: full ? AppColors.danger : AppColors.charcoal700)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: fraction.clamp(0.0, 1.0),
+              minHeight: 6,
+              backgroundColor: AppColors.cream100,
+              color: full ? AppColors.danger : AppColors.brand600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.store;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text('Media & storage',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              if (s.mediaNearLimit) ...[
+                const SizedBox(width: 8),
+                const StatusChip('NEARLY FULL', tone: StatusTone.warning),
+              ],
+              const Spacer(),
+              TextButton.icon(
+                onPressed: _busy ? null : _edit,
+                icon: const Icon(Icons.tune_rounded, size: 17),
+                label: const Text('Edit limits'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _bar('Images', '${s.mediaImages} of ${s.mediaMaxImages}',
+              s.mediaImageUsage),
+          _bar(
+              'Storage',
+              '${_prettyBytes(s.mediaBytes)} of ${_prettyBytes(s.mediaMaxBytes)}',
+              s.mediaByteUsage),
+          const Text(
+            'The store cannot upload past either limit. Photos you assign from '
+            'the platform library are copied in on their behalf and are not '
+            'blocked by it.',
+            style: TextStyle(fontSize: 11.5, color: AppColors.charcoal500),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -976,6 +1172,16 @@ class _SetupCardState extends ConsumerState<_SetupCard> {
       ),
     );
   }
+}
+
+/// Bytes for humans — used by the store list line and the media card.
+String _prettyBytes(int bytes) {
+  const gb = 1024 * 1024 * 1024;
+  const mb = 1024 * 1024;
+  if (bytes >= gb) return '${(bytes / gb).toStringAsFixed(1)} GB';
+  if (bytes >= mb) return '${(bytes / mb).toStringAsFixed(1)} MB';
+  if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+  return '$bytes B';
 }
 
 /// One label/value pair in a record card. A null [value] renders as "—" so a

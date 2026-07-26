@@ -1023,6 +1023,21 @@ class SystemRepository {
   Future<void> deleteLibraryImage(String id) =>
       _api.delete('/system/image-library/$id');
 
+  /// Raise (or lower) one store's media limits. Absent field = leave as-is.
+  Future<void> updateMediaQuota(
+    String tenantId, {
+    int? maxImages,
+    int? maxBytes,
+  }) =>
+      _api.put<void>(
+        '/system/tenants/$tenantId/media-quota',
+        body: {
+          if (maxImages != null) 'maxImages': maxImages,
+          if (maxBytes != null) 'maxBytes': maxBytes,
+        },
+        parse: (_) {},
+      );
+
   /// The "later" switch: whether store-uploaded images appear in the library.
   Future<bool> imageLibraryIncludesTenants() => _api.get<bool>(
         '/system/image-library-config',
@@ -2001,6 +2016,10 @@ class SystemTenant {
     this.smsMessages = 0,
     this.deviceCount = 0,
     this.devicesAssigned = 0,
+    this.mediaImages = 0,
+    this.mediaBytes = 0,
+    this.mediaMaxImages = 50,
+    this.mediaMaxBytes = 2147483648,
     this.phone,
     this.address,
     this.city,
@@ -2052,6 +2071,22 @@ class SystemTenant {
   final int deviceCount;
   final int devicesAssigned;
 
+  /// Media held by this store vs the limits platform staff set for it
+  /// (defaults: 50 images / 2 GB, applied read-time so no store needs a
+  /// backfill).
+  final int mediaImages;
+  final int mediaBytes;
+  final int mediaMaxImages;
+  final int mediaMaxBytes;
+
+  double get mediaImageUsage =>
+      mediaMaxImages <= 0 ? 0 : mediaImages / mediaMaxImages;
+  double get mediaByteUsage => mediaMaxBytes <= 0 ? 0 : mediaBytes / mediaMaxBytes;
+
+  /// True once either dimension is nearly spent — the store is about to start
+  /// failing uploads.
+  bool get mediaNearLimit => mediaImageUsage >= 0.9 || mediaByteUsage >= 0.9;
+
   /// Contact + location as captured at signup — the "who do I call about this
   /// store" details, which the directory returns but the list used to drop.
   final String? phone;
@@ -2091,6 +2126,7 @@ class SystemTenant {
     final payout = (json['payout'] as Map<String, dynamic>?) ?? const {};
     final wallet = (json['smsWallet'] as Map<String, dynamic>?) ?? const {};
     final devices = (json['devices'] as Map<String, dynamic>?) ?? const {};
+    final media = (json['media'] as Map<String, dynamic>?) ?? const {};
     return SystemTenant(
       id: (json['id'] ?? '').toString(),
       slug: (json['slug'] ?? '').toString(),
@@ -2123,6 +2159,12 @@ class SystemTenant {
       smsMessages: asInt(wallet['totalMessages']),
       deviceCount: asInt(devices['total']),
       devicesAssigned: asInt(devices['assigned']),
+      mediaImages: asInt(media['images']),
+      mediaBytes: asInt(media['bytes']),
+      mediaMaxImages:
+          media['maxImages'] == null ? 50 : asInt(media['maxImages']),
+      mediaMaxBytes:
+          media['maxBytes'] == null ? 2147483648 : asInt(media['maxBytes']),
       phone: asStringOrNull(json['phone']),
       address: asStringOrNull(json['address']),
       city: asStringOrNull(json['city']),
