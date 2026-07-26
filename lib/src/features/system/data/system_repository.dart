@@ -1058,6 +1058,19 @@ class SystemRepository {
         parse: (d) => PlatformStaff.fromJson(d as Map<String, dynamic>),
       );
 
+  /// Bring an ORIGINAL operator under managed RBAC (creates their registry
+  /// row; grants apply from that moment). Self-adopt only as superuser.
+  Future<PlatformStaff> adoptStaff(
+    String uid, {
+    required bool superuser,
+    required Map<String, Map<String, bool>> grants,
+  }) =>
+      _api.post<PlatformStaff>(
+        '/system/staff/$uid/adopt',
+        body: {'superuser': superuser, 'grants': grants},
+        parse: (d) => PlatformStaff.fromJson(d as Map<String, dynamic>),
+      );
+
   Future<({String tempPassword, String email, String name})>
       resetStaffPassword(String uid) => _api.post(
             '/system/staff/$uid/reset-password',
@@ -1615,9 +1628,11 @@ class PlatformStaff {
     required this.isActive,
     required this.superuser,
     required this.grants,
+    required this.managed,
     this.homeTenantSlug,
     this.createdAt,
     this.createdBy,
+    this.lastLoginAt,
   });
 
   final String uid;
@@ -1626,9 +1641,13 @@ class PlatformStaff {
   final bool isActive;
   final bool superuser;
   final Map<String, Map<String, bool>> grants;
+
+  /// false = original operator (implicit full access, no registry row yet).
+  final bool managed;
   final String? homeTenantSlug;
   final DateTime? createdAt;
   final String? createdBy;
+  final DateTime? lastLoginAt;
 
   int get sectionCount =>
       grants.entries.where((e) => e.value.values.any((v) => v)).length;
@@ -1649,9 +1668,11 @@ class PlatformStaff {
         isActive: json['isActive'] != false,
         superuser: json['superuser'] == true,
         grants: parseGrants(json['grants']),
+        managed: json['managed'] != false,
         homeTenantSlug: asStringOrNull(json['homeTenantSlug']),
         createdAt: asDateOrNull(json['createdAt']),
         createdBy: asStringOrNull(json['createdBy']),
+        lastLoginAt: asDateOrNull(json['lastLoginAt']),
       );
 }
 

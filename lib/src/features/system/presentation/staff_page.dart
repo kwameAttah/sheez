@@ -158,14 +158,25 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
     if (result == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      await ref.read(systemRepositoryProvider).updateStaff(
-            s.uid,
-            name: result.name,
-            superuser: result.superuser,
-            grants: result.grants,
-          );
+      if (s.managed) {
+        await ref.read(systemRepositoryProvider).updateStaff(
+              s.uid,
+              name: result.name,
+              superuser: result.superuser,
+              grants: result.grants,
+            );
+        _snackOk('${result.name} updated');
+      } else {
+        // Original operator → create their registry row; grants apply from
+        // this moment on.
+        await ref.read(systemRepositoryProvider).adoptStaff(
+              s.uid,
+              superuser: result.superuser,
+              grants: result.grants,
+            );
+        _snackOk('${result.name} is now under managed access');
+      }
       ref.invalidate(platformStaffProvider);
-      _snackOk('${result.name} updated');
     } on ApiException catch (e) {
       _snackError(e.message);
     } catch (e) {
@@ -278,8 +289,8 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
             children: [
               const Expanded(
                 child: Text(
-                  'Operators without a row here are the original accounts — '
-                  'they keep implicit full access. Everyone you add below is '
+                  'ORIGINAL accounts have implicit full access — tap one to '
+                  'bring it under managed grants. Everyone you add is '
                   'enforced per grant, per request.',
                   style:
                       TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
@@ -347,7 +358,10 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
                                       fontWeight: FontWeight.w600)),
                             ),
                             const SizedBox(width: 8),
-                            if (s.superuser)
+                            if (!s.managed)
+                              const StatusChip('ORIGINAL · FULL ACCESS',
+                                  tone: StatusTone.brand)
+                            else if (s.superuser)
                               const StatusChip('SUPERUSER',
                                   tone: StatusTone.brand)
                             else
@@ -371,17 +385,21 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
                           child: Text(
                             '${s.email}'
                             '${s.createdAt != null ? ' · added ${Formatters.date(s.createdAt!)}' : ''}'
-                            '${s.createdBy != null ? ' by ${s.createdBy}' : ''}',
+                            '${s.createdBy != null ? ' by ${s.createdBy}' : ''}'
+                            '${s.lastLoginAt != null ? ' · signed in ${Formatters.smartDate(s.lastLoginAt!)}' : ''}',
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 12),
                           ),
                         ),
                         trailing: isSelf
-                            ? const Tooltip(
-                                message:
-                                    'You cannot edit your own account — ask '
-                                    'another staff admin.',
-                                child: Icon(Icons.lock_outline_rounded,
+                            ? Tooltip(
+                                message: s.managed
+                                    ? 'You cannot edit your own account — ask '
+                                        'another staff admin.'
+                                    : 'Your account — original, full access. '
+                                        'Another admin can bring it under '
+                                        'managed grants.',
+                                child: const Icon(Icons.lock_outline_rounded,
                                     size: 18, color: AppColors.charcoal400),
                               )
                             : PopupMenuButton<String>(
@@ -396,52 +414,56 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
                                   _ => null,
                                 },
                                 itemBuilder: (_) => [
-                                  const PopupMenuItem(
+                                  PopupMenuItem(
                                     value: 'edit',
                                     child: ListTile(
                                       dense: true,
                                       contentPadding: EdgeInsets.zero,
-                                      leading: Icon(Icons.tune_rounded,
+                                      leading: const Icon(Icons.tune_rounded,
                                           size: 19),
-                                      title: Text('Edit access…'),
+                                      title: Text(s.managed
+                                          ? 'Edit access…'
+                                          : 'Manage access…'),
                                     ),
                                   ),
-                                  const PopupMenuItem(
-                                    value: 'reset',
-                                    child: ListTile(
-                                      dense: true,
-                                      contentPadding: EdgeInsets.zero,
-                                      leading: Icon(Icons.password_rounded,
-                                          size: 19),
-                                      title: Text('Reset password…'),
-                                    ),
-                                  ),
-                                  PopupMenuItem(
-                                    value: 'toggle',
-                                    child: ListTile(
-                                      dense: true,
-                                      contentPadding: EdgeInsets.zero,
-                                      leading: Icon(
-                                        s.isActive
-                                            ? Icons.pause_circle_outlined
-                                            : Icons
-                                                .play_circle_outline_rounded,
-                                        size: 19,
-                                        color: s.isActive
-                                            ? AppColors.danger
-                                            : AppColors.success,
-                                      ),
-                                      title: Text(
-                                        s.isActive
-                                            ? 'Deactivate…'
-                                            : 'Reactivate',
-                                        style: TextStyle(
-                                            color: s.isActive
-                                                ? AppColors.danger
-                                                : null),
+                                  if (s.managed) ...[
+                                    const PopupMenuItem(
+                                      value: 'reset',
+                                      child: ListTile(
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        leading: Icon(Icons.password_rounded,
+                                            size: 19),
+                                        title: Text('Reset password…'),
                                       ),
                                     ),
-                                  ),
+                                    PopupMenuItem(
+                                      value: 'toggle',
+                                      child: ListTile(
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        leading: Icon(
+                                          s.isActive
+                                              ? Icons.pause_circle_outlined
+                                              : Icons
+                                                  .play_circle_outline_rounded,
+                                          size: 19,
+                                          color: s.isActive
+                                              ? AppColors.danger
+                                              : AppColors.success,
+                                        ),
+                                        title: Text(
+                                          s.isActive
+                                              ? 'Deactivate…'
+                                              : 'Reactivate',
+                                          style: TextStyle(
+                                              color: s.isActive
+                                                  ? AppColors.danger
+                                                  : null),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                         onTap:

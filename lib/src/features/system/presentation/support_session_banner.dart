@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../application/acting_tenant_controller.dart';
+import '../data/system_repository.dart';
 
 /// Persistent app-wide bar shown while a platform operator is inside a store's
 /// app on a SUPPORT (impersonation) session. Styled after the reference
@@ -42,6 +43,13 @@ class _SupportSessionBannerState extends ConsumerState<SupportSessionBanner> {
   Widget build(BuildContext context) {
     final acting = ref.watch(actingTenantControllerProvider).valueOrNull;
     final inSupport = acting != null && acting.mode == 'SUPPORT';
+    // Atomic RBAC support tier: support.read without support.edit = the
+    // server 403s every write in this session, so say so up front.
+    final access = ref.watch(myStaffAccessProvider).valueOrNull;
+    final readOnly = inSupport &&
+        access != null &&
+        !access.superuser &&
+        access.grants['support']?['edit'] != true;
 
     return AnimatedSize(
       duration: const Duration(milliseconds: 220),
@@ -61,6 +69,23 @@ class _SupportSessionBannerState extends ConsumerState<SupportSessionBanner> {
                       const Icon(Icons.support,
                           size: 16, color: AppColors.warning),
                       const SizedBox(width: 10),
+                      if (readOnly) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.warning,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text('READ-ONLY',
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.4,
+                                  color: AppColors.charcoal950)),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       Expanded(
                         child: Text.rich(
                           TextSpan(
@@ -72,9 +97,12 @@ class _SupportSessionBannerState extends ConsumerState<SupportSessionBanner> {
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w700),
                               ),
-                              const TextSpan(
-                                  text:
-                                      '. Actions are logged to your account.'),
+                              TextSpan(
+                                  text: readOnly
+                                      ? '. You can view everything but not '
+                                          'change anything (no support edit '
+                                          'grant).'
+                                      : '. Actions are logged to your account.'),
                             ],
                           ),
                           overflow: TextOverflow.ellipsis,
