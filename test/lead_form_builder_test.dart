@@ -49,6 +49,7 @@ void main() {
         field('f', 'SELECT', options: const ['One', 'Two']),
         field('g', 'MULTISELECT', options: const ['One', 'Two', 'Three']),
         field('h', 'CHECKBOX'),
+        field('i', 'FILE'),
       ];
 
       // Narrow (a phone in a WhatsApp browser) and wide (the preview pane).
@@ -129,6 +130,115 @@ void main() {
       ));
       await tester.tap(find.text('Two'));
       expect(captured, containsAll(<String>['One', 'Two']));
+    });
+  });
+
+  group('attachments', () {
+    LeadAttachment attachment(String name, String type) => LeadAttachment(
+          id: name,
+          fieldId: 'menuFiles',
+          name: name,
+          contentType: type,
+          size: 2 * 1024 * 1024,
+          url: 'https://storage.example/$name',
+        );
+
+    testWidgets('lists what is already uploaded and offers to add more',
+        (tester) async {
+      await tester.pumpWidget(host(
+        SizedBox(
+          width: 500,
+          child: ApplicationFieldInput(
+            field: field('menuFiles', 'FILE'),
+            value: null,
+            onChanged: (_) {},
+            attachments: [
+              attachment('menu-board.jpg', 'image/jpeg'),
+              attachment('prices.xlsx',
+                  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+            ],
+            onPickFiles: () async {},
+            onRemoveAttachment: (_) async {},
+          ),
+        ),
+      ));
+      expect(find.text('menu-board.jpg'), findsOneWidget);
+      expect(find.text('prices.xlsx'), findsOneWidget);
+      expect(find.text('2.0 MB'), findsNWidgets(2));
+      // Says "add another" once something is attached, not "choose a file".
+      expect(find.text('Add another'), findsOneWidget);
+    });
+
+    testWidgets('shows an uploading state instead of inviting another pick',
+        (tester) async {
+      await tester.pumpWidget(host(
+        SizedBox(
+          width: 500,
+          child: ApplicationFieldInput(
+            field: field('menuFiles', 'FILE'),
+            value: null,
+            onChanged: (_) {},
+            uploading: true,
+            onPickFiles: () async {},
+          ),
+        ),
+      ));
+      expect(find.text('Uploading…'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+    });
+
+    testWidgets('removal is offered only when the page can handle it',
+        (tester) async {
+      // The builder's preview passes no callbacks — it must still render the
+      // real control, just inert, rather than a placeholder.
+      await tester.pumpWidget(host(
+        SizedBox(
+          width: 500,
+          child: ApplicationFieldInput(
+            field: field('menuFiles', 'FILE'),
+            value: null,
+            onChanged: (_) {},
+            attachments: [attachment('menu.pdf', 'application/pdf')],
+          ),
+        ),
+      ));
+      expect(find.text('menu.pdf'), findsOneWidget);
+      expect(find.byTooltip('Remove'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('file kinds map to sensible icons', () {
+      expect(attachment('a.jpg', 'image/jpeg').isImage, isTrue);
+      expect(attachment('a.csv', 'text/csv').isSpreadsheet, isTrue);
+      expect(attachment('a.pdf', 'application/pdf').isDocument, isTrue);
+      expect(
+          attachment('a.docx',
+                  'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+              .isDocument,
+          isTrue);
+    });
+
+    test('sizes read in units a person uses', () {
+      expect(
+          LeadAttachment(
+                  id: 'x',
+                  fieldId: 'f',
+                  name: 'n',
+                  contentType: 'image/jpeg',
+                  size: 900,
+                  url: 'u')
+              .readableSize,
+          '900 B');
+      expect(
+          LeadAttachment(
+                  id: 'x',
+                  fieldId: 'f',
+                  name: 'n',
+                  contentType: 'image/jpeg',
+                  size: 5 * 1024,
+                  url: 'u')
+              .readableSize,
+          '5 KB');
     });
   });
 

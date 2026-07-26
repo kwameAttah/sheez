@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
@@ -190,6 +191,8 @@ class _LeadDetailSheetState extends ConsumerState<_LeadDetailSheet> {
                     _progressStrip(),
                     const SizedBox(height: 16),
                     _linkSection(),
+                    const SizedBox(height: 20),
+                    _attachmentsSection(form),
                     const SizedBox(height: 20),
                     _answersSection(form),
                     const SizedBox(height: 20),
@@ -429,6 +432,78 @@ class _LeadDetailSheetState extends ConsumerState<_LeadDetailSheet> {
               ),
             ],
           ),
+        ],
+      ],
+    );
+  }
+
+  /// The menu the shop sent. Kept ABOVE the answers because it is the thing
+  /// the onboarding team opens first — a legible menu photo is most of the
+  /// setup work, and everything else is context around it.
+  Widget _attachmentsSection(LeadForm? form) {
+    final files = _lead.attachments;
+    if (files.isEmpty) {
+      // Only worth a placeholder once they've actually sent the form —
+      // otherwise it's noise on a lead that hasn't started.
+      if (!_lead.submitted) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _SectionLabel('Menu & files'),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: AppColors.cream100,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              'They sent the form without attaching a menu. Ask them for a photo '
+              'of the menu board — the link stays open, so they can add it and '
+              'send again.',
+              style: TextStyle(
+                  fontSize: 12.5, color: AppColors.charcoal500, height: 1.45),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Group by question so multiple FILE questions stay distinguishable.
+    final labelFor = <String, String>{
+      for (final f in form?.fields ?? const <LeadFormField>[]) f.id: f.label,
+    };
+    final byField = <String, List<LeadAttachment>>{};
+    for (final a in files) {
+      byField.putIfAbsent(a.fieldId, () => []).add(a);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SectionLabel(
+          'Menu & files',
+          trailing: Text(
+            '${files.length} file${files.length == 1 ? '' : 's'}',
+            style: const TextStyle(fontSize: 11, color: AppColors.charcoal400),
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final entry in byField.entries) ...[
+          if (byField.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5, top: 2),
+              child: Text(
+                labelFor[entry.key] ?? entry.key,
+                style: const TextStyle(fontSize: 11.5, color: AppColors.charcoal500),
+              ),
+            ),
+          for (final a in entry.value)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7),
+              child: _AttachmentTile(attachment: a, onOpenFailed: _toast),
+            ),
         ],
       ],
     );
@@ -682,6 +757,91 @@ class _LeadDetailSheetState extends ConsumerState<_LeadDetailSheet> {
       ),
     );
   }
+}
+
+/// One attached file: an image gets a thumbnail (you can read a menu board
+/// straight off it), anything else gets its type icon. Tapping opens it.
+class _AttachmentTile extends StatelessWidget {
+  const _AttachmentTile({required this.attachment, required this.onOpenFailed});
+
+  final LeadAttachment attachment;
+  final ValueChanged<String> onOpenFailed;
+
+  Future<void> _open() async {
+    final uri = Uri.tryParse(attachment.url);
+    if (uri == null) {
+      onOpenFailed("That file's link is broken.");
+      return;
+    }
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok) onOpenFailed("Couldn't open that file.");
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.cream100,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _open,
+        child: Padding(
+          padding: const EdgeInsets.all(9),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: attachment.isImage
+                      ? Image.network(
+                          attachment.url,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _iconBox(),
+                        )
+                      : _iconBox(),
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      attachment.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        attachment.readableSize,
+                        if (attachment.uploadedAt != null)
+                          Formatters.smartDate(attachment.uploadedAt!),
+                      ].join(' · '),
+                      style: const TextStyle(
+                          fontSize: 11.5, color: AppColors.charcoal400),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.open_in_new_rounded,
+                  size: 16, color: AppColors.charcoal400),
+              const SizedBox(width: 4),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _iconBox() => Container(
+        color: AppColors.cream200,
+        child: Icon(attachmentIcon(attachment), size: 21, color: AppColors.charcoal500),
+      );
 }
 
 class _SectionLabel extends StatelessWidget {

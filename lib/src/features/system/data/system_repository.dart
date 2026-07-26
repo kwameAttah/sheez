@@ -1665,6 +1665,7 @@ class SignupLead {
     this.token,
     this.tokenRevoked = false,
     this.answers,
+    this.attachments = const [],
     this.submitted = false,
     this.submittedAt,
     this.openedAt,
@@ -1692,6 +1693,10 @@ class SignupLead {
 
   /// Submitted answers keyed by form-field id (null until they send the form).
   final Map<String, dynamic>? answers;
+
+  /// Files the shop sent — menu photos, price lists. The whole point of the
+  /// menu section: this is what saves the onboarding team typing a menu.
+  final List<LeadAttachment> attachments;
   final bool submitted;
   final DateTime? submittedAt;
 
@@ -1737,6 +1742,10 @@ class SignupLead {
         answers: json['answers'] is Map
             ? Map<String, dynamic>.from(json['answers'] as Map)
             : null,
+        attachments: (json['attachments'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(LeadAttachment.fromJson)
+            .toList(),
         submitted: json['submitted'] == true,
         submittedAt: asDateOrNull(json['submittedAt']),
         openedAt: asDateOrNull(json['openedAt']),

@@ -21,6 +21,10 @@ class ApplicationFieldInput extends StatelessWidget {
     this.controller,
     this.enabled = true,
     this.errorText,
+    this.attachments = const [],
+    this.onPickFiles,
+    this.onRemoveAttachment,
+    this.uploading = false,
   });
 
   final LeadFormField field;
@@ -29,6 +33,18 @@ class ApplicationFieldInput extends StatelessWidget {
   final TextEditingController? controller;
   final bool enabled;
   final String? errorText;
+
+  // ---- FILE fields only ----------------------------------------------------
+  // Attachments are uploaded as they're picked rather than held in [value], so
+  // this widget can't own them. The page passes what's already uploaded plus
+  // the two actions. Both null (the builder's preview) renders the real
+  // control, inert — staff should see what the shop sees, not a placeholder.
+
+  /// Files already uploaded against THIS field.
+  final List<LeadAttachment> attachments;
+  final Future<void> Function()? onPickFiles;
+  final Future<void> Function(LeadAttachment)? onRemoveAttachment;
+  final bool uploading;
 
   bool get _isText =>
       field.type == 'TEXT' ||
@@ -64,6 +80,7 @@ class ApplicationFieldInput extends StatelessWidget {
         if (_isText) _textInput(),
         if (field.type == 'SELECT') _select(),
         if (field.type == 'MULTISELECT') _multiSelect(),
+        if (field.isFile) _fileInput(),
         if (errorText != null) _error(),
       ],
     );
@@ -187,6 +204,85 @@ class ApplicationFieldInput extends StatelessWidget {
     );
   }
 
+  /// A drop-zone-style button plus the list of what's already attached.
+  /// Deliberately says what we accept, because "upload your menu" to a shop
+  /// owner means "a photo of the board" far more often than it means a file.
+  Widget _fileInput() {
+    final canPick = enabled && onPickFiles != null && !uploading;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Material(
+          color: AppColors.cream100,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: canPick ? () => onPickFiles!() : null,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.cream400,
+                  style: BorderStyle.solid,
+                ),
+              ),
+              child: Row(
+                children: [
+                  if (uploading)
+                    const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.2),
+                    )
+                  else
+                    const Icon(Icons.attach_file_rounded,
+                        size: 20, color: AppColors.brand500),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          uploading
+                              ? 'Uploading…'
+                              : attachments.isEmpty
+                                  ? 'Choose a photo or file'
+                                  : 'Add another',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.charcoal900,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Photo, PDF, Word or Excel — up to 15MB each',
+                          style: TextStyle(fontSize: 11.5, color: AppColors.charcoal500),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        for (final a in attachments)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _AttachmentRow(
+              attachment: a,
+              onRemove: enabled && onRemoveAttachment != null
+                  ? () => onRemoveAttachment!(a)
+                  : null,
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _checkbox() {
     final on = value == true;
     return Material(
@@ -240,6 +336,67 @@ class ApplicationFieldInput extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// An icon that matches what the file actually is — a shop that uploaded three
+/// photos and one spreadsheet should be able to tell them apart at a glance.
+IconData attachmentIcon(LeadAttachment a) {
+  if (a.isImage) return Icons.image_outlined;
+  if (a.isSpreadsheet) return Icons.table_chart_outlined;
+  if (a.contentType == 'application/pdf') return Icons.picture_as_pdf_outlined;
+  if (a.isDocument) return Icons.description_outlined;
+  return Icons.insert_drive_file_outlined;
+}
+
+/// One uploaded file: what it is, how big, and a way to take it back off.
+class _AttachmentRow extends StatelessWidget {
+  const _AttachmentRow({required this.attachment, required this.onRemove});
+
+  final LeadAttachment attachment;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.cream300),
+      ),
+      child: Row(
+        children: [
+          Icon(attachmentIcon(attachment), size: 18, color: AppColors.sage500),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  attachment.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  attachment.readableSize,
+                  style: const TextStyle(fontSize: 11, color: AppColors.charcoal400),
+                ),
+              ],
+            ),
+          ),
+          if (onRemove != null)
+            IconButton(
+              onPressed: onRemove,
+              icon: const Icon(Icons.close_rounded, size: 17),
+              tooltip: 'Remove',
+              visualDensity: VisualDensity.compact,
+              color: AppColors.charcoal400,
+            ),
+        ],
       ),
     );
   }

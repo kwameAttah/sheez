@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
@@ -36,6 +39,36 @@ class ApplyRepository {
           );
         },
       );
+
+  /// Attach one file to a FILE question. Sent the moment it is picked rather
+  /// than on submit, so a shop on a patchy connection never loses the menu
+  /// photo it just took — and so a half-filled form keeps its uploads.
+  Future<LeadAttachment> uploadAttachment(
+    String token, {
+    required String fieldId,
+    required Uint8List bytes,
+    required String filename,
+    String? mimeType,
+  }) {
+    final form = FormData.fromMap({
+      'fieldId': fieldId,
+      'file': MultipartFile.fromBytes(
+        bytes,
+        filename: filename,
+        contentType: mimeType != null && mimeType.isNotEmpty
+            ? DioMediaType.parse(mimeType)
+            : null,
+      ),
+    });
+    return _api.post<LeadAttachment>(
+      '/apply/$token/attachment',
+      body: form,
+      parse: (d) => LeadAttachment.fromJson(d as Map<String, dynamic>),
+    );
+  }
+
+  Future<void> removeAttachment(String token, String attachmentId) =>
+      _api.delete('/apply/$token/attachment/$attachmentId');
 }
 
 final applyRepositoryProvider = Provider<ApplyRepository>(

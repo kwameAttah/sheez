@@ -15,6 +15,7 @@ const kLeadFieldTypeLabels = <String, String>{
   'SELECT': 'Choose one',
   'MULTISELECT': 'Choose many',
   'CHECKBOX': 'Yes / no',
+  'FILE': 'File upload',
 };
 
 /// What each store-creation mapping is called in the builder.
@@ -67,6 +68,10 @@ class LeadFormField {
 
   bool get isLocked => mapsTo != null;
   bool get hasOptions => type == 'SELECT' || type == 'MULTISELECT';
+
+  /// Attachments don't live in `answers` — they're uploaded as they're picked
+  /// and stored on the lead, so this type needs its own plumbing everywhere.
+  bool get isFile => type == 'FILE';
 
   factory LeadFormField.fromJson(Map<String, dynamic> json) => LeadFormField(
         id: (json['id'] ?? '').toString(),
@@ -189,6 +194,58 @@ class LeadForm {
       );
 }
 
+/// A file the shop attached — nearly always a photo of the menu board, but
+/// PDFs, Word documents and spreadsheets are accepted too, because that is
+/// what a shop already has lying around.
+class LeadAttachment {
+  const LeadAttachment({
+    required this.id,
+    required this.fieldId,
+    required this.name,
+    required this.contentType,
+    required this.size,
+    required this.url,
+    this.uploadedAt,
+  });
+
+  final String id;
+  final String fieldId;
+  final String name;
+  final String contentType;
+  final int size;
+  final String url;
+  final DateTime? uploadedAt;
+
+  bool get isImage => contentType.startsWith('image/');
+
+  bool get isSpreadsheet =>
+      contentType.contains('spreadsheet') ||
+      contentType.contains('excel') ||
+      contentType == 'text/csv';
+
+  bool get isDocument =>
+      contentType.contains('word') ||
+      contentType.contains('opendocument.text') ||
+      contentType == 'application/pdf';
+
+  /// e.g. "2.4 MB" — shown next to the name so an oversized upload is obvious.
+  String get readableSize {
+    if (size < 1024) return '$size B';
+    if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(0)} KB';
+    return '${(size / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  factory LeadAttachment.fromJson(Map<String, dynamic> json) => LeadAttachment(
+        id: (json['id'] ?? '').toString(),
+        fieldId: (json['fieldId'] ?? '').toString(),
+        name: (json['name'] ?? 'file').toString(),
+        contentType: (json['contentType'] ?? '').toString(),
+        size: (json['size'] as num?)?.toInt() ?? 0,
+        url: (json['url'] ?? '').toString(),
+        uploadedAt: asDateOrNull(json['uploadedAt']),
+      );
+}
+
 /// One milestone on the applicant's progress tracker.
 class LeadStatusStep {
   const LeadStatusStep({
@@ -255,6 +312,7 @@ class ApplicationView {
     required this.form,
     required this.status,
     required this.answers,
+    required this.attachments,
     required this.submitted,
     required this.editable,
     required this.company,
@@ -266,6 +324,9 @@ class ApplicationView {
 
   /// Saved answers, or a prefill built from what we already know.
   final Map<String, dynamic> answers;
+
+  /// Files already uploaded, across every FILE question.
+  final List<LeadAttachment> attachments;
   final bool submitted;
 
   /// False once the store exists (or the application was closed) — the form
@@ -280,6 +341,10 @@ class ApplicationView {
             LeadPublicStatus.fromJson(json['status'] as Map<String, dynamic>? ?? {}),
         answers: Map<String, dynamic>.from(
             json['answers'] as Map? ?? const <String, dynamic>{}),
+        attachments: (json['attachments'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(LeadAttachment.fromJson)
+            .toList(),
         submitted: json['submitted'] == true,
         editable: json['editable'] != false,
         company: (json['company'] ?? '').toString(),

@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -120,6 +121,14 @@ class _ApplyBodyState extends ConsumerState<_ApplyBody> {
   bool _submitting = false;
   String? _submitError;
 
+  /// Uploaded files, kept locally so the list updates the instant one lands
+  /// instead of waiting on a refetch.
+  late final List<LeadAttachment> _attachments = [...widget.view.attachments];
+
+  /// Which FILE question is mid-upload (only one at a time — these are phone
+  /// photos on Ghanaian mobile data, and parallel uploads just make each slower).
+  String? _uploadingFieldId;
+
   /// Set on a successful send — the page flips to the thank-you view rather
   /// than silently re-rendering the same form.
   String? _successMessage;
@@ -152,6 +161,11 @@ class _ApplyBodyState extends ConsumerState<_ApplyBody> {
         if (v != true) errors[f.id] = 'Please tick this to continue';
         continue;
       }
+      // A required attachment is satisfied by a real upload, not by an answer.
+      if (f.isFile) {
+        if (_attachmentsFor(f.id).isEmpty) errors[f.id] = 'Please attach a file';
+        continue;
+      }
       final empty = v == null ||
           (v is String && v.trim().isEmpty) ||
           (v is List && v.isEmpty);
@@ -177,6 +191,115 @@ class _ApplyBodyState extends ConsumerState<_ApplyBody> {
       );
     }
     return errors.isEmpty;
+  }
+
+  /// Pick and upload files for one FILE question. `withData` is required on
+  /// web (there is no path to read from) and is what we post either way.
+  Future<void> _pickFiles(LeadFormField field) async {
+    FilePickerResult? picked;
+    try {
+      picked = await FilePicker.platform.pickFiles(
+        allowMultiple: true,
+        withData: true,
+        type: FileType.any,
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() =>
+            _submitError = "Couldn't open your files. You can send them to us on WhatsApp instead.");
+      }
+      return;
+    }
+    if (picked == null || picked.files.isEmpty) return;
+
+    setState(() {
+      _uploadingFieldId = field.id;
+      _submitError = null;
+      _errors.remove(field.id);
+    });
+
+    final repo = ref.read(applyRepositoryProvider);
+    for (final f in picked.files) {
+      final bytes = f.bytes;
+      if (bytes == null) continue;
+      try {
+        final saved = await repo.uploadAttachment(
+          widget.token,
+          fieldId: field.id,
+          bytes: bytes,
+          filename: f.name,
+          // file_picker doesn't give a MIME type on every platform; the server
+          // sniffs and gates on the real one either way.
+          mimeType: _mimeFor(f.extension),
+        );
+        if (!mounted) return;
+        setState(() => _attachments.add(saved));
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        // Report which file failed — "that file is larger than 15MB" is
+        // useless when four were selected.
+        setState(() => _submitError = '${f.name}: ${e.message}');
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _submitError = "Couldn't upload ${f.name}. Please try again.");
+      }
+    }
+
+    if (mounted) setState(() => _uploadingFieldId = null);
+  }
+
+  Future<void> _removeAttachment(LeadAttachment a) async {
+    final previous = [..._attachments];
+    setState(() => _attachments.removeWhere((x) => x.id == a.id));
+    try {
+      await ref.read(applyRepositoryProvider).removeAttachment(widget.token, a.id);
+    } catch (_) {
+      // Put it back rather than leaving the page claiming it is gone.
+      if (mounted) {
+        setState(() {
+          _attachments
+            ..clear()
+            ..addAll(previous);
+          _submitError = "Couldn't remove ${a.name}. Please try again.";
+        });
+      }
+    }
+  }
+
+  List<LeadAttachment> _attachmentsFor(String fieldId) =>
+      _attachments.where((a) => a.fieldId == fieldId).toList();
+
+  /// file_picker reports an extension but not always a MIME type.
+  static String? _mimeFor(String? ext) {
+    switch ((ext ?? '').toLowerCase()) {
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      case 'gif':
+        return 'image/gif';
+      case 'heic':
+        return 'image/heic';
+      case 'pdf':
+        return 'application/pdf';
+      case 'doc':
+        return 'application/msword';
+      case 'docx':
+        return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      case 'xls':
+        return 'application/vnd.ms-excel';
+      case 'xlsx':
+        return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      case 'csv':
+        return 'text/csv';
+      case 'txt':
+        return 'text/plain';
+      default:
+        return null;
+    }
   }
 
   Future<void> _submit() async {
@@ -236,7 +359,11 @@ class _ApplyBodyState extends ConsumerState<_ApplyBody> {
                   const SizedBox(height: 14),
                 ],
                 if (justSent || (view.submitted && _readOnly))
-                  _SummaryCard(form: view.form, answers: _answers)
+                  _SummaryCard(
+                    form: view.form,
+                    answers: _answers,
+                    attachments: _attachments,
+                  )
                 else
                   _formCard(view),
                 const SizedBox(height: 16),
@@ -291,6 +418,10 @@ class _ApplyBodyState extends ConsumerState<_ApplyBody> {
                   controller: _needsController(f) ? _controllerFor(f) : null,
                   enabled: !_readOnly && !_submitting,
                   errorText: _errors[f.id],
+                  attachments: f.isFile ? _attachmentsFor(f.id) : const [],
+                  uploading: _uploadingFieldId == f.id,
+                  onPickFiles: f.isFile ? () => _pickFiles(f) : null,
+                  onRemoveAttachment: f.isFile ? _removeAttachment : null,
                   onChanged: (v) => setState(() {
                     _answers[f.id] = v;
                     _errors.remove(f.id);
@@ -631,10 +762,23 @@ class _StepRow extends StatelessWidget {
 /// Read-only recap of what was sent (after submitting, or once the store is
 /// created and the form locks).
 class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.form, required this.answers});
+  const _SummaryCard({
+    required this.form,
+    required this.answers,
+    required this.attachments,
+  });
 
   final LeadForm form;
   final Map<String, dynamic> answers;
+  final List<LeadAttachment> attachments;
+
+  List<LeadAttachment> _filesFor(String fieldId) =>
+      attachments.where((a) => a.fieldId == fieldId).toList();
+
+  /// A field is worth showing if it has an answer or an attachment.
+  bool _hasContent(LeadFormField f) => f.isFile
+      ? _filesFor(f.id).isNotEmpty
+      : formatAnswer(f, answers[f.id]) != null;
 
   @override
   Widget build(BuildContext context) {
@@ -648,11 +792,11 @@ class _SummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           for (final section in form.sections) ...[
-            if (section.fields.any((f) => formatAnswer(f, answers[f.id]) != null)) ...[
+            if (section.fields.any(_hasContent)) ...[
               _SectionHeader(title: section.title),
               const SizedBox(height: 10),
               for (final f in section.fields)
-                if (formatAnswer(f, answers[f.id]) case final v?)
+                if (_hasContent(f))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Column(
@@ -664,13 +808,40 @@ class _SummaryCard extends StatelessWidget {
                               fontSize: 12, color: AppColors.charcoal400),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          v,
-                          style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
-                              height: 1.4),
-                        ),
+                        if (f.isFile)
+                          for (final a in _filesFor(f.id))
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Row(
+                                children: [
+                                  Icon(attachmentIcon(a),
+                                      size: 15, color: AppColors.sage500),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      a.name,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontSize: 14, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    a.readableSize,
+                                    style: const TextStyle(
+                                        fontSize: 11.5, color: AppColors.charcoal400),
+                                  ),
+                                ],
+                              ),
+                            )
+                        else
+                          Text(
+                            formatAnswer(f, answers[f.id])!,
+                            style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                height: 1.4),
+                          ),
                       ],
                     ),
                   ),
