@@ -71,22 +71,37 @@ async function notifyClients(message) {
   }
 }
 
-async function precache({ report = false } = {}) {
+// A handful of files at a time, not Promise.all over the whole manifest: the
+// install often runs while the page is still fetching its own data (or, during
+// an update, while the OLD build is live in front of the user), and firing the
+// entire manifest at once saturates the connection those requests need.
+const PRECACHE_CONCURRENCY = 4;
+
+async function precache({ report = false, onlyMissing = false } = {}) {
   const cache = await caches.open(CACHE);
-  const total = CORE.length;
+  let urls = CORE;
+  if (onlyMissing) {
+    const missing = [];
+    for (const u of urls) {
+      if (!(await cache.match(u))) missing.push(u);
+    }
+    urls = missing;
+  }
+  const total = urls.length;
   let done = 0;
+  let next = 0;
   // Best-effort: a single missing asset must not fail the whole install. A
   // failed file still counts as done, or the bar would stall at 53/54 forever.
+  async function pump() {
+    while (next < urls.length) {
+      const u = urls[next++];
+      await cache.add(u).catch(() => undefined);
+      done += 1;
+      if (report) notifyClients({ type: PROGRESS_MSG, done, total });
+    }
+  }
   await Promise.all(
-    CORE.map((u) =>
-      cache
-        .add(u)
-        .catch(() => undefined)
-        .then(() => {
-          done += 1;
-          if (report) notifyClients({ type: PROGRESS_MSG, done, total });
-        })
-    )
+    Array.from({ length: Math.min(PRECACHE_CONCURRENCY, urls.length) }, pump)
   );
 }
 
@@ -105,8 +120,13 @@ self.addEventListener('activate', (event) => {
           .filter((k) => k.startsWith('gofoodbase-shell-') && k !== CACHE)
           .map((k) => caches.delete(k))
       );
-      // Ensure the new snapshot is fully populated before we serve from it.
-      await precache();
+      // Ensure the new snapshot is fully populated before we serve from it —
+      // but fetch ONLY entries the install missed. Re-fetching everything here
+      // would (a) re-download the no-store shell files a second time and
+      // (b) worse, mix versions: a worker can sit parked in `waiting` for days,
+      // and by activation the origin may already carry a NEWER deploy than the
+      // one this worker snapshotted at install.
+      await precache({ onlyMissing: true });
       await self.clients.claim();
     })()
   );

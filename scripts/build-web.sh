@@ -28,8 +28,26 @@ if [ -z "$VERSION" ]; then
   exit 1
 fi
 
+# web/ is gitignored (machine-local), so index.html's source of truth is the
+# TRACKED copy at scripts/web_index.html — same arrangement as the service
+# worker template. Install it before building so no checkout can silently build
+# with a stale index.html (it carries the pre-boot splash + the conditional SW
+# registration that fixed the storefront's 2-minute white screen).
+echo "→ installing scripts/web_index.html -> web/index.html"
+cp scripts/web_index.html web/index.html
+
 echo "→ flutter build web --dart-define=APP_VERSION=$VERSION"
 flutter build web --dart-define=APP_VERSION="$VERSION" "$@"
+
+# The engine is loaded from gstatic's revision-pinned CDN at runtime (no
+# --no-web-resources-cdn), so the local canvaskit/ tree is never fetched by
+# anyone — it only bloats the deploy (~37MB) and, before it was excluded, the
+# SW precache that customers' phones downloaded on first visit. Same for
+# compiler debug *.symbols. Delete BEFORE install-offline-sw.cjs walks the
+# tree, so the precache manifest reflects what is actually deployed.
+echo "→ pruning unreachable build output (canvaskit/, *.symbols)"
+rm -rf build/web/canvaskit
+find build/web -name '*.symbols' -delete
 
 echo "→ node scripts/install-offline-sw.cjs"
 node scripts/install-offline-sw.cjs
@@ -50,6 +68,33 @@ if ! grep -q 'FOODBASE_DO_UPDATE' build/web/flutter_service_worker.js; then
   echo "  'Update now' could not self-update the app. Aborting." >&2
   exit 1
 fi
+# The custom index.html bootstrap relies on Flutter substituting its template
+# tokens ({{flutter_js}} etc.); a leftover token means the page ships broken JS.
+if grep -q '{{flutter_' build/web/index.html; then
+  echo "✗ build/web/index.html still contains unsubstituted {{flutter_*}} tokens." >&2
+  echo "  This Flutter version did not process the index.html template. Aborting." >&2
+  exit 1
+fi
+if ! grep -q 'fb-splash' build/web/index.html || \
+   ! grep -q 'flutter_service_worker.js?v=' build/web/index.html; then
+  echo "✗ build/web/index.html lost the pre-boot splash and/or the deferred SW" >&2
+  echo "  registration (see web/index.html). Aborting." >&2
+  exit 1
+fi
+# Guard the fix for the 2-minute white screen: the precache manifest must never
+# again include the unreachable canvaskit tree, and must still be a real
+# manifest (not the tiny fallback list).
+node -e "
+  const m = require('fs').readFileSync('build/web/flutter_service_worker.js','utf8')
+    .match(/const PRECACHE = (\[.*?\]);/s);
+  if (!m) { console.error('no PRECACHE manifest in SW'); process.exit(1); }
+  const list = JSON.parse(m[1]);
+  if (list.some(f => f.includes('canvaskit') || f.endsWith('.symbols'))) {
+    console.error('PRECACHE contains canvaskit/symbols entries again'); process.exit(1);
+  }
+  if (list.length < 15) { console.error('PRECACHE suspiciously small: ' + list.length); process.exit(1); }
+  console.log('  precache manifest OK (' + list.length + ' files, no canvaskit/symbols)');
+" || { echo "✗ service worker precache manifest check failed. Aborting." >&2; exit 1; }
 
 echo ""
 echo "✓ Web build ready (APP_VERSION=$VERSION baked in, version-pinning SW installed)."

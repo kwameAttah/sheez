@@ -21,22 +21,45 @@ const bootstrapPath = path.join(webDir, 'flutter_bootstrap.js');
 const templatePath = path.join(__dirname, 'offline_sw.js');
 const outPath = path.join(webDir, 'flutter_service_worker.js');
 
-// Build the precache manifest: every runtime file the deployed build emitted,
-// as root-relative paths. Completeness is what makes version-pinning hold — any
-// runtime file fetched fresh after a new deploy would mix versions. We exclude:
+// Build the precache manifest: every file the running app can actually fetch
+// FROM THIS ORIGIN, as root-relative paths. Completeness (over that set) is
+// what makes version-pinning hold — any runtime file fetched fresh after a new
+// deploy would mix versions. Precaching anything OUTSIDE that set is pure
+// download cost for every first-time visitor: the un-slimmed manifest (all
+// canvaskit variants + debug symbols, ~48MB raw) is what made customers stare
+// at a white storefront for ~2 minutes while the install swamped their
+// connection. We exclude:
 //   - the SW itself (it must not cache itself),
 //   - the separate /order/ public-ordering app (its own SW scope),
-//   - source maps (never fetched by the running app; just bloat the cache).
+//   - source maps / *.symbols (debug artifacts; never fetched by the app),
+//   - canvaskit/** — the engine loads canvaskit from gstatic's revision-pinned
+//     CDN URLs (see buildConfig; no `useLocalCanvasKit`), so the local copy is
+//     unreachable dead weight. If the build ever switches to
+//     --no-web-resources-cdn, re-include the served variant here.
+//   - assets/NOTICES + assets/assets/landing/** — fetched lazily (licenses
+//     page, marketing landing) and staleness-harmless; the SW's runtime
+//     cache-first handler still caches them on first use.
+const PRECACHE_SKIP_DIRS = new Set(['order', 'canvaskit']);
+
+function skipFile(rel) {
+  return (
+    rel === 'flutter_service_worker.js' ||
+    rel.endsWith('.map') ||
+    rel.endsWith('.symbols') ||
+    rel === 'assets/NOTICES' ||
+    rel.startsWith('assets/assets/landing/')
+  );
+}
+
 function collectManifest(dir, baseDir, out) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const abs = path.join(dir, entry.name);
     const rel = path.relative(baseDir, abs).split(path.sep).join('/');
     if (entry.isDirectory()) {
-      if (rel === 'order') continue; // separate app
+      if (PRECACHE_SKIP_DIRS.has(rel)) continue;
       collectManifest(abs, baseDir, out);
     } else {
-      if (rel === 'flutter_service_worker.js') continue;
-      if (rel.endsWith('.map')) continue;
+      if (skipFile(rel)) continue;
       out.push(rel);
     }
   }

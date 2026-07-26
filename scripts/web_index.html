@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    SOURCE OF TRUTH: scripts/web_index.html (web/ is gitignored in this repo,
+    like the service worker — see scripts/offline_sw.js). build-web.sh installs
+    that tracked copy over this file on every build; edit it there, not here.
+
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="goFoodBase — point of sale & inventory for food retail.">
+  <!-- The engine installs its own viewport once it boots; this one exists so the
+       pre-boot splash renders at phone scale instead of a zoomed-out 980px page. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="goFoodBase">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>goFoodBase</title>
+  <script>
+    // White-label: on a tenant's custom domain the tab must carry the tenant's
+    // host, not the shared brand, from the very first paint. The Flutter app
+    // re-applies the same rule after boot (MaterialApp.title in lib/src/app.dart)
+    // — keep the two host allowlists in sync (AppConfig._firstPartyHosts).
+    // The splash label below follows the same rule.
+    (function () {
+      var h = location.hostname.toLowerCase();
+      var firstParty = ['gofoodbasev2.web.app', 'gofoodbasev2.firebaseapp.com',
+                        'gofoodbase.web.app', 'gofoodbase.firebaseapp.com',
+                        'localhost', '127.0.0.1'];
+      var custom = h && firstParty.indexOf(h) === -1 &&
+          !/\.(web\.app|firebaseapp\.com)$/.test(h);
+      if (custom) document.title = h;
+      window.__fbSplashLabel = custom ? h : 'goFoodBase';
+    })();
+  </script>
+  <style>
+    /* Pre-boot splash. Flutter paints nothing until main.dart.js + the engine
+       are downloaded and running — on a phone connection that is many seconds,
+       and a bare white page reads as "broken". Always light (the app's first
+       frame is light too, so no theme flash). Removed on `flutter-first-frame`. */
+    #fb-splash {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; background: #fff; transition: opacity .25s ease;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+    #fb-splash-spin {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 3px solid #e5e7eb; border-top-color: #e67e3a;
+      animation: fb-spin .9s linear infinite;
+    }
+    #fb-splash-label { font-size: 15px; color: #374151; font-weight: 600; }
+    #fb-splash-sub { font-size: 12.5px; color: #9ca3af; }
+    @keyframes fb-spin { to { transform: rotate(360deg); } }
+  </style>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <div id="fb-splash" role="status" aria-live="polite">
+    <div id="fb-splash-spin" aria-hidden="true"></div>
+    <div id="fb-splash-label">goFoodBase</div>
+    <div id="fb-splash-sub">Loading…</div>
+  </div>
+  <noscript>This app needs JavaScript enabled.</noscript>
+  <script>
+    (function () {
+      var l = document.getElementById('fb-splash-label');
+      if (l && window.__fbSplashLabel) l.textContent = window.__fbSplashLabel;
+      function hide() {
+        var s = document.getElementById('fb-splash');
+        if (!s) return;
+        s.style.opacity = '0';
+        setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 300);
+      }
+      window.addEventListener('flutter-first-frame', hide, { once: true });
+    })();
+  </script>
+
+  <!--
+    Custom bootstrap (instead of the stock `flutter_bootstrap.js` tag) so the
+    service worker is OUR decision, not the loader's. Two rules, both learned
+    from customers staring at a white screen for ~2 minutes after scanning a
+    store's QR code:
+
+    1. Public routes (/order, /p, /apply) never register the SW. Its fetch
+       handler bypasses them anyway, so for a customer it protects nothing —
+       but its install used to download the ENTIRE build in the background,
+       saturating the connection main.dart.js needed. Keep this list in sync
+       with the public routes in lib/src/routing/app_router.dart.
+
+    2. Everywhere else (the POS), registration waits for `flutter-first-frame`
+       + idle. The SW is an offline/version-pinning concern, not a boot one;
+       registering it inside loader.load() used to gate the entry point behind
+       a 4s SW-activation timeout and then race the install against the app's
+       own downloads. The Dart update flow (system_update_web.dart) only uses
+       getRegistration()/update()/postMessage, so late registration changes
+       nothing for "Update now".
+  -->
+  <script>
+    {{flutter_js}}
+    {{flutter_build_config}}
+
+    (function () {
+      _flutter.loader.load({});
+
+      var PUBLIC_PATH = /^\/(order|p|apply)(\/|$)/;
+      if (PUBLIC_PATH.test(location.pathname)) return;
+      if (!('serviceWorker' in navigator)) return;
+
+      var swVersion = {{flutter_service_worker_version}};
+      window.addEventListener('flutter-first-frame', function () {
+        var idle = window.requestIdleCallback || function (f) { setTimeout(f, 2000); };
+        idle(function () {
+          // Same URL shape the stock loader used, so existing registrations
+          // (and the update flow's reg.update() discovery) carry over as-is.
+          navigator.serviceWorker
+            .register('flutter_service_worker.js?v=' + swVersion)
+            .catch(function () { /* offline-first is best-effort */ });
+        });
+      }, { once: true });
+    })();
+  </script>
+</body>
+</html>
