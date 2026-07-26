@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/feature_flags/feature_flags_provider.dart';
@@ -78,6 +81,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late String? _primaryColor = widget.settings.primaryColor;
   // Landing-page background image URL (or null = flat default background).
   late String? _bgUrl = widget.settings.storefrontBackgroundUrl;
+  // Store logo URL (receipts, customer display, storefront). Null = none.
+  late String? _logoUrl = widget.settings.logo;
   // How sales consume kitchen ingredient stock. Wire enum
   // 'OFF' | 'PREPARATION' | 'FRACTIONAL'; a legacy/unknown value reads as OFF.
   late String _deductionMode =
@@ -184,6 +189,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       'currencySymbol': _symbol.text.trim(),
       'primaryColor': _primaryColor,
       'storefrontBackgroundUrl': _bgUrl,
+      'logo': _logoUrl,
       'taxRate': double.tryParse(_taxRate.text.trim()) ?? 0,
       'taxEnabled': _taxEnabled,
       'passwordExpiryDays': int.tryParse(_passwordExpiryDays.text.trim()) ?? 0,
@@ -232,6 +238,11 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               _field('Address', _address),
               _field('Phone', _phone, keyboard: TextInputType.phone),
               _field('Email', _email, keyboard: TextInputType.emailAddress),
+              const SizedBox(height: 18),
+              _StoreLogoField(
+                initial: _logoUrl,
+                onChanged: (v) => setState(() => _logoUrl = v),
+              ),
             ]),
             const SizedBox(height: 16),
             _section('Storefront branding', [
@@ -1117,6 +1128,163 @@ class _BrandColorFieldState extends State<_BrandColorField> {
             ? const Icon(Icons.check, color: Colors.white, size: 20)
             : null,
       ),
+    );
+  }
+}
+
+/// The store logo — shown on receipts, the customer display and the public
+/// storefront. Upload a file straight from this page, or reuse an image
+/// already in the media library. The value is the image URL; null = none.
+///
+/// Uploading saves immediately (the server stores the file and returns the
+/// URL); "Save settings" persists the choice like every other field, so a
+/// removal still needs the save button.
+class _StoreLogoField extends ConsumerStatefulWidget {
+  const _StoreLogoField({required this.initial, required this.onChanged});
+
+  final String? initial;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  ConsumerState<_StoreLogoField> createState() => _StoreLogoFieldState();
+}
+
+class _StoreLogoFieldState extends ConsumerState<_StoreLogoField> {
+  late String? _url = widget.initial;
+  bool _busy = false;
+
+  Future<void> _upload() async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 90,
+      maxWidth: 1024,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      final mime = picked.mimeType ??
+          (picked.name.toLowerCase().endsWith('.png')
+              ? 'image/png'
+              : picked.name.toLowerCase().endsWith('.webp')
+                  ? 'image/webp'
+                  : 'image/jpeg');
+      final saved = await ref
+          .read(settingsRepositoryProvider)
+          .uploadLogo('data:$mime;base64,${base64Encode(bytes)}');
+      if (!mounted) return;
+      setState(() => _url = saved.logo);
+      widget.onChanged(saved.logo);
+      ref.invalidate(storeSettingsProvider);
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(const SnackBar(content: Text('Logo updated')));
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(e.message), backgroundColor: AppColors.danger));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Could not upload that logo. Try another image.'),
+            backgroundColor: AppColors.danger));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _choose() async {
+    final url = await pickMediaUrl(context);
+    if (url == null || !mounted) return;
+    setState(() => _url = url);
+    widget.onChanged(url);
+  }
+
+  void _remove() {
+    setState(() => _url = null);
+    widget.onChanged(null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = _url;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('STORE LOGO',
+            style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.4,
+                color: AppColors.charcoal400)),
+        const SizedBox(height: 6),
+        const Text(
+          'Shown on receipts, the customer display and your public order page. '
+          'A square image around 512×512 works best.',
+          style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: AppColors.cream100,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: _busy
+                  ? const Center(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : (url != null && url.isNotEmpty)
+                      ? Image.network(
+                          url,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Icons.broken_image_outlined,
+                            color: AppColors.charcoal400,
+                          ),
+                        )
+                      : const Icon(Icons.storefront_outlined,
+                          color: AppColors.charcoal400),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _upload,
+                    icon: const Icon(Icons.upload_rounded, size: 17),
+                    label: Text(url == null ? 'Upload logo' : 'Upload new'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _choose,
+                    icon: const Icon(Icons.photo_library_outlined, size: 17),
+                    label: const Text('From media'),
+                  ),
+                  if (url != null && url.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: _busy ? null : _remove,
+                      icon: const Icon(Icons.delete_outline, size: 17),
+                      label: const Text('Remove'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

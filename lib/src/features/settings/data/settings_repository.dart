@@ -34,6 +34,16 @@ class SettingsRepository {
         body: patch,
         parse: (d) => StoreSettings.fromJson(d as Map<String, dynamic>),
       );
+
+  /// Upload a new store logo. [logo] is a data URL (or bare base64); the
+  /// server stores the image in the media library and saves only its URL, so
+  /// the logo also shows up on the Media page and counts toward the store's
+  /// media allowance. Returns the saved settings (logo = the new URL).
+  Future<StoreSettings> uploadLogo(String logo) => _api.post<StoreSettings>(
+        '/settings/logo',
+        body: {'logo': logo},
+        parse: (d) => StoreSettings.fromJson(d as Map<String, dynamic>),
+      );
 }
 
 final settingsRepositoryProvider = Provider<SettingsRepository>(
