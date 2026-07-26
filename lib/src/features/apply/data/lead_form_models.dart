@@ -26,6 +26,11 @@ const kLeadMappingLabels = <String, String>{
   'businessType': 'Business type',
 };
 
+/// Mappings the server forces to stay required — a store can't be created
+/// without them. Mirrors `ALWAYS_REQUIRED` in `lead-form.service.ts`; the
+/// builder greys those toggles rather than letting a save silently undo them.
+const kLeadAlwaysRequired = <String>{'storeName', 'ownerName', 'ownerEmail'};
+
 /// One question on the application form.
 ///
 /// A field with [mapsTo] set feeds the Add-store wizard, so the server keeps it

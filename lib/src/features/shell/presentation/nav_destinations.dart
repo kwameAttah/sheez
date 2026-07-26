@@ -11,12 +11,19 @@ class NavDestination {
     required this.selectedIcon,
     this.permission,
     this.roles,
+    this.children = const [],
   });
 
   final String label;
   final String path;
   final IconData icon;
   final IconData selectedIcon;
+
+  /// Sub-pages that belong to this destination. The sidebar renders them
+  /// indented underneath, and only while this destination (or one of them) is
+  /// the current page — a sub-page shouldn't take up room in the menu when
+  /// you're nowhere near it.
+  final List<NavDestination> children;
 
   /// Atomic privilege key required to see this destination (e.g.
   /// `products.view`). The RBAC registry defines these per feature. ADMIN
@@ -359,13 +366,17 @@ const _sysLeads = NavDestination(
   icon: Icons.person_add_alt_outlined,
   selectedIcon: Icons.person_add_alt_1_rounded,
   roles: [UserRole.systemAdmin],
-);
-const _sysLeadForm = NavDestination(
-  label: 'Application form',
-  path: '/system/lead-form',
-  icon: Icons.assignment_outlined,
-  selectedIcon: Icons.assignment_rounded,
-  roles: [UserRole.systemAdmin],
+  // The form is what a lead fills in, so it lives under Leads rather than
+  // competing with it for a top-level slot.
+  children: [
+    NavDestination(
+      label: 'Application form',
+      path: '/system/lead-form',
+      icon: Icons.assignment_outlined,
+      selectedIcon: Icons.assignment_rounded,
+      roles: [UserRole.systemAdmin],
+    ),
+  ],
 );
 const _sysStaff = NavDestination(
   label: 'Staff',
@@ -471,14 +482,9 @@ const _sysDevices = NavDestination(
 /// (impersonation) session temporarily swaps in the full tenant menu; the
 /// tenant menu's own Admin → System item is the way back.
 const platformOnlyGroups = <NavGroup>[
-  NavGroup(label: 'Console', destinations: [
-    _sysStores,
-    _sysLeads,
-    _sysLeadForm,
-    _sysStaff,
-    _sysSupport,
-    _sysAudit,
-  ]),
+  NavGroup(
+      label: 'Console',
+      destinations: [_sysStores, _sysLeads, _sysStaff, _sysSupport, _sysAudit]),
   NavGroup(
     label: 'Platform setup',
     destinations: [_sysProviders, _sysWhatsapp, _sysReceipt, _sysMediaLibrary],
@@ -523,14 +529,35 @@ const kConsoleSectionByPath = <String, String>{
 /// Sidebar slice of the atomic staff RBAC: keep only sections the operator
 /// can READ. null = full access (superuser / legacy / still loading) — fail
 /// open like the server; unmapped paths always show.
+///
+/// Sub-pages are filtered on their OWN section, not their parent's — a child
+/// inheriting the parent's visibility would quietly widen a grant.
 List<NavGroup> filterPlatformGroupsBySections(Set<String>? readable) {
   if (readable == null) return platformOnlyGroups;
+
+  bool allowed(NavDestination d) {
+    final section = kConsoleSectionByPath[d.path];
+    return section == null || readable.contains(section);
+  }
+
   final out = <NavGroup>[];
   for (final g in platformOnlyGroups) {
-    final ds = g.destinations.where((d) {
-      final section = kConsoleSectionByPath[d.path];
-      return section == null || readable.contains(section);
-    }).toList();
+    final ds = <NavDestination>[];
+    for (final d in g.destinations) {
+      if (!allowed(d)) continue;
+      final kids = d.children.where(allowed).toList();
+      ds.add(kids.length == d.children.length
+          ? d
+          : NavDestination(
+              label: d.label,
+              path: d.path,
+              icon: d.icon,
+              selectedIcon: d.selectedIcon,
+              permission: d.permission,
+              roles: d.roles,
+              children: kids,
+            ));
+    }
     if (ds.isNotEmpty) out.add(NavGroup(label: g.label, destinations: ds));
   }
   return out;

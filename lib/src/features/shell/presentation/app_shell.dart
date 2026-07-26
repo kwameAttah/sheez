@@ -426,6 +426,11 @@ class _GroupedNavList extends ConsumerWidget {
 
   bool _isSelected(NavDestination d) => location.startsWith(d.path);
 
+  /// A destination counts as "active" for group/child purposes when it or one
+  /// of its sub-pages is the current page.
+  bool _isActive(NavDestination d) =>
+      _isSelected(d) || d.children.any(_isSelected);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final collapsed = ref.watch(navCollapsedGroupsProvider);
@@ -433,7 +438,7 @@ class _GroupedNavList extends ConsumerWidget {
 
     for (var i = 0; i < groups.length; i++) {
       final g = groups[i];
-      final hasActive = g.destinations.any(_isSelected);
+      final hasActive = g.destinations.any(_isActive);
       // Collapsing only applies to the extended layout; the active group is
       // always shown so the current page is never hidden.
       final isCollapsed = extended && collapsed.contains(g.label) && !hasActive;
@@ -463,6 +468,22 @@ class _GroupedNavList extends ConsumerWidget {
               context.go(d.path);
             },
           ));
+          // Sub-pages appear only while their section is where you are, so a
+          // page you're nowhere near never takes up a menu slot.
+          if (d.children.isNotEmpty && _isActive(d)) {
+            for (final c in d.children) {
+              children.add(_NavTile(
+                destination: c,
+                selected: _isSelected(c),
+                extended: extended,
+                isChild: true,
+                onTap: () {
+                  onNavigate?.call();
+                  context.go(c.path);
+                },
+              ));
+            }
+          }
         }
       }
     }
@@ -527,7 +548,12 @@ class _NavTile extends StatelessWidget {
     required this.selected,
     required this.extended,
     required this.onTap,
+    this.isChild = false,
   });
+
+  /// A sub-page: indented under its parent, with a smaller icon and lighter
+  /// label so the hierarchy reads at a glance.
+  final bool isChild;
 
   final NavDestination destination;
   final bool selected;
@@ -536,15 +562,24 @@ class _NavTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.brand700 : AppColors.charcoal700;
+    final color = selected
+        ? AppColors.brand700
+        : isChild
+            ? AppColors.charcoal500
+            : AppColors.charcoal700;
     final icon = Icon(
       selected ? destination.selectedIcon : destination.icon,
-      size: 22,
+      size: isChild ? 19 : 22,
       color: color,
     );
 
     final tile = Padding(
-      padding: EdgeInsets.symmetric(horizontal: extended ? 12 : 10, vertical: 2),
+      padding: EdgeInsets.only(
+        left: extended ? (isChild ? 30 : 12) : 10,
+        right: extended ? 12 : 10,
+        top: 2,
+        bottom: 2,
+      ),
       child: Material(
         color: selected ? AppColors.brand100 : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
@@ -554,7 +589,7 @@ class _NavTile extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: extended ? 12 : 0,
-              vertical: 11,
+              vertical: isChild ? 9 : 11,
             ),
             child: extended
                 ? Row(
@@ -567,6 +602,7 @@ class _NavTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: color,
+                            fontSize: isChild ? 13.5 : null,
                             fontWeight:
                                 selected ? FontWeight.w700 : FontWeight.w500,
                           ),

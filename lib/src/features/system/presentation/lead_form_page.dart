@@ -10,14 +10,28 @@ import '../../apply/presentation/application_field_input.dart';
 import '../data/system_repository.dart';
 import 'console_scaffold.dart';
 
+/// Below this the editor stacks and the preview moves behind a button —
+/// two panes need real width or both end up cramped.
+const double _kTwoPaneMin = 1080;
+
+/// The widest the editor column gets. A question editor is a column of short
+/// controls; letting it run to 1600px turns every input into a stretched band
+/// and pushes the type dropdown miles from the label it belongs to.
+const double _kEditorMax = 760;
+
 /// The application-form builder — what a shop is asked on `/apply/{token}`.
 ///
 /// It starts as a complete template (the server seeds it), so the job here is
-/// editing, not authoring from nothing. Fields marked with the shop icon feed
-/// the Add-store wizard when the lead converts: those can be relabelled and
-/// reworded freely but not deleted, retyped or hidden, because dropping one
-/// would quietly break conversion for every application taken afterwards. The
-/// server enforces the same rule, so a stale tab can't get round it.
+/// editing, not authoring from nothing. On a wide screen it is two panes: the
+/// questions on the left, and a live render of the applicant's page on the
+/// right built from the SAME widgets the public page uses, so "looked fine in
+/// the editor, broken on the link" cannot happen.
+///
+/// Fields marked with the shop icon feed the Add-store wizard when the lead
+/// converts: those can be relabelled and reworded freely but not deleted,
+/// retyped or hidden, because dropping one would quietly break conversion for
+/// every application taken afterwards. The server enforces the same rule, so a
+/// stale tab can't get round it.
 class LeadFormPage extends StatelessWidget {
   const LeadFormPage({super.key});
 
@@ -68,6 +82,14 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
     _success.text = form.successMessage;
     _dirty = false;
   }
+
+  /// The draft with the live page-text controllers folded in — what both the
+  /// preview and a save should see.
+  LeadForm get _current => _draft!.copyWith(
+        title: _title.text,
+        intro: _intro.text,
+        successMessage: _success.text,
+      );
 
   void _mutate(List<LeadFormField> fields) {
     setState(() {
@@ -179,13 +201,7 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
       _error = null;
     });
     try {
-      final saved = await ref.read(systemRepositoryProvider).saveLeadForm(
-            _draft!.copyWith(
-              title: _title.text.trim(),
-              intro: _intro.text.trim(),
-              successMessage: _success.text.trim(),
-            ),
-          );
+      final saved = await ref.read(systemRepositoryProvider).saveLeadForm(_current);
       ref.invalidate(leadFormProvider);
       if (!mounted) return;
       setState(() => _adopt(saved));
@@ -237,7 +253,8 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
     }
   }
 
-  void _preview() {
+  /// Narrow screens have no room for the preview pane, so it opens as a sheet.
+  void _previewSheet() {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -245,10 +262,34 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _PreviewSheet(
-        form: _draft!.copyWith(
-          title: _title.text.trim(),
-          intro: _intro.text.trim(),
+      builder: (_) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 640,
+            maxHeight: MediaQuery.of(context).size.height * 0.9,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 10, 0),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text('What the shop sees',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(child: _ApplicationPreview(form: _current)),
+            ],
+          ),
         ),
       ),
     );
@@ -267,18 +308,35 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
         if (_draft == null || (!_dirty && form.version != _loadedVersion)) {
           _adopt(form);
         }
-        return Column(
-          children: [
-            _toolbar(),
-            if (_error != null) _errorBanner(_error!),
-            Expanded(child: _body()),
-          ],
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final twoPane = constraints.maxWidth >= _kTwoPaneMin;
+            return Column(
+              children: [
+                _toolbar(twoPane),
+                if (_error != null) _errorBanner(_error!),
+                Expanded(
+                  child: twoPane
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(flex: 6, child: _editor()),
+                            const VerticalDivider(
+                                width: 1, color: AppColors.cream200),
+                            Expanded(flex: 5, child: _previewPane()),
+                          ],
+                        )
+                      : _editor(),
+                ),
+              ],
+            );
+          },
         );
       },
     );
   }
 
-  Widget _toolbar() => Padding(
+  Widget _toolbar(bool twoPane) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
         child: Row(
           children: [
@@ -300,12 +358,15 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
               icon: const Icon(Icons.restart_alt_rounded, size: 17),
               label: const Text('Reset to template'),
             ),
-            const SizedBox(width: 4),
-            OutlinedButton.icon(
-              onPressed: _busy || _draft == null ? null : _preview,
-              icon: const Icon(Icons.visibility_outlined, size: 17),
-              label: const Text('Preview'),
-            ),
+            // With the pane on screen a Preview button is just noise.
+            if (!twoPane) ...[
+              const SizedBox(width: 4),
+              OutlinedButton.icon(
+                onPressed: _busy || _draft == null ? null : _previewSheet,
+                icon: const Icon(Icons.visibility_outlined, size: 17),
+                label: const Text('Preview'),
+              ),
+            ],
             const SizedBox(width: 8),
             FilledButton.icon(
               onPressed: _busy || !_dirty ? null : _save,
@@ -342,47 +403,55 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
         ),
       );
 
-  Widget _body() {
+  // ---- editor pane ---------------------------------------------------------
+
+  Widget _editor() {
     final form = _draft!;
     final flat = form.fields;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-      children: [
-        _pageTextCard(),
-        const SizedBox(height: 18),
-        for (final section in form.sections) ...[
-          _SectionBlock(
-            title: section.title,
-            onRename: (v) => _renameSection(section.title, v),
-            onAddField: () => _addField(section.title),
-            children: [
-              for (final f in section.fields)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _FieldCard(
-                    key: ValueKey('lf_${f.id}'),
-                    field: f,
-                    canMoveUp: _canMove(flat, f, -1),
-                    canMoveDown: _canMove(flat, f, 1),
-                    onChanged: (next) => _patch(flat.indexOf(f), next),
-                    onMoveUp: () => _move(flat.indexOf(f), -1),
-                    onMoveDown: () => _move(flat.indexOf(f), 1),
-                    onDelete: () => _delete(flat.indexOf(f)),
-                  ),
-                ),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _kEditorMax),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+          children: [
+            _pageTextCard(),
+            const SizedBox(height: 20),
+            for (final section in form.sections) ...[
+              _SectionBlock(
+                title: section.title,
+                onRename: (v) => _renameSection(section.title, v),
+                onAddField: () => _addField(section.title),
+                children: [
+                  for (final f in section.fields)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _FieldCard(
+                        key: ValueKey('lf_${f.id}'),
+                        field: f,
+                        canMoveUp: _canMove(flat, f, -1),
+                        canMoveDown: _canMove(flat, f, 1),
+                        onChanged: (next) => _patch(flat.indexOf(f), next),
+                        onMoveUp: () => _move(flat.indexOf(f), -1),
+                        onMoveDown: () => _move(flat.indexOf(f), 1),
+                        onDelete: () => _delete(flat.indexOf(f)),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 20),
             ],
-          ),
-          const SizedBox(height: 18),
-        ],
-        Center(
-          child: TextButton.icon(
-            onPressed: _busy ? null : _addSection,
-            icon: const Icon(Icons.playlist_add_rounded, size: 18),
-            label: const Text('Add a section'),
-          ),
+            Center(
+              child: TextButton.icon(
+                onPressed: _busy ? null : _addSection,
+                icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                label: const Text('Add a section'),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -396,7 +465,7 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const _CardLabel('The page they see'),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             TextField(
               controller: _title,
               onChanged: (_) => setState(() => _dirty = true),
@@ -406,7 +475,7 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
                 helperText: 'Big text at the top of the application page.',
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             TextField(
               controller: _intro,
               onChanged: (_) => setState(() => _dirty = true),
@@ -418,7 +487,7 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
                 helperText: 'One short paragraph under the headline.',
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             TextField(
               controller: _success,
               onChanged: (_) => setState(() => _dirty = true),
@@ -433,6 +502,189 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
           ],
         ),
       );
+
+  // ---- preview pane --------------------------------------------------------
+
+  Widget _previewPane() {
+    return Container(
+      color: AppColors.cream100,
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                const Icon(Icons.visibility_outlined,
+                    size: 15, color: AppColors.charcoal500),
+                const SizedBox(width: 6),
+                const Text(
+                  'WHAT THE SHOP SEES',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                    color: AppColors.charcoal500,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  'live',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.sage500.withValues(alpha: 0.9),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: AppColors.cream50,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.cream300),
+              ),
+              child: Column(
+                children: [
+                  _fakeAddressBar(),
+                  Expanded(child: _ApplicationPreview(form: _current)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fakeAddressBar() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: const BoxDecoration(
+          color: AppColors.cream200,
+          border: Border(bottom: BorderSide(color: AppColors.cream300)),
+        ),
+        child: Row(
+          children: [
+            for (final c in [
+              AppColors.charcoal300,
+              AppColors.charcoal200,
+              AppColors.charcoal200
+            ])
+              Padding(
+                padding: const EdgeInsets.only(right: 5),
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+                ),
+              ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'gofoodbasev2.web.app/apply/…',
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.mono(size: 10.5, color: AppColors.charcoal500),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Preview
+// ---------------------------------------------------------------------------
+
+/// The applicant's page, rendered from the draft with the same widgets the
+/// real page uses. Interactive on purpose — nothing is saved, and being able
+/// to open a dropdown is how you check its options read properly.
+class _ApplicationPreview extends StatefulWidget {
+  const _ApplicationPreview({required this.form});
+
+  final LeadForm form;
+
+  @override
+  State<_ApplicationPreview> createState() => _ApplicationPreviewState();
+}
+
+class _ApplicationPreviewState extends State<_ApplicationPreview> {
+  final Map<String, dynamic> _answers = {};
+
+  @override
+  Widget build(BuildContext context) {
+    final form = widget.form;
+    final visible = form.sections
+        .map((s) => (title: s.title, fields: s.fields.where((f) => f.enabled).toList()))
+        .where((s) => s.fields.isNotEmpty)
+        .toList();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 40),
+      children: [
+        Text(
+          form.title.trim().isEmpty ? 'Untitled form' : form.title,
+          style: AppTypography.display(
+              size: 22, color: AppColors.charcoal950, height: 1.2),
+        ),
+        if (form.intro.trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(form.intro,
+              style: const TextStyle(
+                  fontSize: 13.5, color: AppColors.charcoal600, height: 1.5)),
+        ],
+        const SizedBox(height: 22),
+        for (final section in visible) ...[
+          Row(
+            children: [
+              Text(
+                section.title.toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.9,
+                  color: AppColors.brand600,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(child: Divider(height: 1, color: AppColors.cream300)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          for (final f in section.fields)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: ApplicationFieldInput(
+                field: f,
+                value: _answers[f.id],
+                onChanged: (v) => setState(() => _answers[f.id] = v),
+              ),
+            ),
+          const SizedBox(height: 6),
+        ],
+        SizedBox(
+          height: 46,
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: () {},
+            child: const Text('Send my details'),
+          ),
+        ),
+        const SizedBox(height: 10),
+        const SizedBox(
+          width: double.infinity,
+          child: Text(
+            'Nothing here is saved — type away.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11.5, color: AppColors.charcoal400),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -522,20 +774,29 @@ class _SectionBlock extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(
-              child: TextFormField(
-                key: ValueKey('section_$title'),
-                initialValue: title,
-                onFieldSubmitted: onRename,
-                onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-                style: AppTypography.display(size: 17, color: AppColors.charcoal900),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: AppColors.cream400)),
-                  contentPadding: EdgeInsets.symmetric(vertical: 4),
+            // Sized to the heading rather than the row: a full-width underline
+            // across a wide pane reads as a broken rule, not an input.
+            // (A fixed width, not IntrinsicWidth — a text field has no usable
+            // intrinsic width and asking for one throws at layout time.)
+            Flexible(
+              child: SizedBox(
+                width: 300,
+                child: TextFormField(
+                  key: ValueKey('section_$title'),
+                  initialValue: title,
+                  onFieldSubmitted: onRename,
+                  onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+                  style:
+                      AppTypography.display(size: 17, color: AppColors.charcoal900),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    hintText: 'Section name',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: UnderlineInputBorder(
+                        borderSide: BorderSide(color: AppColors.cream400)),
+                    contentPadding: EdgeInsets.symmetric(vertical: 4),
+                  ),
                 ),
               ),
             ),
@@ -554,9 +815,9 @@ class _SectionBlock extends StatelessWidget {
   }
 }
 
-/// One question. Locked (mapped) questions keep their type and visibility —
-/// the controls are disabled with a reason rather than hidden, so it's obvious
-/// why this one is different.
+/// One question. A locked (mapped) question shows a lock chip instead of a
+/// dead "Show" switch — a greyed-out toggle reads as "off", which is the
+/// opposite of what is true.
 class _FieldCard extends StatelessWidget {
   const _FieldCard({
     super.key,
@@ -576,6 +837,9 @@ class _FieldCard extends StatelessWidget {
   final VoidCallback onMoveUp;
   final VoidCallback onMoveDown;
   final VoidCallback onDelete;
+
+  bool get _lockedRequired =>
+      field.mapsTo != null && kLeadAlwaysRequired.contains(field.mapsTo);
 
   @override
   Widget build(BuildContext context) {
@@ -624,14 +888,16 @@ class _FieldCard extends StatelessWidget {
           if (locked) ...[
             const SizedBox(height: 8),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.storefront_rounded, size: 13, color: AppColors.brand500),
+                const Icon(Icons.storefront_rounded,
+                    size: 13, color: AppColors.brand500),
                 const SizedBox(width: 5),
                 Expanded(
                   child: Text(
-                    'Becomes the store\'s ${kLeadMappingLabels[field.mapsTo] ?? field.mapsTo}'
-                    ' when you convert the lead — reword it freely, but it can\'t be '
-                    'removed or hidden.',
+                    "Becomes the store's ${kLeadMappingLabels[field.mapsTo] ?? field.mapsTo}"
+                    ' when you convert the lead — reword it freely, but it stays '
+                    'on the form.',
                     style: const TextStyle(
                         fontSize: 11.5, color: AppColors.charcoal500, height: 1.4),
                   ),
@@ -639,22 +905,28 @@ class _FieldCard extends StatelessWidget {
               ],
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Row(
             children: [
-              _MiniToggle(
-                label: 'Show',
-                value: field.enabled,
-                onChanged: locked ? null : (v) => onChanged(field.copyWith(enabled: v)),
-              ),
+              if (locked)
+                const _LockChip(text: 'Always shown')
+              else
+                _MiniToggle(
+                  label: 'Show',
+                  value: field.enabled,
+                  onChanged: (v) => onChanged(field.copyWith(enabled: v)),
+                ),
               const SizedBox(width: 14),
-              _MiniToggle(
-                label: 'Required',
-                value: field.required,
-                onChanged: field.enabled
-                    ? (v) => onChanged(field.copyWith(required: v))
-                    : null,
-              ),
+              if (_lockedRequired)
+                const _LockChip(text: 'Always required')
+              else
+                _MiniToggle(
+                  label: 'Required',
+                  value: field.required,
+                  onChanged: field.enabled
+                      ? (v) => onChanged(field.copyWith(required: v))
+                      : null,
+                ),
               const Spacer(),
               _iconBtn(Icons.arrow_upward_rounded, canMoveUp ? onMoveUp : null, 'Move up'),
               _iconBtn(Icons.arrow_downward_rounded,
@@ -668,7 +940,7 @@ class _FieldCard extends StatelessWidget {
             ],
           ),
           if (field.hasOptions) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             TextFormField(
               initialValue: field.options.join(', '),
               onChanged: (v) => onChanged(field.copyWith(
@@ -687,7 +959,7 @@ class _FieldCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -742,6 +1014,37 @@ class _FieldCard extends StatelessWidget {
       );
 }
 
+/// States the server enforces, shown as a fact rather than a dead switch.
+class _LockChip extends StatelessWidget {
+  const _LockChip({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: AppColors.brand50,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.brand100),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.lock_outline_rounded, size: 11, color: AppColors.brand600),
+            const SizedBox(width: 4),
+            Text(
+              text,
+              style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.brand600),
+            ),
+          ],
+        ),
+      );
+}
+
 class _MiniToggle extends StatelessWidget {
   const _MiniToggle({
     required this.label,
@@ -754,20 +1057,26 @@ class _MiniToggle extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Transform.scale(
+            scale: 0.78,
+            child: Switch(
+              value: value,
+              activeThumbColor: AppColors.brand500,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onChanged: onChanged,
+            ),
+          ),
+          const SizedBox(width: 2),
           Text(
             label,
             style: TextStyle(
-              fontSize: 11,
-              color: onChanged == null ? AppColors.charcoal300 : AppColors.charcoal500,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: onChanged == null ? AppColors.charcoal300 : AppColors.charcoal600,
             ),
-          ),
-          Switch(
-            value: value,
-            activeThumbColor: AppColors.brand500,
-            onChanged: onChanged,
           ),
         ],
       );
@@ -812,105 +1121,6 @@ class _TypeDropdown extends StatelessWidget {
                   }
                 : null,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Exactly what the shop will see, rendered with the same widgets the public
-/// page uses — so "looks fine in the editor, broken on the link" can't happen.
-class _PreviewSheet extends StatefulWidget {
-  const _PreviewSheet({required this.form});
-
-  final LeadForm form;
-
-  @override
-  State<_PreviewSheet> createState() => _PreviewSheetState();
-}
-
-class _PreviewSheetState extends State<_PreviewSheet> {
-  final Map<String, dynamic> _answers = {};
-
-  @override
-  Widget build(BuildContext context) {
-    final form = widget.form;
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 640,
-          maxHeight: MediaQuery.of(context).size.height * 0.9,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 10, 4),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text('Preview',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Nothing here is saved — type away.',
-                  style: TextStyle(fontSize: 12, color: AppColors.charcoal400),
-                ),
-              ),
-            ),
-            Flexible(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-                children: [
-                  Text(form.title,
-                      style: AppTypography.display(
-                          size: 23, color: AppColors.charcoal950, height: 1.2)),
-                  if (form.intro.trim().isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(form.intro,
-                        style: const TextStyle(
-                            fontSize: 14, color: AppColors.charcoal600, height: 1.5)),
-                  ],
-                  const SizedBox(height: 20),
-                  for (final section in form.sections) ...[
-                    Text(
-                      section.title.toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.9,
-                        color: AppColors.brand600,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    for (final f in section.fields)
-                      if (f.enabled)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: ApplicationFieldInput(
-                            field: f,
-                            value: _answers[f.id],
-                            onChanged: (v) => setState(() => _answers[f.id] = v),
-                          ),
-                        ),
-                    const SizedBox(height: 8),
-                  ],
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );
