@@ -44,6 +44,10 @@ const PRECACHE_SKIP_DIRS = new Set(['order', 'canvaskit']);
 function skipFile(rel) {
   return (
     rel === 'flutter_service_worker.js' ||
+    // The unhashed main.dart.js is a cross-deploy compatibility COPY of the
+    // hashed entry point (see build-web.sh); a pinned snapshot references the
+    // hashed name only, so precaching the copy would download the app twice.
+    rel === 'main.dart.js' ||
     rel.endsWith('.map') ||
     rel.endsWith('.symbols') ||
     rel === 'assets/NOTICES' ||

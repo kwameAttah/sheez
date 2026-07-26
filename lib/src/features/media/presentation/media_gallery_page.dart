@@ -51,8 +51,16 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
 
   Future<void> _upload() async {
     try {
-      final picked =
-          await ImagePicker().pickImage(source: ImageSource.gallery);
+      // Downscale on pick, same bounds as the console's media library. Shop
+      // owners pick multi-MB camera photos straight off their phone, and this
+      // exact file is what every storefront visitor then downloads full-bleed
+      // behind the welcome screen — unresized, it dominated the storefront's
+      // load time on mobile data.
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1800,
+        imageQuality: 75,
+      );
       if (picked == null) return;
       setState(() => _uploading = true);
       final bytes = await picked.readAsBytes();

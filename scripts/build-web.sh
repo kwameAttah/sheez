@@ -55,6 +55,37 @@ find build/web -name '*.symbols' -delete
 # /order/. The live site has served /order/ from the Flutter app for weeks.
 rm -rf build/web/order
 
+# Content-hash the entry point so browsers can cache it forever. main.dart.js
+# is ~1.25MB on the wire and used to ship `no-store` — every repeat scan of a
+# store QR re-paid the whole download. Renaming it per build
+# (main.<hash>.dart.js, referenced via buildConfig.mainJsPath) plus the
+# immutable /main.*.dart.js header in firebase.json gives repeat visitors a
+# free cache hit, and a new deploy changes the name so staleness is
+# impossible. Runs BEFORE install-offline-sw.cjs so the SW precache manifest
+# carries the hashed name.
+echo "→ content-hashing main.dart.js"
+# flutter build web does not clean files it didn't emit — drop hashed entry
+# points left by previous builds or every deploy ships every old app bundle.
+find build/web -maxdepth 1 -name 'main.*.dart.js' -delete
+MAIN_HASH=$(shasum -a 256 build/web/main.dart.js | cut -c1-16)
+MAIN_JS="main.$MAIN_HASH.dart.js"
+mv build/web/main.dart.js "build/web/$MAIN_JS"
+perl -pi -e "s/\"mainJsPath\":\"main\.dart\.js\"/\"mainJsPath\":\"$MAIN_JS\"/" \
+  build/web/index.html build/web/flutter_bootstrap.js
+if ! grep -qF "\"mainJsPath\":\"$MAIN_JS\"" build/web/index.html || \
+   ! grep -qF "\"mainJsPath\":\"$MAIN_JS\"" build/web/flutter_bootstrap.js; then
+  echo "✗ loader still points at main.dart.js — mainJsPath rewrite failed. Aborting." >&2
+  exit 1
+fi
+# Keep an UNHASHED copy too. Releases replace the whole file set at once, but
+# a document served seconds before the release (or from an edge node that
+# hasn't propagated yet) still asks for the previous entry-point name; without
+# this copy that request falls through the SPA rewrite to index.html and the
+# app never boots (learned live on 2026-07-26: stuck splash + "Unexpected
+# token '<'"). The copy serves whatever names old indexes used; it stays
+# no-store in firebase.json, while the hashed name is immutable-cached.
+cp "build/web/$MAIN_JS" build/web/main.dart.js
+
 echo "→ node scripts/install-offline-sw.cjs"
 node scripts/install-offline-sw.cjs
 
@@ -63,8 +94,8 @@ node scripts/install-offline-sw.cjs
 # 0.0.0 (missing --dart-define=APP_VERSION) and Flutter's no-op unregister SW
 # stub (missing install-offline-sw.cjs) — either of which makes the "Update now"
 # banner nag every tenant forever.
-if ! grep -qF "$VERSION" build/web/main.dart.js; then
-  echo "✗ APP_VERSION=$VERSION is not baked into build/web/main.dart.js." >&2
+if ! grep -qF "$VERSION" "build/web/$MAIN_JS"; then
+  echo "✗ APP_VERSION=$VERSION is not baked into build/web/$MAIN_JS." >&2
   echo "  The app would report 0.0.0 and nag to update against any release forever. Aborting." >&2
   exit 1
 fi

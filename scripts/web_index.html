@@ -27,6 +27,14 @@
        pre-boot splash renders at phone scale instead of a zoomed-out 980px page. -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
+  <!-- The three third-party origins every first load talks to (engine wasm,
+       runtime-fetched fonts, store media). Warming DNS+TLS here runs the
+       handshakes during the HTML/JS download instead of after it — worth
+       0.3–1s on mobile RTTs. -->
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
+
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -73,6 +81,17 @@
     #fb-splash-label { font-size: 15px; color: #374151; font-weight: 600; }
     #fb-splash-sub { font-size: 12.5px; color: #9ca3af; }
     @keyframes fb-spin { to { transform: rotate(360deg); } }
+    /* Time-eased progress: fast at first, crawling toward 88% — the app on a
+       slow connection takes tens of seconds, and a bar that visibly advances
+       is the difference between "loading" and "broken". Snapped to 100% by
+       the first-frame handler. */
+    #fb-splash-bar { width: min(220px, 60vw); height: 3px; border-radius: 2px; background: #f3f4f6; overflow: hidden; }
+    #fb-splash-fill {
+      height: 100%; width: 0; border-radius: 2px; background: #e67e3a;
+      animation: fb-fill 28s cubic-bezier(0.08, 0.72, 0.28, 1) forwards;
+      transition: width .25s ease;
+    }
+    @keyframes fb-fill { 0% { width: 2%; } 100% { width: 88%; } }
   </style>
   <link rel="manifest" href="manifest.json">
 </head>
@@ -80,6 +99,7 @@
   <div id="fb-splash" role="status" aria-live="polite">
     <div id="fb-splash-spin" aria-hidden="true"></div>
     <div id="fb-splash-label">goFoodBase</div>
+    <div id="fb-splash-bar"><div id="fb-splash-fill"></div></div>
     <div id="fb-splash-sub">Loading…</div>
   </div>
   <noscript>This app needs JavaScript enabled.</noscript>
@@ -88,8 +108,11 @@
       var l = document.getElementById('fb-splash-label');
       if (l && window.__fbSplashLabel) l.textContent = window.__fbSplashLabel;
       function hide() {
+        try { sessionStorage.removeItem('fb_boot_retry'); } catch (_) {}
         var s = document.getElementById('fb-splash');
         if (!s) return;
+        var f = document.getElementById('fb-splash-fill');
+        if (f) { f.style.animation = 'none'; f.style.width = '100%'; }
         s.style.opacity = '0';
         setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 300);
       }
@@ -122,6 +145,21 @@
     {{flutter_build_config}}
 
     (function () {
+      // Self-heal across a deploy boundary: if the entry-point script fails
+      // (an index served seconds before a release can reference a file the
+      // new release replaced), reload ONCE — index.html is no-store, so the
+      // reload picks up the current release. Guarded so a genuinely broken
+      // build can't reload-loop.
+      window.addEventListener('error', function (e) {
+        var src = e.target && e.target.tagName === 'SCRIPT' ? (e.target.src || '') : '';
+        if (src.indexOf('.dart.js') === -1) return;
+        try {
+          if (sessionStorage.getItem('fb_boot_retry')) return;
+          sessionStorage.setItem('fb_boot_retry', '1');
+        } catch (_) { return; }
+        location.reload();
+      }, true);
+
       _flutter.loader.load({});
 
       var PUBLIC_PATH = /^\/(order|p|apply)(\/|$)/;
