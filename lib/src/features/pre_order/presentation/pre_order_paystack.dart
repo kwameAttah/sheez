@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/web/hosted_checkout_redirect.dart';
 import '../../../core/network/api_exception.dart';
 import '../../sms/presentation/paystack_checkout_page.dart';
 import '../../storefront/presentation/paystack_pay.dart';
@@ -16,11 +16,14 @@ import '../data/pre_order_repository.dart';
 /// non-paid [PaystackResult] so the caller keeps the order(s) intact and can
 /// tell the customer what happened.
 ///
-/// On mobile this pushes the in-app WebView and verifies the reference; on web —
-/// where `webview_flutter` has no implementation — it opens the hosted checkout
-/// in a browser tab and returns [PaystackStatus.pendingWeb]. Either way the
-/// server reconciles from the Paystack webhook, so a customer who closes the tab
-/// still gets their order.
+/// On mobile this pushes the in-app WebView and verifies the reference; on web
+/// it navigates THIS tab to the hosted checkout (never `window.open` — iOS
+/// Safari popup-blocks it after the initialize await, see
+/// [StorefrontPaystack]). Paystack redirects the tab back to
+/// `/p/:slug/:token?payref=REF`, which a fresh boot verifies and opens in
+/// tracking (`PreOrderPage._handlePayRef`). Either way the server reconciles
+/// from the Paystack webhook, so a customer who never comes back still gets
+/// their order.
 ///
 /// Shared deliberately by the checkout (pay when you order) and the tracking page
 /// (finish a payment you walked away from) — two copies of a payment path is how
@@ -41,16 +44,17 @@ class PreOrderPaystack {
       }
 
       if (kIsWeb) {
-        final ok = await launchUrl(
-          Uri.parse(init.authorizationUrl),
-          webOnlyWindowName: '_blank',
-        );
-        return ok
-            ? PaystackResult(PaystackStatus.pendingWeb, reference: init.reference)
-            : const PaystackResult(
-                PaystackStatus.failed,
-                error: 'Could not open the Paystack checkout.',
-              );
+        if (init.authorizationUrl.isEmpty) {
+          return const PaystackResult(
+            PaystackStatus.failed,
+            error: 'Could not open the Paystack checkout.',
+          );
+        }
+        // Same-tab redirect; completes only if the customer backs out of the
+        // checkout and the browser revives this page — i.e. cancelled. The
+        // caller keeps the order(s) and the tracking page offers pay-again.
+        await redirectToHostedCheckout(init.authorizationUrl);
+        return PaystackResult(PaystackStatus.cancelled, reference: init.reference);
       }
 
       if (!context.mounted) {
