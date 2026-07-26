@@ -14,8 +14,7 @@
 #
 # Then deploy (per project convention):
 #   firebase deploy --only hosting:gofoodbasev2 --project gofoodbase
-#   (account owusuphilip98@gmail.com; preserve build/web/order/ as in the normal
-#    flow — `flutter build web` clears build/web, including the /order sub-app).
+#   (account owusuphilip98@gmail.com)
 #
 # After deploying, publish the version in hirobase-admin → App Updates so tenants
 # on the update channel are offered it.
@@ -45,9 +44,16 @@ flutter build web --dart-define=APP_VERSION="$VERSION" "$@"
 # SW precache that customers' phones downloaded on first visit. Same for
 # compiler debug *.symbols. Delete BEFORE install-offline-sw.cjs walks the
 # tree, so the precache manifest reflects what is actually deployed.
-echo "→ pruning unreachable build output (canvaskit/, *.symbols)"
+echo "→ pruning unreachable build output (canvaskit/, *.symbols, legacy order/)"
 rm -rf build/web/canvaskit
 find build/web -name '*.symbols' -delete
+# The legacy React public-ordering app (client/ was retired 2026-07-06; the
+# Flutter app itself serves /order/{slug} via the SPA rewrite) can survive in
+# build/web/order/ from old deploy checkouts. Never ship it: it carries its own
+# workbox service worker registered at scope /order/, which would hijack the
+# Flutter storefront's /order/{slug} pages on any device that ever loads bare
+# /order/. The live site has served /order/ from the Flutter app for weeks.
+rm -rf build/web/order
 
 echo "→ node scripts/install-offline-sw.cjs"
 node scripts/install-offline-sw.cjs
