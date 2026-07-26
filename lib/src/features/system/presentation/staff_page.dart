@@ -279,11 +279,18 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'This permanently deletes the login ${s.email} — the Firebase '
-                'account, its user record in ${s.homeTenantSlug ?? 'its store'}, '
-                'and any console grants. It cannot be undone.',
+                'Deletes the LOGIN ${s.email} — the Firebase account, its user '
+                'record in ${s.homeTenantSlug ?? 'its store'}, and any console '
+                'grants. It cannot be undone.',
                 style: const TextStyle(
                     fontSize: 13, color: AppColors.charcoal600),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'History is kept: audit trails, sales and sessions stay exactly '
+                'as they are, still attributed to this person.',
+                style: TextStyle(
+                    fontSize: 12, color: AppColors.charcoal500),
               ),
               const SizedBox(height: 12),
               TextField(
