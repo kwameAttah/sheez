@@ -141,6 +141,48 @@ class _ProductImagesSheetState extends ConsumerState<_ProductImagesSheet> {
     }
   }
 
+  Future<void> _remove(Product p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Remove the photo from "${p.name}"?'),
+        content: const Text(
+            'The product goes back to "No photo". The image itself stays in '
+            'the store\'s media library.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _assigningId = p.id;
+      _error = null;
+    });
+    try {
+      await ref.read(systemRepositoryProvider).clearProductImage(
+            tenantId: widget.tenantId,
+            productId: p.id,
+          );
+      // '' = "none" in the session-override map (matches the tenant editor's
+      // clear semantics).
+      setState(() => _assigned[p.id] = '');
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } catch (_) {
+      setState(() => _error = 'Could not remove the photo. Try again.');
+    } finally {
+      if (mounted) setState(() => _assigningId = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final maxHeight = MediaQuery.of(context).size.height * 0.92;
@@ -167,7 +209,8 @@ class _ProductImagesSheetState extends ConsumerState<_ProductImagesSheet> {
                         const SizedBox(height: 2),
                         Text(
                           '${widget.storeName} · '
-                          '${total == 0 ? 'no products yet' : '$_withPhoto of $total have photos'}',
+                          '${total == 0 ? 'no products yet' : '$_withPhoto of $total have photos'}'
+                          ' · tap any product to set or CHANGE its photo',
                           style: const TextStyle(
                               fontSize: 12.5, color: AppColors.charcoal500),
                         ),
@@ -312,6 +355,33 @@ class _ProductImagesSheetState extends ConsumerState<_ProductImagesSheet> {
                               color: Colors.white)),
                     ),
                   ),
+                // Explicit change/remove — onboarding sits with us, so staff
+                // must be able to swap a photo, not just fill blanks.
+                if (!assigning)
+                  Positioned(
+                    right: 4,
+                    bottom: 4,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _MiniAction(
+                          icon: url == null
+                              ? Icons.add_photo_alternate_outlined
+                              : Icons.swap_horiz_rounded,
+                          tooltip: url == null ? 'Set photo' : 'Change photo',
+                          onTap: () => _assign(p),
+                        ),
+                        if (url != null) ...[
+                          const SizedBox(width: 4),
+                          _MiniAction(
+                            icon: Icons.delete_outline_rounded,
+                            tooltip: 'Remove photo',
+                            onTap: () => _remove(p),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 if (assigning)
                   const ColoredBox(
                     color: Colors.black38,
@@ -338,6 +408,38 @@ class _ProductImagesSheetState extends ConsumerState<_ProductImagesSheet> {
               style: const TextStyle(
                   fontSize: 11.5, color: AppColors.charcoal500)),
         ],
+      ),
+    );
+  }
+}
+
+/// Small dark circular action button overlaid on a product tile.
+class _MiniAction extends StatelessWidget {
+  const _MiniAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.black45,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(5),
+            child: Icon(icon, size: 15, color: Colors.white),
+          ),
+        ),
       ),
     );
   }

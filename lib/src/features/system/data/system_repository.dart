@@ -951,6 +951,33 @@ class SystemRepository {
   Future<void> deleteLibraryImage(String id) =>
       _api.delete('/system/image-library/$id');
 
+  /// The "later" switch: whether store-uploaded images appear in the library.
+  Future<bool> imageLibraryIncludesTenants() => _api.get<bool>(
+        '/system/image-library-config',
+        parse: (d) =>
+            (d as Map<String, dynamic>)['includeTenantUploads'] != false,
+      );
+
+  Future<bool> setImageLibraryIncludesTenants(bool include) => _api.put<bool>(
+        '/system/image-library-config',
+        body: {'includeTenantUploads': include},
+        parse: (d) =>
+            (d as Map<String, dynamic>)['includeTenantUploads'] != false,
+      );
+
+  /// Remove a product's photo (same PUT the tenant editor uses, retargeted
+  /// via the per-request acting header).
+  Future<void> clearProductImage({
+    required String tenantId,
+    required String productId,
+  }) =>
+      _api.put<void>(
+        '/products/$productId',
+        headers: _acting(tenantId),
+        body: {'image': null},
+        parse: (_) {},
+      );
+
   /// Server-side COPY + assign: the object is copied into the store's own
   /// media library and the product points at its copy (a direct cross-store
   /// URL would break when the source store deletes that media). Returns the
@@ -1956,6 +1983,11 @@ final signupLeadsProvider =
 final agentKeysProvider =
     FutureProvider.autoDispose.family<List<AgentKey>, String>(
   (ref, tenantId) => ref.watch(systemRepositoryProvider).agentKeys(tenantId),
+);
+
+/// The media library's include-tenant-uploads switch (console Media page).
+final imageLibraryConfigProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(systemRepositoryProvider).imageLibraryIncludesTenants(),
 );
 
 /// Platform audit page, keyed by (category, tenantId) — empty string = no filter.

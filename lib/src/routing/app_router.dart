@@ -78,6 +78,7 @@ import '../features/system/presentation/custom_domain_page.dart';
 import '../features/system/presentation/devices_page.dart';
 import '../features/system/presentation/feature_flags_page.dart';
 import '../features/system/presentation/leads_page.dart';
+import '../features/system/presentation/media_library_page.dart';
 import '../features/system/presentation/payouts_page.dart';
 import '../features/system/presentation/sms_wallet_page.dart';
 import '../features/system/presentation/subscription_page.dart' as sys_sub;
@@ -525,6 +526,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/system/receipt',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: SystemReceiptPage())),
+          GoRoute(
+              path: '/system/media',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SystemMediaLibraryPage())),
           GoRoute(
               path: '/system/feature-flags',
               pageBuilder: (_, __) =>

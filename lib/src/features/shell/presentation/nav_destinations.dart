@@ -395,6 +395,13 @@ const _sysReceipt = NavDestination(
   selectedIcon: Icons.receipt_long_rounded,
   roles: [UserRole.systemAdmin],
 );
+const _sysMediaLibrary = NavDestination(
+  label: 'Media library',
+  path: '/system/media',
+  icon: Icons.photo_library_outlined,
+  selectedIcon: Icons.photo_library_rounded,
+  roles: [UserRole.systemAdmin],
+);
 const _sysFlags = NavDestination(
   label: 'Feature flags',
   path: '/system/feature-flags',
@@ -455,7 +462,7 @@ const platformOnlyGroups = <NavGroup>[
       destinations: [_sysStores, _sysLeads, _sysSupport, _sysAudit]),
   NavGroup(
     label: 'Platform setup',
-    destinations: [_sysProviders, _sysWhatsapp, _sysReceipt],
+    destinations: [_sysProviders, _sysWhatsapp, _sysReceipt, _sysMediaLibrary],
   ),
   NavGroup(
     label: 'Store management',
