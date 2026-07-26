@@ -15,6 +15,7 @@ import '../../pos/presentation/online_order_alarm_bar.dart';
 import '../../subscription/data/subscription_repository.dart';
 import '../../subscription/presentation/subscription_banner.dart';
 import '../../system/application/acting_tenant_controller.dart';
+import '../../system/data/system_repository.dart';
 import '../../system/presentation/support_session_banner.dart';
 import '../../system_update/presentation/update_banner.dart';
 import '../../system_update/presentation/update_flow.dart';
@@ -87,8 +88,12 @@ class AppShell extends ConsumerWidget {
     final List<NavGroup> groups;
     final List<NavDestination> all;
     if (platformOnly) {
-      groups = platformOnlyGroups;
-      all = [for (final g in platformOnlyGroups) ...g.destinations];
+      // Atomic staff RBAC: show only console sections this operator can READ.
+      // Fail-open (null = superuser/legacy/loading shows everything) — the
+      // server enforces per request regardless of what the sidebar shows.
+      final staffAccess = ref.watch(myStaffAccessProvider).valueOrNull;
+      groups = filterPlatformGroupsBySections(staffAccess?.readableSections);
+      all = [for (final g in groups) ...g.destinations];
     } else {
       // Hide the Expenses-module items unless the tenant's own toggle AND the
       // platform entitlement are both on (routes stay reachable;

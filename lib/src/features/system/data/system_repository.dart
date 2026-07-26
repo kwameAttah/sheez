@@ -997,6 +997,80 @@ class SystemRepository {
         parse: (d) => ((d as Map<String, dynamic>)['url'] ?? '').toString(),
       );
 
+  // ---- Platform staff (atomic RBAC: section × read/edit/delete) ----
+
+  Future<List<PlatformStaff>> staffList() => _api.get<List<PlatformStaff>>(
+        '/system/staff',
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(PlatformStaff.fromJson)
+            .toList(),
+      );
+
+  /// Own console access — the shell renders the sidebar from it.
+  Future<MyStaffAccess> staffMe() => _api.get<MyStaffAccess>(
+        '/system/staff/me',
+        parse: (d) => MyStaffAccess.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Create a staff member. Temp password returned exactly once; first login
+  /// forces a change. New staff are homed on the creator's own tenant.
+  Future<({PlatformStaff staff, String tempPassword})> createStaff({
+    required String name,
+    required String email,
+    required bool superuser,
+    required Map<String, Map<String, bool>> grants,
+  }) =>
+      _api.post(
+        '/system/staff',
+        body: {
+          'name': name,
+          'email': email,
+          'superuser': superuser,
+          'grants': grants,
+        },
+        parse: (d) {
+          final m = d as Map<String, dynamic>;
+          return (
+            staff: PlatformStaff.fromJson(m['staff'] as Map<String, dynamic>),
+            tempPassword: (m['tempPassword'] ?? '').toString(),
+          );
+        },
+      );
+
+  /// Grants replace wholesale when sent. Editing your OWN row is rejected
+  /// server-side (no self-lockout, no self-privilege games).
+  Future<PlatformStaff> updateStaff(
+    String uid, {
+    String? name,
+    bool? superuser,
+    Map<String, Map<String, bool>>? grants,
+    bool? isActive,
+  }) =>
+      _api.patch<PlatformStaff>(
+        '/system/staff/$uid',
+        body: {
+          if (name != null) 'name': name,
+          if (superuser != null) 'superuser': superuser,
+          if (grants != null) 'grants': grants,
+          if (isActive != null) 'isActive': isActive,
+        },
+        parse: (d) => PlatformStaff.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<({String tempPassword, String email, String name})>
+      resetStaffPassword(String uid) => _api.post(
+            '/system/staff/$uid/reset-password',
+            parse: (d) {
+              final m = d as Map<String, dynamic>;
+              return (
+                tempPassword: (m['tempPassword'] ?? '').toString(),
+                email: (m['email'] ?? '').toString(),
+                name: (m['name'] ?? '').toString(),
+              );
+            },
+          );
+
   /// One store's products via the per-request acting header (no console
   /// retarget). The /products envelope hands `data` (the list) to parse.
   Future<List<Product>> storeProducts(String tenantId, {int limit = 500}) =>
@@ -1531,6 +1605,94 @@ class AgentKey {
       );
 }
 
+/// One GoFoodBase staff member and their atomic grants
+/// (section → {read, edit, delete}).
+class PlatformStaff {
+  const PlatformStaff({
+    required this.uid,
+    required this.name,
+    required this.email,
+    required this.isActive,
+    required this.superuser,
+    required this.grants,
+    this.homeTenantSlug,
+    this.createdAt,
+    this.createdBy,
+  });
+
+  final String uid;
+  final String name;
+  final String email;
+  final bool isActive;
+  final bool superuser;
+  final Map<String, Map<String, bool>> grants;
+  final String? homeTenantSlug;
+  final DateTime? createdAt;
+  final String? createdBy;
+
+  int get sectionCount =>
+      grants.entries.where((e) => e.value.values.any((v) => v)).length;
+
+  static Map<String, Map<String, bool>> parseGrants(dynamic raw) => {
+        for (final e in ((raw as Map<String, dynamic>?) ?? const {}).entries)
+          e.key: {
+            for (final a
+                in ((e.value as Map<String, dynamic>?) ?? const {}).entries)
+              a.key: a.value == true,
+          },
+      };
+
+  factory PlatformStaff.fromJson(Map<String, dynamic> json) => PlatformStaff(
+        uid: (json['uid'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        email: (json['email'] ?? '').toString(),
+        isActive: json['isActive'] != false,
+        superuser: json['superuser'] == true,
+        grants: parseGrants(json['grants']),
+        homeTenantSlug: asStringOrNull(json['homeTenantSlug']),
+        createdAt: asDateOrNull(json['createdAt']),
+        createdBy: asStringOrNull(json['createdBy']),
+      );
+}
+
+/// The signed-in operator's own console access (GET /system/staff/me).
+class MyStaffAccess {
+  const MyStaffAccess({
+    required this.superuser,
+    required this.isActive,
+    required this.managed,
+    required this.grants,
+    required this.sections,
+  });
+
+  final bool superuser;
+  final bool isActive;
+
+  /// false = legacy operator with no platform_staff doc (implicit superuser).
+  final bool managed;
+  final Map<String, Map<String, bool>> grants;
+  final List<String> sections;
+
+  /// null = everything readable (superuser/legacy). Otherwise the set of
+  /// sections with a read grant — the sidebar filter input.
+  Set<String>? get readableSections => superuser
+      ? null
+      : {
+          for (final e in grants.entries)
+            if (e.value['read'] == true) e.key,
+        };
+
+  factory MyStaffAccess.fromJson(Map<String, dynamic> json) => MyStaffAccess(
+        superuser: json['superuser'] == true,
+        isActive: json['isActive'] != false,
+        managed: json['managed'] == true,
+        grants: PlatformStaff.parseGrants(json['grants']),
+        sections: [
+          for (final s in (json['sections'] as List? ?? const [])) s.toString(),
+        ],
+      );
+}
+
 /// One row of the platform image library — PLATFORM uploads or a tenant's own
 /// media, distinguished by [tenantId] (null = platform upload).
 class LibraryImage {
@@ -1988,6 +2150,19 @@ final agentKeysProvider =
 /// The media library's include-tenant-uploads switch (console Media page).
 final imageLibraryConfigProvider = FutureProvider.autoDispose<bool>(
   (ref) => ref.watch(systemRepositoryProvider).imageLibraryIncludesTenants(),
+);
+
+/// The staff registry (Console → Staff).
+final platformStaffProvider = FutureProvider.autoDispose<List<PlatformStaff>>(
+  (ref) => ref.watch(systemRepositoryProvider).staffList(),
+);
+
+/// Own console grants — drives sidebar gating. NOT autoDispose: the shell
+/// watches it for the whole session. Fail-open like the server: while
+/// loading (or on error) the sidebar shows everything; the server enforces
+/// regardless.
+final myStaffAccessProvider = FutureProvider<MyStaffAccess>(
+  (ref) => ref.watch(systemRepositoryProvider).staffMe(),
 );
 
 /// Platform audit page, keyed by (category, tenantId) — empty string = no filter.

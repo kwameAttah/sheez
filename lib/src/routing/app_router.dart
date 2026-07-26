@@ -80,6 +80,7 @@ import '../features/system/presentation/feature_flags_page.dart';
 import '../features/system/presentation/leads_page.dart';
 import '../features/system/presentation/media_library_page.dart';
 import '../features/system/presentation/payouts_page.dart';
+import '../features/system/presentation/staff_page.dart';
 import '../features/system/presentation/sms_wallet_page.dart';
 import '../features/system/presentation/subscription_page.dart' as sys_sub;
 import '../features/system/presentation/support_login_page.dart';
@@ -506,6 +507,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/system/leads',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: LeadsPage())),
+          GoRoute(
+              path: '/system/staff',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: StaffPage())),
           GoRoute(
               path: '/system/support',
               pageBuilder: (_, __) =>

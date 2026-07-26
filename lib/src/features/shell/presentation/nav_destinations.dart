@@ -360,6 +360,13 @@ const _sysLeads = NavDestination(
   selectedIcon: Icons.person_add_alt_1_rounded,
   roles: [UserRole.systemAdmin],
 );
+const _sysStaff = NavDestination(
+  label: 'Staff',
+  path: '/system/staff',
+  icon: Icons.admin_panel_settings_outlined,
+  selectedIcon: Icons.admin_panel_settings_rounded,
+  roles: [UserRole.systemAdmin],
+);
 const _sysSupport = NavDestination(
   label: 'Support login',
   path: '/system/support',
@@ -459,7 +466,7 @@ const _sysDevices = NavDestination(
 const platformOnlyGroups = <NavGroup>[
   NavGroup(
       label: 'Console',
-      destinations: [_sysStores, _sysLeads, _sysSupport, _sysAudit]),
+      destinations: [_sysStores, _sysLeads, _sysStaff, _sysSupport, _sysAudit]),
   NavGroup(
     label: 'Platform setup',
     destinations: [_sysProviders, _sysWhatsapp, _sysReceipt, _sysMediaLibrary],
@@ -477,6 +484,44 @@ const platformOnlyGroups = <NavGroup>[
     ],
   ),
 ];
+
+/// Console path → staff-RBAC section (mirrors SECTION_ROUTES server-side).
+/// ⚠ NEW CONSOLE SECTION? Add it here too, or its sidebar item shows for
+/// everyone (the server still enforces).
+const kConsoleSectionByPath = <String, String>{
+  '/system/stores': 'stores',
+  '/system/leads': 'leads',
+  '/system/staff': 'staff',
+  '/system/support': 'support',
+  '/system/audit': 'audit',
+  '/system/providers': 'providers',
+  '/system/whatsapp': 'whatsapp',
+  '/system/receipt': 'receipt',
+  '/system/media': 'media',
+  '/system/feature-flags': 'feature_flags',
+  '/system/subscription': 'subscription',
+  '/system/payouts': 'payouts',
+  '/system/branches': 'branches',
+  '/system/custom-domain': 'custom_domain',
+  '/system/sms-wallet': 'sms_wallet',
+  '/system/devices': 'devices',
+};
+
+/// Sidebar slice of the atomic staff RBAC: keep only sections the operator
+/// can READ. null = full access (superuser / legacy / still loading) — fail
+/// open like the server; unmapped paths always show.
+List<NavGroup> filterPlatformGroupsBySections(Set<String>? readable) {
+  if (readable == null) return platformOnlyGroups;
+  final out = <NavGroup>[];
+  for (final g in platformOnlyGroups) {
+    final ds = g.destinations.where((d) {
+      final section = kConsoleSectionByPath[d.path];
+      return section == null || readable.contains(section);
+    }).toList();
+    if (ds.isNotEmpty) out.add(NavGroup(label: g.label, destinations: ds));
+  }
+  return out;
+}
 
 /// The full menu, organised into collapsible sections. Source of truth for the
 /// rail and the phone "More" drawer.
