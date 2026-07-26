@@ -173,6 +173,7 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
               s.uid,
               superuser: result.superuser,
               grants: result.grants,
+              name: result.name,
             );
         _snackOk('${result.name} is now under managed access');
       }
@@ -223,6 +224,103 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
       _snackOk(deactivating ? '${s.name} deactivated' : '${s.name} reactivated');
     } on ApiException catch (e) {
       _snackError(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Keep the person, drop platform access.
+  Future<void> _revokePlatform(PlatformStaff s) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Remove platform access from ${s.name}?'),
+        content: Text(
+            '${s.email} stops being platform staff immediately (signed out now) '
+            'and becomes a normal admin of ${s.homeTenantSlug ?? 'their store'}. '
+            'The account and its store access stay intact.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Remove access'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(systemRepositoryProvider).revokePlatformAccess(s.uid);
+      ref.invalidate(platformStaffProvider);
+      _snackOk('${s.name} is no longer platform staff');
+    } on ApiException catch (e) {
+      _snackError(e.message);
+    } catch (e) {
+      _snackError('Could not remove access: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Delete outright — typed confirmation, because it cannot be undone.
+  Future<void> _deleteAccount(PlatformStaff s) async {
+    final controller = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text('Delete ${s.name}?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'This permanently deletes the login ${s.email} — the Firebase '
+                'account, its user record in ${s.homeTenantSlug ?? 'its store'}, '
+                'and any console grants. It cannot be undone.',
+                style: const TextStyle(
+                    fontSize: 13, color: AppColors.charcoal600),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Type DELETE to confirm',
+                ),
+                onChanged: (_) => setLocal(() {}),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+              onPressed: controller.text.trim().toUpperCase() == 'DELETE'
+                  ? () => Navigator.of(ctx).pop(true)
+                  : null,
+              child: const Text('Delete account'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(systemRepositoryProvider).deleteStaffAccount(s.uid);
+      ref.invalidate(platformStaffProvider);
+      _snackOk('${s.name} deleted');
+    } on ApiException catch (e) {
+      _snackError(e.message);
+    } catch (e) {
+      _snackError('Delete failed: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -411,6 +509,8 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
                                   'edit' => _editStaff(s),
                                   'reset' => _resetPassword(s),
                                   'toggle' => _toggleActive(s),
+                                  'revoke' => _revokePlatform(s),
+                                  'delete' => _deleteAccount(s),
                                   _ => null,
                                 },
                                 itemBuilder: (_) => [
@@ -464,6 +564,33 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
                                       ),
                                     ),
                                   ],
+                                  const PopupMenuDivider(),
+                                  const PopupMenuItem(
+                                    value: 'revoke',
+                                    child: ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: Icon(Icons.shield_outlined,
+                                          size: 19, color: AppColors.danger),
+                                      title: Text('Remove platform access…',
+                                          style: TextStyle(
+                                              color: AppColors.danger)),
+                                    ),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'delete',
+                                    child: ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: Icon(
+                                          Icons.delete_forever_rounded,
+                                          size: 19,
+                                          color: AppColors.danger),
+                                      title: Text('Delete account…',
+                                          style: TextStyle(
+                                              color: AppColors.danger)),
+                                    ),
+                                  ),
                                 ],
                               ),
                         onTap:

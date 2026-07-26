@@ -7,6 +7,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/providers.dart';
 import '../../../core/utils/json_utils.dart';
+import '../../apply/data/lead_form_models.dart';
 import '../../../models/product.dart';
 import '../../../models/provider_test_result.dart';
 import '../../../models/setup_status.dart';
@@ -859,7 +860,8 @@ class SystemRepository {
         parse: (d) => SetupStatus.fromJson(d as Map<String, dynamic>),
       );
 
-  /// Landing-page "Get started" leads.
+  /// Leads — landing-page "Get started" rows plus applications shops filled in
+  /// themselves from a link we sent.
   Future<List<SignupLead>> leads({String? search, String? status}) => _api.get(
         '/system/leads',
         query: {
@@ -873,14 +875,84 @@ class SystemRepository {
             .toList(),
       );
 
-  Future<void> updateLead(String id, {String? status, String? notes}) =>
-      _api.patch<void>(
+  Future<SignupLead> lead(String id) => _api.get<SignupLead>(
+        '/system/leads/$id',
+        parse: (d) => SignupLead.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Create a lead + its application link — "send the form to this shop".
+  /// Everything is optional; a bare link is a perfectly good invite.
+  Future<SignupLead> createLead({
+    String? name,
+    String? company,
+    String? phone,
+    String? email,
+    String? businessType,
+  }) =>
+      _api.post<SignupLead>(
+        '/system/leads',
+        body: {
+          if (name != null && name.isNotEmpty) 'name': name,
+          if (company != null && company.isNotEmpty) 'company': company,
+          if (phone != null && phone.isNotEmpty) 'phone': phone,
+          if (email != null && email.isNotEmpty) 'email': email,
+          if (businessType != null && businessType.isNotEmpty)
+            'businessType': businessType,
+        },
+        parse: (d) => SignupLead.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Status, internal notes, the applicant-facing update, or turning the link
+  /// off. `publicNote` is read by the shop on their link — keep it customer-safe.
+  Future<SignupLead> updateLead(
+    String id, {
+    String? status,
+    String? notes,
+    String? publicNote,
+    bool? tokenRevoked,
+  }) =>
+      _api.patch<SignupLead>(
         '/system/leads/$id',
         body: {
           if (status != null) 'status': status,
           if (notes != null) 'notes': notes,
+          if (publicNote != null) 'publicNote': publicNote,
+          if (tokenRevoked != null) 'tokenRevoked': tokenRevoked,
         },
-        parse: (_) {},
+        parse: (d) => SignupLead.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Issue the lead's application link — or mint a brand new one
+  /// ([rotate] true), which kills the old URL. Also how a legacy lead created
+  /// before links existed gets one.
+  Future<SignupLead> issueLeadLink(String id, {bool rotate = false}) =>
+      _api.post<SignupLead>(
+        '/system/leads/$id/link',
+        body: {'rotate': rotate},
+        parse: (d) => SignupLead.fromJson(d as Map<String, dynamic>),
+      );
+
+  // ---- The application form (Console → Application form) -------------------
+
+  Future<LeadForm> leadForm() => _api.get<LeadForm>(
+        '/system/lead-form',
+        parse: (d) => LeadForm.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<LeadForm> saveLeadForm(LeadForm form) => _api.put<LeadForm>(
+        '/system/lead-form',
+        body: {
+          'title': form.title,
+          'intro': form.intro,
+          'successMessage': form.successMessage,
+          'fields': [for (final f in form.fields) f.toJson()],
+        },
+        parse: (d) => LeadForm.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<LeadForm> resetLeadForm() => _api.post<LeadForm>(
+        '/system/lead-form/reset',
+        parse: (d) => LeadForm.fromJson(d as Map<String, dynamic>),
       );
 
   /// Mint a BYA agent key for one store. The `raw` on the result is the ONLY
@@ -1064,12 +1136,29 @@ class SystemRepository {
     String uid, {
     required bool superuser,
     required Map<String, Map<String, bool>> grants,
+    String? name,
   }) =>
       _api.post<PlatformStaff>(
         '/system/staff/$uid/adopt',
-        body: {'superuser': superuser, 'grants': grants},
+        body: {
+          'superuser': superuser,
+          'grants': grants,
+          if (name != null && name.isNotEmpty) 'name': name,
+        },
         parse: (d) => PlatformStaff.fromJson(d as Map<String, dynamic>),
       );
+
+  /// Keep the person, drop platform access (SYSTEM_ADMIN → ADMIN of their home
+  /// store, tokens revoked immediately).
+  Future<void> revokePlatformAccess(String uid) => _api.post<void>(
+        '/system/staff/$uid/revoke',
+        parse: (_) {},
+      );
+
+  /// Delete the account outright — Auth user, store user doc, registry row.
+  /// Irreversible; the server refuses your own account and the last one left.
+  Future<void> deleteStaffAccount(String uid) =>
+      _api.delete('/system/staff/$uid');
 
   Future<({String tempPassword, String email, String name})>
       resetStaffPassword(String uid) => _api.post(
@@ -1540,7 +1629,13 @@ class PlatformApiKey {
       );
 }
 
-/// One landing-page "Get started" lead (pre-sales row, no account attached).
+/// One lead — a shop that asked to join, either through the landing page's
+/// "Get started" popup or by being sent an application link from the console.
+///
+/// Every lead owns an unguessable [token]: its application link
+/// (`/apply/{token}`), where the shop fills in the full store application and
+/// afterwards watches its own status. [answers] holds whatever they sent,
+/// keyed by form-field id.
 class SignupLead {
   const SignupLead({
     required this.id,
@@ -1549,7 +1644,16 @@ class SignupLead {
     required this.phone,
     required this.businessType,
     required this.status,
+    this.email,
     this.notes,
+    this.publicNote,
+    this.token,
+    this.tokenRevoked = false,
+    this.answers,
+    this.submitted = false,
+    this.submittedAt,
+    this.openedAt,
+    this.source = 'LANDING',
     this.convertedTenantId,
     this.createdAt,
   });
@@ -1558,20 +1662,70 @@ class SignupLead {
   final String name;
   final String company;
   final String phone;
+  final String? email;
   final String businessType;
   final String status;
+
+  /// Internal sales notes — never shown to the applicant.
   final String? notes;
+
+  /// A short update the APPLICANT sees on their link.
+  final String? publicNote;
+
+  final String? token;
+  final bool tokenRevoked;
+
+  /// Submitted answers keyed by form-field id (null until they send the form).
+  final Map<String, dynamic>? answers;
+  final bool submitted;
+  final DateTime? submittedAt;
+
+  /// First time the applicant opened their link — how you tell "never looked"
+  /// from "looked and stalled".
+  final DateTime? openedAt;
+
+  /// LANDING = the "Get started" popup, INVITE = a link created in the console.
+  final String source;
   final String? convertedTenantId;
   final DateTime? createdAt;
+
+  bool get hasLink => (token ?? '').isNotEmpty && !tokenRevoked;
+  bool get isConverted => status == 'CONVERTED';
+
+  /// Best display name for the row.
+  String get title => company.isNotEmpty
+      ? company
+      : name.isNotEmpty
+          ? name
+          : 'Unnamed lead';
+
+  /// The applicant's own progress, in one word, for the console list.
+  String get progressLabel {
+    if (isConverted) return 'Converted';
+    if (submitted) return 'Form completed';
+    if (openedAt != null) return 'Opened, not sent';
+    return 'Not started';
+  }
 
   factory SignupLead.fromJson(Map<String, dynamic> json) => SignupLead(
         id: (json['id'] ?? '').toString(),
         name: (json['name'] ?? '').toString(),
         company: (json['company'] ?? '').toString(),
         phone: (json['phone'] ?? '').toString(),
+        email: asStringOrNull(json['email']),
         businessType: (json['businessType'] ?? '').toString(),
         status: (json['status'] ?? 'NEW').toString(),
         notes: asStringOrNull(json['notes']),
+        publicNote: asStringOrNull(json['publicNote']),
+        token: asStringOrNull(json['token']),
+        tokenRevoked: json['tokenRevoked'] == true,
+        answers: json['answers'] is Map
+            ? Map<String, dynamic>.from(json['answers'] as Map)
+            : null,
+        submitted: json['submitted'] == true,
+        submittedAt: asDateOrNull(json['submittedAt']),
+        openedAt: asDateOrNull(json['openedAt']),
+        source: (json['source'] ?? 'LANDING').toString(),
         convertedTenantId: asStringOrNull(json['convertedTenantId']),
         createdAt: asDateOrNull(json['createdAt']),
       );
@@ -2160,6 +2314,12 @@ final signupLeadsProvider =
         search: f.search.isEmpty ? null : f.search,
         status: f.status.isEmpty ? null : f.status,
       ),
+);
+
+/// The editable store-application form (Console → Application form). Shared
+/// with the public `/apply/{token}` page, which reads its own public copy.
+final leadFormProvider = FutureProvider.autoDispose<LeadForm>(
+  (ref) => ref.watch(systemRepositoryProvider).leadForm(),
 );
 
 /// One store's active BYA agent keys, keyed by tenant id.
