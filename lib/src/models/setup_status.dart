@@ -14,6 +14,7 @@ class SetupStatus {
     required this.items,
     required this.categoryCount,
     required this.productCount,
+    required this.productsWithoutImage,
   });
 
   final String tenantId;
@@ -25,9 +26,10 @@ class SetupStatus {
   final List<SetupItem> items;
 
   /// Live size signals — the console shows these climbing while a BYA agent
-  /// seeds the catalog.
+  /// seeds the catalog, and photo coverage for the assign-images flow.
   final int categoryCount;
   final int productCount;
+  final int productsWithoutImage;
 
   factory SetupStatus.fromJson(Map<String, dynamic> json) {
     final counts = (json['counts'] as Map<String, dynamic>?) ?? const {};
@@ -42,6 +44,7 @@ class SetupStatus {
           .toList(),
       categoryCount: asInt(counts['categories']),
       productCount: asInt(counts['products']),
+      productsWithoutImage: asInt(counts['productsWithoutImage']),
     );
   }
 }

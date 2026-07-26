@@ -7,6 +7,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/providers.dart';
 import '../../../core/utils/json_utils.dart';
+import '../../../models/product.dart';
 import '../../../models/provider_test_result.dart';
 import '../../../models/setup_status.dart';
 import '../../../models/subscription.dart';
@@ -908,6 +909,80 @@ class SystemRepository {
         parse: (_) {},
       );
 
+  // ---- Platform image library + product photo assignment ----
+
+  /// Merged cross-store picture pool: console uploads (source PLATFORM) plus
+  /// every store's own images while the include-tenant-uploads flag is on.
+  Future<List<LibraryImage>> imageLibrary({String? search}) =>
+      _api.get<List<LibraryImage>>(
+        '/system/image-library',
+        query: {if (search != null && search.isNotEmpty) 'search': search},
+        parse: (d) =>
+            (((d as Map<String, dynamic>)['images']) as List? ?? const [])
+                .whereType<Map<String, dynamic>>()
+                .map(LibraryImage.fromJson)
+                .toList(),
+      );
+
+  /// Upload into the PERMANENT platform set (survives the later switch-off of
+  /// tenant-sourced images).
+  Future<LibraryImage> uploadLibraryImage(
+    Uint8List bytes,
+    String filename, {
+    String? mimeType,
+    String? alt,
+  }) {
+    final form = FormData.fromMap({
+      'file': MultipartFile.fromBytes(
+        bytes,
+        filename: filename,
+        contentType: mimeType != null ? DioMediaType.parse(mimeType) : null,
+      ),
+      if (alt != null && alt.isNotEmpty) 'alt': alt,
+    });
+    return _api.post<LibraryImage>(
+      '/system/image-library',
+      body: form,
+      parse: (d) => LibraryImage.fromJson(d as Map<String, dynamic>),
+    );
+  }
+
+  /// Platform uploads only — tenant images belong to their store.
+  Future<void> deleteLibraryImage(String id) =>
+      _api.delete('/system/image-library/$id');
+
+  /// Server-side COPY + assign: the object is copied into the store's own
+  /// media library and the product points at its copy (a direct cross-store
+  /// URL would break when the source store deletes that media). Returns the
+  /// product's new image URL.
+  Future<String> assignProductImage({
+    required String tenantId,
+    required String productId,
+    required LibraryImage image,
+  }) =>
+      _api.post<String>(
+        '/system/tenants/$tenantId/products/$productId/image',
+        body: {
+          'source': image.tenantId == null ? 'PLATFORM' : 'TENANT',
+          'mediaId': image.id,
+          if (image.tenantId != null) 'tenantId': image.tenantId,
+        },
+        parse: (d) => ((d as Map<String, dynamic>)['url'] ?? '').toString(),
+      );
+
+  /// One store's products via the per-request acting header (no console
+  /// retarget). The /products envelope hands `data` (the list) to parse.
+  Future<List<Product>> storeProducts(String tenantId, {int limit = 500}) =>
+      _api.get<List<Product>>(
+        '/products',
+        headers: _acting(tenantId),
+        query: {'limit': limit, 'isActive': 'all'},
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(Product.fromJson)
+            .toList(),
+      );
+
   /// Start acting on [tenantId]. The server writes the session row + platform
   /// audit; the actual retargeting is the `x-acting-tenant` header, which
   /// ActingTenantController flips on after this succeeds.
@@ -1426,6 +1501,42 @@ class AgentKey {
         createdBy: asStringOrNull(json['createdBy']),
         lastUsedAt: asDateOrNull(json['lastUsedAt']),
         raw: asStringOrNull(json['raw']),
+      );
+}
+
+/// One row of the platform image library — PLATFORM uploads or a tenant's own
+/// media, distinguished by [tenantId] (null = platform upload).
+class LibraryImage {
+  const LibraryImage({
+    required this.id,
+    required this.url,
+    required this.name,
+    required this.source,
+    this.alt,
+    this.tenantId,
+    this.createdAt,
+  });
+
+  final String id;
+  final String url;
+  final String name;
+  final String? alt;
+
+  /// 'PLATFORM' or the source store's slug.
+  final String source;
+  final String? tenantId;
+  final DateTime? createdAt;
+
+  bool get isPlatform => tenantId == null;
+
+  factory LibraryImage.fromJson(Map<String, dynamic> json) => LibraryImage(
+        id: (json['id'] ?? '').toString(),
+        url: (json['url'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        alt: asStringOrNull(json['alt']),
+        source: (json['source'] ?? 'PLATFORM').toString(),
+        tenantId: asStringOrNull(json['tenantId']),
+        createdAt: asDateOrNull(json['createdAt']),
       );
 }
 

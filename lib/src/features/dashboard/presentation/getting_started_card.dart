@@ -19,6 +19,7 @@ class GettingStartedCard extends ConsumerWidget {
   String? _routeFor(String key) => switch (key) {
         'categories' => '/categories',
         'products' => '/products',
+        'product_photos' => '/products',
         'store_details' => '/settings',
         'logo' => '/settings',
         'receipt' => '/settings/receipt',

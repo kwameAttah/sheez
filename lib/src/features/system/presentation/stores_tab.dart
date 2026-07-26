@@ -10,12 +10,14 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/status_chip.dart';
+import '../../../models/setup_status.dart';
 import '../application/acting_tenant_controller.dart';
 import '../data/system_repository.dart';
 import 'add_store_sheet.dart';
 import 'agent_access_card.dart';
 import 'console_scaffold.dart';
 import 'devices_page.dart';
+import 'product_images_sheet.dart';
 
 /// The console's home: every store on the platform with its billing state —
 /// the cross-tenant subscription overview (chips derive from the SAME pure
@@ -655,7 +657,8 @@ class _StoreRecord extends StatelessWidget {
 
         // ── Onboarding progress — what still stands between this store and
         //    trading (the same checklist the BYA agent works against) ──
-        _SetupCard(tenantId: store.id, onSetBilling: onManage),
+        _SetupCard(
+            tenantId: store.id, storeName: store.name, onSetBilling: onManage),
         const SizedBox(height: 16),
 
         // ── Who they are, and how to reach them ──
@@ -758,9 +761,14 @@ class _StoreRecord extends StatelessWidget {
 /// staff can watch the agent seed the catalog from the console — counts climb
 /// on the categories/products rows as it works. Idle records don't poll.
 class _SetupCard extends ConsumerStatefulWidget {
-  const _SetupCard({required this.tenantId, required this.onSetBilling});
+  const _SetupCard({
+    required this.tenantId,
+    required this.storeName,
+    required this.onSetBilling,
+  });
 
   final String tenantId;
+  final String storeName;
 
   /// Jumps to the Subscription editor (the billing-line item's action).
   final VoidCallback onSetBilling;
@@ -795,7 +803,6 @@ class _SetupCardState extends ConsumerState<_SetupCard> {
   @override
   Widget build(BuildContext context) {
     final tenantId = widget.tenantId;
-    final onSetBilling = widget.onSetBilling;
     final setup = ref.watch(tenantSetupProvider(tenantId));
     final hasActiveAgent =
         (ref.watch(agentKeysProvider(tenantId)).valueOrNull ?? const [])
@@ -857,90 +864,115 @@ class _SetupCardState extends ConsumerState<_SetupCard> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  for (final item in items)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            item.done
-                                ? Icons.check_circle_rounded
-                                : Icons.radio_button_unchecked_rounded,
-                            size: 18,
-                            color: item.done
-                                ? AppColors.success
-                                : AppColors.charcoal400,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        item.label,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: item.done
-                                              ? AppColors.charcoal500
-                                              : AppColors.charcoal900,
-                                        ),
-                                      ),
-                                    ),
-                                    // Live seeding progress while an agent
-                                    // (or anyone) fills the catalog.
-                                    if (item.key == 'products' &&
-                                        s.productCount > 0) ...[
-                                      const SizedBox(width: 6),
-                                      Text('× ${s.productCount}',
-                                          style: AppTypography.mono(
-                                              size: 11.5,
-                                              color: AppColors.charcoal500)),
-                                    ] else if (item.key == 'categories' &&
-                                        s.categoryCount > 0) ...[
-                                      const SizedBox(width: 6),
-                                      Text('× ${s.categoryCount}',
-                                          style: AppTypography.mono(
-                                              size: 11.5,
-                                              color: AppColors.charcoal500)),
-                                    ],
-                                    if (!item.done && item.isRequired) ...[
-                                      const SizedBox(width: 6),
-                                      const StatusChip('Required',
-                                          tone: StatusTone.warning),
-                                    ],
-                                  ],
-                                ),
-                                if (!item.done && item.hint.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 2),
-                                    child: Text(
-                                      item.hint,
-                                      style: const TextStyle(
-                                          fontSize: 11.5,
-                                          color: AppColors.charcoal500),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          if (item.key == 'billing_line' && !item.done)
-                            TextButton(
-                              onPressed: onSetBilling,
-                              child: const Text('Set billing'),
-                            ),
-                        ],
-                      ),
-                    ),
+                  for (final item in items) _itemRow(context, s, item),
                 ],
               );
             },
           ),
         ],
+      ),
+    );
+  }
+
+  /// One checklist row. The catalog rows ("Products added", "Product photos")
+  /// are tappable once products exist — they open the photo-assignment sheet
+  /// backed by the platform image library.
+  Widget _itemRow(BuildContext context, SetupStatus s, SetupItem item) {
+    final isCatalogRow =
+        item.key == 'products' || item.key == 'product_photos';
+    final tappable = isCatalogRow && s.productCount > 0;
+
+    Future<void> openPhotos() async {
+      await showProductImagesSheet(context,
+          tenantId: widget.tenantId, storeName: widget.storeName);
+      ref.invalidate(tenantSetupProvider(widget.tenantId));
+    }
+
+    return InkWell(
+      onTap: tappable ? openPhotos : null,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              item.done
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              size: 18,
+              color: item.done ? AppColors.success : AppColors.charcoal400,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          item.label,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: item.done
+                                ? AppColors.charcoal500
+                                : AppColors.charcoal900,
+                          ),
+                        ),
+                      ),
+                      // Live seeding progress while an agent (or anyone)
+                      // fills the catalog — and photo coverage.
+                      if (item.key == 'products' && s.productCount > 0) ...[
+                        const SizedBox(width: 6),
+                        Text('× ${s.productCount}',
+                            style: AppTypography.mono(
+                                size: 11.5, color: AppColors.charcoal500)),
+                      ] else if (item.key == 'categories' &&
+                          s.categoryCount > 0) ...[
+                        const SizedBox(width: 6),
+                        Text('× ${s.categoryCount}',
+                            style: AppTypography.mono(
+                                size: 11.5, color: AppColors.charcoal500)),
+                      ] else if (item.key == 'product_photos' &&
+                          s.productsWithoutImage > 0) ...[
+                        const SizedBox(width: 6),
+                        Text('× ${s.productsWithoutImage} missing',
+                            style: AppTypography.mono(
+                                size: 11.5, color: AppColors.warning)),
+                      ],
+                      if (!item.done && item.isRequired) ...[
+                        const SizedBox(width: 6),
+                        const StatusChip('Required', tone: StatusTone.warning),
+                      ],
+                    ],
+                  ),
+                  if (!item.done && item.hint.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        item.hint,
+                        style: const TextStyle(
+                            fontSize: 11.5, color: AppColors.charcoal500),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (item.key == 'billing_line' && !item.done)
+              TextButton(
+                onPressed: widget.onSetBilling,
+                child: const Text('Set billing'),
+              ),
+            if (tappable)
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(Icons.chevron_right_rounded,
+                    size: 18, color: AppColors.charcoal400),
+              ),
+          ],
+        ),
       ),
     );
   }
