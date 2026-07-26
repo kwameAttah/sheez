@@ -63,6 +63,11 @@ class AppConfig {
   static String preOrderUrl(String slug, String token, {String? customHost}) =>
       '${_publicBase(customHost)}/p/$slug/$token';
 
+  /// A prospective shop's store-application link (`/apply/:token`). Always on
+  /// the shared goFoodBase host — a lead has no tenant, so there is no custom
+  /// domain to brand it with, and the page is deliberately goFoodBase's.
+  static String applyUrl(String token) => '$publicSiteBaseUrl/apply/$token';
+
   /// Hosts that serve the shared multi-tenant app (not a tenant's own domain).
   static const Set<String> _firstPartyHosts = {
     'gofoodbasev2.web.app',

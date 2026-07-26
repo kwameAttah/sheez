@@ -360,6 +360,13 @@ const _sysLeads = NavDestination(
   selectedIcon: Icons.person_add_alt_1_rounded,
   roles: [UserRole.systemAdmin],
 );
+const _sysLeadForm = NavDestination(
+  label: 'Application form',
+  path: '/system/lead-form',
+  icon: Icons.assignment_outlined,
+  selectedIcon: Icons.assignment_rounded,
+  roles: [UserRole.systemAdmin],
+);
 const _sysStaff = NavDestination(
   label: 'Staff',
   path: '/system/staff',
@@ -464,9 +471,14 @@ const _sysDevices = NavDestination(
 /// (impersonation) session temporarily swaps in the full tenant menu; the
 /// tenant menu's own Admin → System item is the way back.
 const platformOnlyGroups = <NavGroup>[
-  NavGroup(
-      label: 'Console',
-      destinations: [_sysStores, _sysLeads, _sysStaff, _sysSupport, _sysAudit]),
+  NavGroup(label: 'Console', destinations: [
+    _sysStores,
+    _sysLeads,
+    _sysLeadForm,
+    _sysStaff,
+    _sysSupport,
+    _sysAudit,
+  ]),
   NavGroup(
     label: 'Platform setup',
     destinations: [_sysProviders, _sysWhatsapp, _sysReceipt, _sysMediaLibrary],
@@ -491,6 +503,7 @@ const platformOnlyGroups = <NavGroup>[
 const kConsoleSectionByPath = <String, String>{
   '/system/stores': 'stores',
   '/system/leads': 'leads',
+  '/system/lead-form': 'leads',
   '/system/staff': 'staff',
   '/system/support': 'support',
   '/system/audit': 'audit',

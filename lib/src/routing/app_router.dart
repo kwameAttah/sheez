@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/config/app_config.dart';
+import '../features/apply/presentation/apply_page.dart';
 import '../features/auth/application/auth_controller.dart';
 import '../features/system/application/acting_tenant_controller.dart';
 import '../models/enums.dart';
@@ -77,6 +78,7 @@ import '../features/system/presentation/branches_page.dart';
 import '../features/system/presentation/custom_domain_page.dart';
 import '../features/system/presentation/devices_page.dart';
 import '../features/system/presentation/feature_flags_page.dart';
+import '../features/system/presentation/lead_form_page.dart';
 import '../features/system/presentation/leads_page.dart';
 import '../features/system/presentation/media_library_page.dart';
 import '../features/system/presentation/payouts_page.dart';
@@ -117,6 +119,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // Trailing slash is deliberate so it never matches /products, /pos,
       // /pre-orders, /public-links, /payments, etc.
       if (loc.startsWith('/p/')) return null;
+      // Store application (/apply/:token) — public, and must render for a
+      // signed-in user too: platform staff open a prospect's link to check what
+      // the shop actually sees.
+      if (loc.startsWith('/apply/')) return null;
       final onRoot = loc == '/';
 
       final auth = ref.read(authControllerProvider);
@@ -210,6 +216,13 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           trackCode: state.uri.queryParameters['track'],
           payRef: state.uri.queryParameters['payref'],
         ),
+      ),
+      // Store application page — the link we send a prospective shop so they
+      // fill in their own details, then watch the onboarding status. No auth;
+      // the unguessable token addresses exactly one application.
+      GoRoute(
+        path: '/apply/:token',
+        builder: (_, state) => ApplyPage(token: state.pathParameters['token']!),
       ),
       GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
       GoRoute(
@@ -507,6 +520,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/system/leads',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: LeadsPage())),
+          GoRoute(
+              path: '/system/lead-form',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: LeadFormPage())),
           GoRoute(
               path: '/system/staff',
               pageBuilder: (_, __) =>

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/providers.dart';
@@ -36,6 +37,12 @@ class _SignupDialogState extends ConsumerState<_SignupDialog> {
   bool _submitted = false;
   String? _error;
 
+  /// The application link minted for this prospect. The popup only asks four
+  /// questions; the rest of what we need to open their shop lives on
+  /// `/apply/{token}`, and handing it over here is what turns a name on a list
+  /// into a completed application.
+  String? _token;
+
   @override
   void dispose() {
     _name.dispose();
@@ -51,7 +58,7 @@ class _SignupDialogState extends ConsumerState<_SignupDialog> {
       _error = null;
     });
     try {
-      await ref.read(apiClientProvider).post<void>(
+      final token = await ref.read(apiClientProvider).post<String?>(
         '/signup',
         body: {
           'name': _name.text.trim(),
@@ -59,9 +66,14 @@ class _SignupDialogState extends ConsumerState<_SignupDialog> {
           'phone': _phone.text.trim(),
           'businessType': _type,
         },
-        parse: (_) {},
+        parse: (d) => (d as Map<String, dynamic>?)?['token']?.toString(),
       );
-      if (mounted) setState(() => _submitted = true);
+      if (mounted) {
+        setState(() {
+          _token = token;
+          _submitted = true;
+        });
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -199,6 +211,7 @@ class _SignupDialogState extends ConsumerState<_SignupDialog> {
   Widget _success() {
     final firstName = _name.text.trim().split(' ').first;
     final company = _company.text.trim();
+    final token = _token;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Column(
@@ -229,11 +242,41 @@ class _SignupDialogState extends ConsumerState<_SignupDialog> {
               height: 1.5,
             ),
           ),
-          const SizedBox(height: 28),
-          OutlinedButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
+          if (token != null && token.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            const Divider(color: AppColors.cream300),
+            const SizedBox(height: 16),
+            const Text(
+              'Want to skip the back-and-forth? Fill in the rest of your shop\'s '
+              'details now — it takes about 3 minutes, and you can follow your '
+              'progress on the same page.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: AppColors.charcoal600, fontSize: 13.5, height: 1.5),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 48,
+              child: ElevatedButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  context.go('/apply/$token');
+                },
+                child: const Text('Complete my details'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Maybe later'),
+            ),
+          ] else ...[
+            const SizedBox(height: 28),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+          ],
         ],
       ),
     );

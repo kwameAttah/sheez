@@ -15,12 +15,15 @@ import '../data/system_repository.dart';
 /// password (shown once, first login forces a change) and deliberately writes
 /// NO billing line — the result step points staff at the Subscription tab.
 ///
-/// [initialName]/[initialOwnerName]/[initialPhone]/[leadId] pre-fill the form
-/// from a landing-page lead ("Convert to store" on the Leads page).
+/// The `initial*`/[leadId] arguments pre-fill the form from a lead ("Create
+/// the store" on a lead). A lead that completed the application form supplies
+/// the owner's email too, which is the one field that used to force staff to
+/// go hunting — with it filled, creating the store is a straight confirm.
 Future<void> showAddStoreSheet(
   BuildContext context, {
   String? initialName,
   String? initialOwnerName,
+  String? initialOwnerEmail,
   String? initialPhone,
   String? leadId,
 }) {
@@ -34,6 +37,7 @@ Future<void> showAddStoreSheet(
     builder: (_) => _AddStoreSheet(
       initialName: initialName,
       initialOwnerName: initialOwnerName,
+      initialOwnerEmail: initialOwnerEmail,
       initialPhone: initialPhone,
       leadId: leadId,
     ),
@@ -115,12 +119,14 @@ class _AddStoreSheet extends ConsumerStatefulWidget {
   const _AddStoreSheet({
     this.initialName,
     this.initialOwnerName,
+    this.initialOwnerEmail,
     this.initialPhone,
     this.leadId,
   });
 
   final String? initialName;
   final String? initialOwnerName;
+  final String? initialOwnerEmail;
   final String? initialPhone;
   final String? leadId;
 
@@ -139,7 +145,8 @@ class _AddStoreSheetState extends ConsumerState<_AddStoreSheet> {
       TextEditingController(text: _slugify(widget.initialName ?? ''));
   late final TextEditingController _ownerName =
       TextEditingController(text: widget.initialOwnerName ?? '');
-  final TextEditingController _ownerEmail = TextEditingController();
+  late final TextEditingController _ownerEmail =
+      TextEditingController(text: widget.initialOwnerEmail ?? '');
   late final TextEditingController _ownerPhone =
       TextEditingController(text: widget.initialPhone ?? '');
 
