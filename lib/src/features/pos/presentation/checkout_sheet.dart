@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/status_chip.dart';
+import '../../../models/delivery.dart';
 import '../../../models/enums.dart';
 import '../../../models/sale.dart';
 import '../../../models/store_settings.dart';
@@ -15,7 +18,9 @@ import '../../offline/application/sync_controller.dart';
 import '../../sales/data/sales_repository.dart';
 import '../../settings/data/settings_repository.dart';
 import '../application/cart_controller.dart';
+import '../data/online_orders_repository.dart';
 import '../data/pos_repository.dart';
+import 'fulfillment_picker.dart';
 import 'receipt_document.dart';
 
 /// One editable line of a split payment (method + amount field).
@@ -29,9 +34,30 @@ class _SplitLine {
 
 /// Payment capture: choose a method, (for cash) enter tender to compute change,
 /// or split across methods, then create the sale via `/pos/sales`.
+///
+/// The same sheet closes an ONLINE order the cashier accepted into the register
+/// ([onlineOrder]): identical payment capture, but it settles the source order
+/// (`/pos/online-orders/:id/settle`) instead of creating a standalone sale — the
+/// only path that links the sale to the order, so revenue is counted once and
+/// stock moves once.
 class CheckoutSheet extends ConsumerStatefulWidget {
-  const CheckoutSheet({super.key, required this.total});
+  const CheckoutSheet({
+    super.key,
+    required this.total,
+    this.onlineOrder,
+    this.alreadyPaid = 0,
+  });
+
+  /// Full total of the sale (goods + the order's tax/delivery fee for an online
+  /// order; the plain cart subtotal for a walk-in).
   final double total;
+
+  /// The online order being settled, when this tab came from one.
+  final DeliveryOrder? onlineOrder;
+
+  /// Already collected online — credited against [total], so the cashier only
+  /// takes the balance.
+  final double alreadyPaid;
 
   @override
   ConsumerState<CheckoutSheet> createState() => _CheckoutSheetState();
@@ -50,9 +76,28 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   Map<String, dynamic>? _appliedCoupon;
   String? _couponError;
 
+  // Online-order settlement: how it leaves the counter. Pre-filled with what the
+  // customer chose, and only editable when the kitchen display is off (with a
+  // KDS in the loop the order's own type stands).
+  late OrderType _fulfillment;
+  String? _tableId;
+
   // Split payment across multiple methods.
   bool _splitMode = false;
   final List<_SplitLine> _split = [];
+
+  DeliveryOrder? get _order => widget.onlineOrder;
+  bool get _isOnlineOrder => _order != null;
+
+  /// What the cashier collects now: the total less anything already paid online.
+  double get _amountDue {
+    final due = widget.total - widget.alreadyPaid;
+    return due < 0 ? 0 : due;
+  }
+
+  /// Prepaid order, nothing left to collect — there is no payment to capture, so
+  /// the sheet is just a confirmation.
+  bool get _nothingToCollect => _isOnlineOrder && _amountDue < 0.005;
 
   @override
   void initState() {
@@ -65,7 +110,11 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     // and watch the POS open on Cash forever. Read it here, once, at open.
     _method = ref.read(storeSettingsProvider).valueOrNull?.posDefaultPayment ??
         PaymentMethod.cash;
-    _tendered.text = widget.total.toStringAsFixed(2);
+    _tendered.text = _amountDue.toStringAsFixed(2);
+    _fulfillment = _order?.orderType ?? OrderType.dineIn;
+    // Online orders already know who the customer is — carry the number through
+    // so the SMS receipt on the success dialog is one tap.
+    _custPhone.text = _order?.customer?.phone?.trim() ?? '';
   }
 
   @override
@@ -81,13 +130,13 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   }
 
   double get _amountPaid =>
-      Formatters.parseMoney(_tendered.text) ?? widget.total;
+      Formatters.parseMoney(_tendered.text) ?? _amountDue;
   double get _change =>
-      _method == PaymentMethod.cash ? (_amountPaid - widget.total) : 0;
+      _method == PaymentMethod.cash ? (_amountPaid - _amountDue) : 0;
 
   // ---- split payment ----
   double get _splitPaid => _split.fold(0.0, (s, l) => s + l.amount);
-  double get _splitRemaining => widget.total - _splitPaid;
+  double get _splitRemaining => _amountDue - _splitPaid;
   bool get _splitBalanced => _splitRemaining.abs() < 0.005;
 
   PaymentMethod get _secondMethod => PaymentMethod.values
@@ -123,7 +172,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     for (var j = 0; j < _split.length; j++) {
       if (j != i) others += _split[j].amount;
     }
-    final rem = widget.total - others;
+    final rem = _amountDue - others;
     setState(() =>
         _split[i].controller.text = (rem > 0 ? rem : 0).toStringAsFixed(2));
   }
@@ -226,7 +275,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       final cart = ref.read(cartControllerProvider);
       final coupon = await ref.read(couponsRepositoryProvider).validateCoupon(
             code: code,
-            cartSubtotal: widget.total,
+            cartSubtotal: cart.subtotal,
             cartItemCount: cart.lines.length,
             cartProductIds: cart.lines.map((l) => l.product.id).toList(),
             cartCategoryIds: cart.lines
@@ -270,7 +319,10 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   Future<void> _charge() async {
     final online = ref.read(syncControllerProvider).isOnline;
 
-    if (_splitMode) {
+    if (_nothingToCollect) {
+      // Prepaid and unedited (or edited downward and already covered): there is
+      // no money to take, so skip every tender check.
+    } else if (_splitMode) {
       if (_split.any((l) => l.amount <= 0)) {
         setState(() =>
             _error = 'Each payment line needs an amount greater than zero.');
@@ -287,8 +339,13 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
             _error = 'Split payments require an internet connection.');
         return;
       }
-    } else if (_method == PaymentMethod.cash && _amountPaid < widget.total) {
+    } else if (_method == PaymentMethod.cash && _amountPaid < _amountDue) {
       setState(() => _error = 'Amount tendered is less than the total.');
+      return;
+    }
+
+    if (_isOnlineOrder) {
+      await _settleOnlineOrder(isOnline: online);
       return;
     }
 
@@ -351,6 +408,86 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     }
   }
 
+  /// Close an accepted online order through the register.
+  ///
+  /// The sale is created BY the settle endpoint rather than by `/pos/sales`:
+  /// that is the only path that links it to the source order (`settledSaleId`),
+  /// which is what keeps revenue counted once, stock decremented once and the
+  /// order off the cashier's list and the kitchen board.
+  ///
+  /// An UNTOUCHED order sends no item list at all, so it settles from its own
+  /// stored snapshots at exactly the price the customer was quoted.
+  Future<void> _settleOnlineOrder({required bool isOnline}) async {
+    final order = _order!;
+    final tab = ref.read(cartControllerProvider).activeTab;
+    final totals = OnlineOrderTotals.of(tab);
+
+    if (tab.lines.isEmpty) {
+      setState(() => _error =
+          'This order has no items left. Add something, or remove the order '
+          'from the Online Orders tab.');
+      return;
+    }
+    if (totals.needsRefund) {
+      setState(() => _error =
+          'That is ${Formatters.money(-totals.amountDue)} less than the customer '
+          'already paid. Cancel and refund the order from Delivery Orders instead.');
+      return;
+    }
+    if (!isOnline) {
+      // The offline outbox can only create standalone sales; settling has to
+      // reach the server or the order would stay open and be paid for twice.
+      setState(() =>
+          _error = 'Settling an online order needs an internet connection.');
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    final collecting = !_nothingToCollect;
+    final payments = (collecting && _splitMode)
+        ? [
+            for (final l in _split)
+              SalePaymentInput(method: l.method, amount: l.amount)
+          ]
+        : null;
+    final single = collecting && !_splitMode;
+    final kitchenOn = ref.read(kitchenOrdersEnabledProvider);
+
+    try {
+      final sale = await ref.read(onlineOrdersRepositoryProvider).settle(
+            order.id,
+            items: tab.isEditedFromOnlineOrder
+                ? [
+                    for (final l in tab.lines)
+                      SettleItemInput(
+                          productId: l.product.id, quantity: l.quantity)
+                  ]
+                : null,
+            payments: payments,
+            paymentMethod: single ? _method : null,
+            // Cash carries the TENDER (the server derives change from it);
+            // anything else pays the balance exactly.
+            amountPaid: single
+                ? (_method == PaymentMethod.cash ? _amountPaid : _amountDue)
+                : null,
+            orderType: _fulfillment,
+            tableId: (!kitchenOn && _fulfillment == OrderType.dineIn)
+                ? _tableId
+                : null,
+          );
+      ref.read(onlineOrdersProvider.notifier).refresh();
+      _onComplete(sale, offline: false);
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
   Future<Sale?> _completeOffline(CreateSaleInput input, CartState cart) async {
     final sync = ref.read(syncControllerProvider.notifier);
     final checkout = sync.checkout();
@@ -366,9 +503,12 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   void _onComplete(Sale sale, {required bool offline}) {
     // Charged order leaves the register: close its tab if others are open
     // (focus moves to the next), otherwise just empty the single tab.
+    //
+    // A settled ONLINE tab is always closed — emptying it would leave a tab
+    // still bound to an order that no longer exists on the list.
     final cartNotifier = ref.read(cartControllerProvider.notifier);
     final cart = ref.read(cartControllerProvider);
-    if (cart.tabs.length > 1) {
+    if (cart.tabs.length > 1 || cart.activeTab.isOnlineOrder) {
       cartNotifier.closeTab(cart.activeTabId);
     } else {
       cartNotifier.clear();
@@ -395,12 +535,67 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     }
   }
 
+  /// Amount block at the top of the sheet. A prepaid online order shows its full
+  /// total and the credit, so the cashier can see WHY they are only collecting
+  /// the balance (or nothing at all).
+  List<Widget> _amountHeader() {
+    if (!_isOnlineOrder || widget.alreadyPaid <= 0) {
+      return [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Amount due', style: AppTypography.display(size: 20)),
+            MoneyText(_isOnlineOrder ? _amountDue : widget.total, size: 24),
+          ],
+        ),
+      ];
+    }
+    return [
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text('Order total',
+              style: TextStyle(color: AppColors.charcoal600)),
+          MoneyText(widget.total, size: 15, weight: FontWeight.w500),
+        ],
+      ),
+      const SizedBox(height: 4),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text('Paid online',
+              style: TextStyle(color: AppColors.charcoal600)),
+          Text(
+            '− ${Formatters.money(widget.alreadyPaid)}',
+            style: AppTypography.mono(
+                size: 15, weight: FontWeight.w600, color: AppColors.sage600),
+          ),
+        ],
+      ),
+      const Divider(height: 20),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text('Amount due', style: AppTypography.display(size: 20)),
+          MoneyText(_amountDue, size: 24),
+        ],
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(storeSettingsProvider).valueOrNull;
-    final showCustomer = settings?.posShowCustomer ?? false;
-    final splitEnabled = settings?.posShowSplitPayment ?? false;
+    // An online order carries the customer it was placed by (the sale keeps that
+    // link server-side), so the walk-in capture fields would only confuse.
+    final showCustomer = (settings?.posShowCustomer ?? false) && !_isOnlineOrder;
+    final splitEnabled =
+        (settings?.posShowSplitPayment ?? false) && !_nothingToCollect;
     final showMethod = settings?.posShowPaymentMethod ?? true;
+    // With no kitchen display in the loop, the cashier is the one deciding how
+    // the order leaves the counter.
+    final showFulfillment =
+        _isOnlineOrder && !ref.watch(kitchenOrdersEnabledProvider);
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -423,14 +618,63 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Amount due', style: AppTypography.display(size: 20)),
-              MoneyText(widget.total, size: 24),
-            ],
-          ),
+          if (_isOnlineOrder) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(_order!.orderNumber,
+                      style: AppTypography.mono(
+                          size: 15, weight: FontWeight.w700)),
+                ),
+                StatusChip(
+                  _order!.isPaid ? 'Paid online' : 'Unpaid',
+                  tone: _order!.isPaid ? StatusTone.success : StatusTone.warning,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          ..._amountHeader(),
           const SizedBox(height: 20),
+          if (showFulfillment) ...[
+            const Text('Fulfillment',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            FulfillmentPicker(
+              value: _fulfillment,
+              onChanged: (v) => setState(() => _fulfillment = v),
+            ),
+            if (_fulfillment == OrderType.dineIn) ...[
+              const SizedBox(height: 12),
+              TablePicker(
+                selectedId: _tableId,
+                onChanged: (id) => setState(() => _tableId = id),
+              ),
+            ],
+            const SizedBox(height: 20),
+          ],
+          if (_nothingToCollect)
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.sage100,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.verified_rounded,
+                      size: 18, color: AppColors.sage600),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Already paid online — nothing to collect. Hand it over '
+                      'and close.',
+                      style: TextStyle(fontSize: 13, color: AppColors.sage600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (splitEnabled)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -444,7 +688,9 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                 ),
               ],
             ),
-          if (_splitMode)
+          if (_nothingToCollect)
+            const SizedBox.shrink()
+          else if (_splitMode)
             ..._splitSection()
           else ...[
             // Hidden when the tenant turns "Show payment method" off — a shop that only
@@ -515,7 +761,13 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
               ),
             ),
           ],
-          if (ref.watch(storeSettingsProvider).valueOrNull?.posShowCoupon ?? false) ...[
+          // Coupons are a walk-in affordance. An online order already went
+          // through coupon validation at checkout and its discount rides along
+          // in the totals — a second code here would have to re-price a sale the
+          // customer may already have paid for.
+          if (!_isOnlineOrder &&
+              (ref.watch(storeSettingsProvider).valueOrNull?.posShowCoupon ??
+                  false)) ...[
             const SizedBox(height: 16),
             Row(
               children: [
@@ -605,7 +857,9 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                       child: CircularProgressIndicator(
                           strokeWidth: 2.4, color: Colors.white),
                     )
-                  : Text('Complete sale · ${Formatters.money(widget.total)}'),
+                  : Text(_nothingToCollect
+                      ? 'Complete & close'
+                      : 'Complete sale · ${Formatters.money(_isOnlineOrder ? _amountDue : widget.total)}'),
             ),
           ),
         ],

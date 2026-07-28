@@ -10,6 +10,20 @@ import '../../../models/sale.dart';
 import '../../settings/data/settings_repository.dart';
 import '../application/online_order_alert_controller.dart';
 import '../application/online_order_sounds.dart';
+import 'pos_repository.dart';
+
+/// One line of a cashier-edited online order. Quantity only — the server owns
+/// pricing (see [OnlineOrdersRepository.settle]).
+class SettleItemInput {
+  const SettleItemInput({required this.productId, required this.quantity});
+  final String productId;
+  final int quantity;
+
+  Map<String, dynamic> toJson() => {
+        'productId': productId,
+        'quantity': quantity,
+      };
+}
 
 /// Public/online orders the cashier handles from the POS "Online Orders" tab.
 ///
@@ -28,21 +42,37 @@ class OnlineOrdersRepository {
             .toList(),
       );
 
-  /// Take payment for an unpaid online order and convert it into a sale. The
-  /// server copies the order's line items verbatim, decrements stock once, and
-  /// closes the source order. Returns the created [Sale] (for the receipt).
+  /// Take payment for an online order and convert it into a sale. The server
+  /// decrements stock once, links the sale to the order (so revenue is counted
+  /// once) and closes it. Returns the created [Sale] (for the receipt).
+  ///
+  /// [items] is the cashier's EDITED line-up, sent only when the register cart
+  /// no longer matches what the customer ordered. Omitting it settles the order
+  /// verbatim from its own stored snapshots — exact quoted totals, no re-pricing.
+  /// The server prices any edited line itself (quoted price for a product that
+  /// was on the order, live catalog price for one added at the counter), so no
+  /// price ever travels from this client.
+  ///
+  /// For a prepaid order the server credits what was already paid, and
+  /// [paymentMethod]/[amountPaid]/[payments] cover only the BALANCE — all of
+  /// which may be omitted when nothing is left to collect.
   Future<Sale> settle(
     String id, {
-    required PaymentMethod paymentMethod,
-    required double amountPaid,
+    PaymentMethod? paymentMethod,
+    double? amountPaid,
+    List<SalePaymentInput>? payments,
+    List<SettleItemInput>? items,
     OrderType? orderType,
     String? tableId,
   }) =>
       _api.post<Sale>(
         '/pos/online-orders/$id/settle',
         body: {
-          'paymentMethod': paymentMethod.wire,
-          'amountPaid': amountPaid,
+          if (paymentMethod != null) 'paymentMethod': paymentMethod.wire,
+          if (amountPaid != null) 'amountPaid': amountPaid,
+          if (payments != null && payments.isNotEmpty)
+            'payments': [for (final p in payments) p.toJson()],
+          if (items != null) 'items': [for (final i in items) i.toJson()],
           if (orderType != null) 'orderType': orderType.wire,
           if (tableId != null) 'tableId': tableId,
         },

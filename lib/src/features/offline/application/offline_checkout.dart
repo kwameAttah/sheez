@@ -126,7 +126,7 @@ class OfflineCheckout {
           {
             'id': line.product.id,
             'quantity': line.quantity,
-            'unitPrice': line.product.sellingPrice,
+            'unitPrice': line.unitPrice,
             'total': line.lineTotal,
             'productId': line.product.id,
             'productName': line.product.name,

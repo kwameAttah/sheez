@@ -5,8 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/status_chip.dart';
+import '../../../models/delivery.dart';
+import '../../../models/enums.dart';
 import '../../../models/product.dart';
 import '../../../models/session.dart';
 import '../../roles/data/roles_repository.dart';
@@ -222,19 +226,28 @@ class _OrderTabs extends ConsumerWidget {
 
     Future<void> close(PosTab tab) async {
       if (tab.lines.isNotEmpty) {
+        // Nothing has been settled, so closing an online tab simply hands the
+        // order back to the Online Orders list — say so, rather than warning
+        // about discarding something that isn't lost.
+        final isOnline = tab.isOnlineOrder;
         final ok = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Discard order?'),
-            content: Text('${tab.label} has ${tab.itemCount} item(s). Discard it?'),
+            title: Text(isOnline ? 'Put the order back?' : 'Discard order?'),
+            content: Text(isOnline
+                ? '${tab.label} goes back to the Online Orders list. Nothing is '
+                    'charged and any changes you made here are dropped.'
+                : '${tab.label} has ${tab.itemCount} item(s). Discard it?'),
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
                   child: const Text('Cancel')),
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                style: FilledButton.styleFrom(
+                    backgroundColor:
+                        isOnline ? AppColors.brand700 : AppColors.danger),
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Discard'),
+                child: Text(isOnline ? 'Put it back' : 'Discard'),
               ),
             ],
           ),
@@ -563,8 +576,11 @@ class _CartBar extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('${cart.itemCount} items'),
-              const Text('View cart'),
-              MoneyText(cart.subtotal, color: Colors.white, size: 16),
+              Text(cart.activeTab.isOnlineOrder
+                  ? cart.activeTab.label
+                  : 'View cart'),
+              MoneyText(cart.onlineTotals?.total ?? cart.subtotal,
+                  color: Colors.white, size: 16),
             ],
           ),
         ),
@@ -574,6 +590,10 @@ class _CartBar extends ConsumerWidget {
 }
 
 /// The cart panel — line items, quantity steppers, totals, checkout button.
+///
+/// An accepted online order is served from this exact panel: its lines land in
+/// the cart at the prices the customer was quoted, the cashier can adjust them
+/// or add from the grid, and Charge settles the order.
 class CartPanel extends ConsumerWidget {
   const CartPanel({super.key, required this.session});
   final POSSession session;
@@ -582,6 +602,7 @@ class CartPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.watch(cartControllerProvider);
     final notifier = ref.read(cartControllerProvider.notifier);
+    final order = cart.activeOnlineOrder;
 
     return Container(
       color: AppColors.cream50,
@@ -593,6 +614,19 @@ class CartPanel extends ConsumerWidget {
               children: [
                 Text('Current sale', style: AppTypography.display(size: 20)),
                 const Spacer(),
+                // Restoring the customer's own line-up is the undo for an edit
+                // that went wrong — offered as soon as the cart differs.
+                if (order != null && cart.activeTab.isEditedFromOnlineOrder)
+                  TextButton.icon(
+                    // Whatever catalog is already loaded; the order's own line
+                    // snapshots stand in for anything missing, so this never
+                    // waits on the network to undo a mis-tap.
+                    onPressed: () => notifier.resetOnlineOrder(
+                      ref.read(posCatalogProvider).valueOrNull ?? const [],
+                    ),
+                    icon: const Icon(Icons.undo_rounded, size: 18),
+                    label: const Text('Reset'),
+                  ),
                 if (!cart.isEmpty)
                   TextButton.icon(
                     onPressed: notifier.clear,
@@ -602,11 +636,15 @@ class CartPanel extends ConsumerWidget {
               ],
             ),
           ),
+          if (order != null) _OnlineOrderBanner(order: order),
           Expanded(
             child: cart.isEmpty
-                ? const EmptyState(
+                ? EmptyState(
                     title: 'Cart is empty',
-                    message: 'Tap products to add them to the sale.',
+                    message: order == null
+                        ? 'Tap products to add them to the sale.'
+                        : 'Every line was removed. Add products, or tap Reset to '
+                            'put the customer’s order back.',
                     icon: Icons.shopping_cart_outlined,
                   )
                 : ListView.separated(
@@ -624,6 +662,98 @@ class CartPanel extends ConsumerWidget {
                   ),
           ),
           if (!cart.isEmpty) _CartFooter(session: session, cart: cart),
+        ],
+      ),
+    );
+  }
+}
+
+/// Who the online order in the cart belongs to and how it leaves the counter —
+/// the details the cashier needs while serving it, without leaving the register.
+class _OnlineOrderBanner extends StatelessWidget {
+  const _OnlineOrderBanner({required this.order});
+  final DeliveryOrder order;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = (order.customer?.name.trim().isNotEmpty ?? false)
+        ? order.customer!.name.trim()
+        : 'Online customer';
+    final phone = order.customer?.phone?.trim() ?? '';
+    final address = order.deliveryAddress.trim();
+    final note = order.customerNotes?.trim() ?? '';
+    final fulfillment = switch (order.orderType) {
+      OrderType.delivery => (label: 'Delivery', tone: StatusTone.info),
+      OrderType.takeAway => (label: 'Pickup', tone: StatusTone.warning),
+      OrderType.dineIn => (label: 'Dine-in', tone: StatusTone.neutral),
+      null => (label: 'Online', tone: StatusTone.neutral),
+    };
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.cream100,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.cream300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(order.orderNumber,
+                  style: AppTypography.mono(size: 13, weight: FontWeight.w700)),
+              const SizedBox(width: 6),
+              StatusChip(fulfillment.label, tone: fulfillment.tone),
+              const Spacer(),
+              StatusChip(
+                order.isPaid ? 'Paid online' : 'Unpaid',
+                tone: order.isPaid ? StatusTone.success : StatusTone.warning,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            phone.isEmpty ? name : '$name · $phone',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.charcoal800,
+            ),
+          ),
+          // Only a delivery carries a real address (the storefront stores
+          // 'PICKUP' / 'DINE_IN' in that field otherwise).
+          if (order.orderType == OrderType.delivery && address.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              address,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  const TextStyle(fontSize: 12, color: AppColors.charcoal500),
+            ),
+          ],
+          if (note.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.sticky_note_2_outlined,
+                    size: 14, color: AppColors.warning),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    note,
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.charcoal700),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -649,7 +779,10 @@ class _CartLineTile extends StatelessWidget {
                 Text(line.product.name,
                     style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 2),
-                MoneyText(line.product.sellingPrice,
+                // The QUOTED price for a line that came from an online order —
+                // what the customer will actually be charged — not today's
+                // catalog price.
+                MoneyText(line.unitPrice,
                     size: 13, weight: FontWeight.w400, color: AppColors.charcoal500),
               ],
             ),
@@ -705,6 +838,9 @@ class _CartFooter extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // An online order brings its own tax, delivery fee and coupon, so the
+    // register shows the customer's full bill rather than just the goods.
+    final online = cart.onlineTotals;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
@@ -715,13 +851,42 @@ class _CartFooter extends ConsumerWidget {
         top: false,
         child: Column(
           children: [
+            if (online != null) ...[
+              _totalRow('Subtotal', online.subtotal),
+              if (online.couponDiscount > 0)
+                _totalRow('Coupon', -online.couponDiscount,
+                    color: AppColors.sage600),
+              if (online.tax > 0) _totalRow('Tax', online.tax),
+              if (online.deliveryFee > 0)
+                _totalRow('Delivery fee', online.deliveryFee),
+              const Divider(height: 18),
+            ],
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text('Total', style: AppTypography.display(size: 20)),
-                MoneyText(cart.subtotal, size: 22),
+                MoneyText(online?.total ?? cart.subtotal, size: 22),
               ],
             ),
+            if (online != null && online.alreadyPaid > 0) ...[
+              const SizedBox(height: 6),
+              _totalRow('Paid online', -online.alreadyPaid,
+                  color: AppColors.sage600),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(online.needsRefund ? 'Refund due' : 'Amount due',
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  MoneyText(
+                    online.needsRefund ? -online.amountDue : online.amountDue,
+                    size: 18,
+                    color: online.needsRefund
+                        ? AppColors.danger
+                        : AppColors.charcoal900,
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
@@ -734,7 +899,11 @@ class _CartFooter extends ConsumerWidget {
                   shape: const RoundedRectangleBorder(
                     borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
                   ),
-                  builder: (_) => CheckoutSheet(total: cart.subtotal),
+                  builder: (_) => CheckoutSheet(
+                    total: online?.total ?? cart.subtotal,
+                    onlineOrder: cart.activeOnlineOrder,
+                    alreadyPaid: online?.alreadyPaid ?? 0,
+                  ),
                 ),
                 icon: const Icon(Icons.point_of_sale_rounded),
                 label: const Text('Charge'),
@@ -745,4 +914,24 @@ class _CartFooter extends ConsumerWidget {
       ),
     );
   }
+
+  Widget _totalRow(String label, double amount, {Color? color}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 13, color: AppColors.charcoal600)),
+            Text(
+              '${amount < 0 ? '− ' : ''}${Formatters.money(amount.abs())}',
+              style: AppTypography.mono(
+                size: 13,
+                weight: FontWeight.w600,
+                color: color ?? AppColors.charcoal800,
+              ),
+            ),
+          ],
+        ),
+      );
 }

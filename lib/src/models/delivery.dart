@@ -48,14 +48,22 @@ class DeliveryOrderItem {
     required this.quantity,
     required this.unitPrice,
     required this.total,
+    this.productId,
     this.notes,
   });
 
   final String id;
   final String productName;
   final double quantity;
+
+  /// Per-unit price the customer was QUOTED (already includes any modifier
+  /// adjustments). Not necessarily today's catalog price.
   final double unitPrice;
   final double total;
+
+  /// Catalog product this line was ordered from. Null only on non-catalog lines
+  /// (gift packages). Needed to load the order into the POS register cart.
+  final String? productId;
   final String? notes;
 
   factory DeliveryOrderItem.fromJson(Map<String, dynamic> json) =>
@@ -65,6 +73,7 @@ class DeliveryOrderItem {
         quantity: asDouble(json['quantity']),
         unitPrice: asDouble(json['unitPrice']),
         total: asDouble(json['total']),
+        productId: asStringOrNull(json['productId']),
         notes: asStringOrNull(json['notes']),
       );
 }
@@ -85,6 +94,9 @@ class DeliveryOrder {
     required this.items,
     this.kitchenStatus,
     this.tax = 0,
+    this.amountPaid = 0,
+    this.couponCode,
+    this.couponDiscount = 0,
     this.customer,
     this.zoneName,
     this.driver,
@@ -109,6 +121,16 @@ class DeliveryOrder {
   /// (the order was never queued) — `SERVED` once cleared.
   final KitchenStatus? kitchenStatus;
   final double tax;
+
+  /// What the customer has already paid (prepaid online). This is the amount
+  /// CHARGED, so it can exceed [total] when an online processing fee applies —
+  /// see [paidTowardsGoods], which is what the register may credit.
+  final double amountPaid;
+
+  /// Coupon the customer redeemed online. Already spent against this order, so
+  /// the register preserves the discount rather than re-validating it.
+  final String? couponCode;
+  final double couponDiscount;
   final SaleCustomerRef? customer;
   final String? zoneName;
   final NamedRef? driver;
@@ -121,6 +143,26 @@ class DeliveryOrder {
   /// Whether this order has already been paid (e.g. prepaid online via
   /// Paystack) — the cashier only needs to mark it collected, not take payment.
   bool get isPaid => paymentStatus == PaymentStatus.completed;
+
+  /// Whether the cashier can serve this order from the POS register cart.
+  ///
+  /// False for gift orders: their lines are gift PACKAGES with no catalog
+  /// product behind them, so they can't be put in a product-keyed cart (or
+  /// re-priced). Those keep the one-shot settle sheet.
+  bool get isRegisterEditable =>
+      items.isNotEmpty && items.every((i) => (i.productId ?? '').isNotEmpty);
+
+  /// The part of [amountPaid] that paid for GOODS, which is all the register may
+  /// credit against a new total. Capped at [total] because the charge can also
+  /// carry the platform's online processing fee — that is not the shop's money,
+  /// so it must not pay for food added at the counter. Mirrors the server's
+  /// credit in `settleOnlineOrder`. A COMPLETED order that never recorded an
+  /// amount (e.g. marked paid by hand) credits its full total.
+  double get paidTowardsGoods {
+    if (!isPaid) return 0;
+    final paid = amountPaid > 0 ? amountPaid : total;
+    return paid < total ? paid : total;
+  }
 
   factory DeliveryOrder.fromJson(Map<String, dynamic> json) => DeliveryOrder(
     id: json['id'].toString(),
@@ -138,6 +180,9 @@ class DeliveryOrder {
         ? null
         : KitchenStatus.fromWire(json['kitchenStatus'] as String?),
     tax: asDouble(json['tax']),
+    amountPaid: asDouble(json['amountPaid']),
+    couponCode: asStringOrNull(json['couponCode']),
+    couponDiscount: asDouble(json['couponDiscount']),
     items: asMapList(json['items']).map(DeliveryOrderItem.fromJson).toList(),
     customer: json['customer'] is Map<String, dynamic>
         ? SaleCustomerRef.fromJson(json['customer'] as Map<String, dynamic>)

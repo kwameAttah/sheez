@@ -12,13 +12,15 @@ import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/delivery.dart';
 import '../../../models/enums.dart';
+import '../../../models/product.dart';
 import '../../../models/sale.dart';
 import '../../../models/store_settings.dart';
 import '../../settings/data/settings_repository.dart';
-import '../../tables/data/tables_repository.dart';
+import '../application/cart_controller.dart';
 import '../application/online_order_alert_controller.dart';
 import '../data/online_orders_repository.dart';
 import '../data/pos_repository.dart';
+import 'fulfillment_picker.dart';
 import 'receipt_document.dart';
 
 /// Which face of the POS register is showing.
@@ -242,8 +244,51 @@ class _OnlineOrdersViewState extends ConsumerState<OnlineOrdersView> {
 }
 
 String _primaryLabel(DeliveryOrder order, bool kitchenOn) {
+  // Accepting hands the order to the register, where it is served exactly like a
+  // walk-in sale. Gift orders (no catalog products) can't go in the cart and
+  // keep the one-shot settle sheet.
+  if (order.isRegisterEditable) return 'Accept & open in register';
   if (order.isPaid) return 'Mark collected';
   return kitchenOn ? 'Receive payment' : 'Settle & close';
+}
+
+/// Accept an online order into the POS register: load it as its own tab and
+/// switch to the Register view.
+///
+/// The catalog is fetched so the cart gets real products (stock, category,
+/// image) to work with; if that call fails the order still opens, priced from
+/// its own stored snapshots.
+Future<void> _acceptIntoRegister(
+  BuildContext context,
+  WidgetRef ref,
+  DeliveryOrder order,
+) async {
+  // Captured before the await: these are container-scoped, so they stay valid
+  // even if this card scrolls out of the list meanwhile.
+  final cart = ref.read(cartControllerProvider.notifier);
+  final view = ref.read(posViewProvider.notifier);
+  final repo = ref.read(posRepositoryProvider);
+  final messenger = ScaffoldMessenger.of(context);
+
+  List<Product> catalog = const [];
+  try {
+    catalog = await repo.getProducts();
+  } catch (_) {
+    // Degraded/offline catalog — the order's own line snapshots carry it.
+  }
+  cart.openOnlineOrder(order, catalog);
+  view.state = PosView.register;
+  // Without an open session the register shows "open a register" instead of the
+  // cart — say so, rather than sending the cashier to a screen with no sign of
+  // the order they just accepted (it is waiting for them there).
+  final session = ref.read(currentSessionProvider).valueOrNull;
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(session?.isOpen == true
+          ? '${order.orderNumber} is on the register.'
+          : 'Open the register to serve ${order.orderNumber}.'),
+    ),
+  );
 }
 
 /// Badge label + tone for an order's fulfillment intent. `takeAway` reads as
@@ -346,11 +391,15 @@ class _OnlineOrderCard extends ConsumerWidget {
                         width: double.infinity,
                         height: 46,
                         child: FilledButton.icon(
-                          onPressed: () => _openSheet(context),
+                          onPressed: order.isRegisterEditable
+                              ? () => _acceptIntoRegister(context, ref, order)
+                              : () => _openSheet(context),
                           icon: Icon(
-                            order.isPaid
-                                ? Icons.check_circle_outline_rounded
-                                : Icons.payments_outlined,
+                            order.isRegisterEditable
+                                ? Icons.point_of_sale_rounded
+                                : order.isPaid
+                                    ? Icons.check_circle_outline_rounded
+                                    : Icons.payments_outlined,
                             size: 18,
                           ),
                           label: Text(_primaryLabel(order, kitchenOn)),
@@ -537,7 +586,11 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final showFulfillment = !kitchenOn && !order.isPaid;
+    // Everything below the totals — fulfillment, payment capture — belongs to
+    // the legacy one-shot settle path, which now only serves gift orders. A
+    // normal order is accepted into the register and paid for there.
+    final registerFlow = order.isRegisterEditable;
+    final showFulfillment = !registerFlow && !kitchenOn && !order.isPaid;
     final showMethod =
         ref.watch(storeSettingsProvider).valueOrNull?.posShowPaymentMethod ?? true;
     return DraggableScrollableSheet(
@@ -616,49 +669,49 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
             const SizedBox(height: 20),
             Text('Fulfillment', style: AppTypography.display(size: 16)),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: _ChoiceTile(
-                    label: 'Dine-in',
-                    icon: Icons.restaurant_rounded,
-                    selected: _fulfillment == OrderType.dineIn,
-                    onTap: () =>
-                        setState(() => _fulfillment = OrderType.dineIn),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _ChoiceTile(
-                    label: 'Pickup',
-                    icon: Icons.shopping_bag_rounded,
-                    selected: _fulfillment == OrderType.takeAway,
-                    onTap: () =>
-                        setState(() => _fulfillment = OrderType.takeAway),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _ChoiceTile(
-                    label: 'Delivery',
-                    icon: Icons.delivery_dining_rounded,
-                    selected: _fulfillment == OrderType.delivery,
-                    onTap: () =>
-                        setState(() => _fulfillment = OrderType.delivery),
-                  ),
-                ),
-              ],
+            FulfillmentPicker(
+              value: _fulfillment,
+              onChanged: (v) => setState(() => _fulfillment = v),
             ),
             if (_fulfillment == OrderType.dineIn) ...[
               const SizedBox(height: 12),
-              _TablePicker(
+              TablePicker(
                 selectedId: _tableId,
                 onChanged: (id) => setState(() => _tableId = id),
               ),
             ],
           ],
 
-          if (!order.isPaid) ...[
+          if (registerFlow) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.brand50,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.point_of_sale_rounded,
+                      size: 18, color: AppColors.brand700),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      order.isPaid
+                          ? 'Accepting opens it on the register — adjust the '
+                              'order if the customer changes it, then close it '
+                              'out. What they paid online is already credited.'
+                          : 'Accepting opens it on the register — adjust the '
+                              'order if the customer changes it, then take '
+                              'payment exactly like a walk-in sale.',
+                      style: const TextStyle(
+                          fontSize: 13, color: AppColors.brand700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else if (!order.isPaid) ...[
             // Same rule as the register: a shop that only takes one kind of money can
             // hide the picker, and the sale records their default.
             if (showMethod) ...[
@@ -743,9 +796,16 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
           const SizedBox(height: 20),
           SizedBox(
             height: 54,
-            child: FilledButton(
-              onPressed: _submitting ? null : _submit,
-              child: _submitting
+            child: FilledButton.icon(
+              onPressed: _submitting
+                  ? null
+                  : registerFlow
+                      ? () {
+                          Navigator.pop(context);
+                          _acceptIntoRegister(context, ref, order);
+                        }
+                      : _submit,
+              icon: _submitting
                   ? const SizedBox(
                       height: 22,
                       width: 22,
@@ -754,11 +814,21 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
                         color: Colors.white,
                       ),
                     )
-                  : Text(
-                      order.isPaid
-                          ? 'Mark collected & close'
-                          : 'Receive payment & close · ${Formatters.money(order.total)}',
+                  : Icon(
+                      registerFlow
+                          ? Icons.point_of_sale_rounded
+                          : order.isPaid
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.payments_outlined,
+                      size: 18,
                     ),
+              label: Text(
+                registerFlow
+                    ? 'Accept & open in register'
+                    : order.isPaid
+                        ? 'Mark collected & close'
+                        : 'Receive payment & close · ${Formatters.money(order.total)}',
+              ),
             ),
           ),
           // Escape hatch for an unpaid order the customer no longer wants: soft-
@@ -1004,97 +1074,6 @@ class _CallButton extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
       ),
-    );
-  }
-}
-
-class _ChoiceTile extends StatelessWidget {
-  const _ChoiceTile({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = selected ? AppColors.brand700 : AppColors.charcoal600;
-    return Material(
-      color: selected ? AppColors.brand50 : Colors.white,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          height: 56,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? AppColors.brand400 : AppColors.cream300,
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 18, color: fg),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(color: fg, fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TablePicker extends ConsumerWidget {
-  const _TablePicker({required this.selectedId, required this.onChanged});
-  final String? selectedId;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tables = ref.watch(tablesProvider);
-    return tables.maybeWhen(
-      data: (list) {
-        final active = list.where((t) => t.isActive).toList();
-        if (active.isEmpty) return const SizedBox.shrink();
-        return DropdownButtonFormField<String?>(
-          initialValue: selectedId,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Table (optional)',
-            prefixIcon: Icon(Icons.table_restaurant_rounded),
-          ),
-          items: [
-            const DropdownMenuItem<String?>(
-              value: null,
-              child: Text('No table'),
-            ),
-            for (final t in active)
-              DropdownMenuItem<String?>(
-                value: t.id,
-                child: Text(
-                  t.name != null && t.name!.isNotEmpty
-                      ? '${t.number} · ${t.name}'
-                      : 'Table ${t.number}',
-                ),
-              ),
-          ],
-          onChanged: onChanged,
-        );
-      },
-      orElse: () => const SizedBox.shrink(),
     );
   }
 }
