@@ -176,7 +176,16 @@ class _RolesPageState extends ConsumerState<RolesPage> {
       await ref
           .read(rolesRepositoryProvider)
           .setRolePermissions(_role.wire, _selected!);
+      // Re-sync from the server instead of keeping the local set: the server
+      // strips keys this caller isn't allowed to touch, so the page has to show
+      // what was actually persisted. Clearing _loadedFor is what lets the
+      // reloaded list overwrite _selected — without it the page kept showing
+      // the edit until you navigated away, which is why a failed save looked
+      // like it had worked.
+      _loadedFor = '';
       ref.invalidate(rolePermissionsProvider(_role.wire));
+      // An OWNER may edit their own role here, so their nav gating can change.
+      ref.invalidate(myPermissionsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('${_role.label} permissions saved.')));
