@@ -56,6 +56,19 @@ final privateOrderingEntitledProvider = Provider<bool>((ref) {
       );
 });
 
+/// Whether this tenant is entitled to the Abandoned Checkouts recovery board
+/// (online orders the customer never paid for). Mirrors the server
+/// `abandoned_checkouts` platform feature. Defaults to `false` while flags load
+/// / on failure, so the section stays hidden until entitlement is known — the
+/// server 403s the API regardless, this only keeps a dead nav item from
+/// flickering into view.
+final abandonedCheckoutsEntitledProvider = Provider<bool>((ref) {
+  return ref.watch(featureFlagsProvider).maybeWhen(
+        data: (flags) => flags['abandoned_checkouts'] ?? false,
+        orElse: () => false,
+      );
+});
+
 /// Whether this tenant is entitled to Custom Domains (white-label — running the
 /// whole app on the tenant's own host). Mirrors the server `custom_domain`
 /// platform feature (the same key `domainService` gates provisioning on).

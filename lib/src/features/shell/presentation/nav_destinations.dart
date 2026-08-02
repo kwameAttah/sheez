@@ -88,6 +88,13 @@ const _sales = NavDestination(
   selectedIcon: Icons.receipt_long_rounded,
   permission: 'sales.view',
 );
+const _abandonedCheckouts = NavDestination(
+  label: 'Abandoned checkouts',
+  path: '/abandoned-checkouts',
+  icon: Icons.remove_shopping_cart_outlined,
+  selectedIcon: Icons.remove_shopping_cart_rounded,
+  permission: 'abandoned_checkouts.view',
+);
 const _tables = NavDestination(
   label: 'Tables',
   path: '/tables',
@@ -567,7 +574,9 @@ List<NavGroup> filterPlatformGroupsBySections(Set<String>? readable) {
 /// rail and the phone "More" drawer.
 const navGroups = <NavGroup>[
   NavGroup(label: 'Overview', destinations: [_dashboard]),
-  NavGroup(label: 'Sales', destinations: [_pos, _sales, _tables, _delivery]),
+  NavGroup(
+      label: 'Sales',
+      destinations: [_pos, _sales, _tables, _delivery, _abandonedCheckouts]),
   NavGroup(label: 'Kitchen', destinations: [_kds, _kitchen]),
   NavGroup(
     label: 'Catalog',
@@ -628,6 +637,12 @@ const kPreOrdersModulePaths = <String>{
   '/pre-orders/dishes',
   '/pre-orders/settings',
 };
+
+/// Path of the entitlement-gated Abandoned Checkouts module. Hidden from the
+/// nav when the tenant lacks the `abandoned_checkouts` platform feature;
+/// `FeatureModuleGate` covers deep links, and the API is gated server-side
+/// regardless (featureGuard + permission).
+const kAbandonedCheckoutsPaths = <String>{'/abandoned-checkouts'};
 
 /// Default-ON module flags → the nav paths they hide when a System Admin turns
 /// them off for the tenant (System console → Feature flags). The shell folds

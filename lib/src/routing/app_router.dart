@@ -50,6 +50,7 @@ import '../features/roles/presentation/roles_page.dart';
 import '../features/sms/presentation/sms_page.dart';
 import '../features/sms/presentation/campaign_report_page.dart';
 import '../features/users/presentation/users_page.dart';
+import '../features/abandoned_checkouts/presentation/abandoned_checkouts_page.dart';
 import '../features/inventory/presentation/inventory_page.dart';
 import '../features/kds/presentation/kds_page.dart';
 import '../features/kitchen/presentation/kitchen_page.dart';
@@ -268,6 +269,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/categories',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: CategoriesPage())),
+          GoRoute(
+              path: '/abandoned-checkouts',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                    child: FeatureModuleGate(
+                      flagKey: 'abandoned_checkouts',
+                      title: 'Abandoned checkouts',
+                      icon: Icons.remove_shopping_cart_rounded,
+                      child: AbandonedCheckoutsPage(),
+                    ),
+                  )),
           GoRoute(
               path: '/inventory',
               pageBuilder: (_, __) =>

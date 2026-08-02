@@ -101,9 +101,11 @@ class AppShell extends ConsumerWidget {
       final financeEnabled = ref.watch(financeModuleEnabledProvider) &&
           ref.watch(defaultOnFlagProvider('finance_module'));
       final preOrdersEntitled = ref.watch(privateOrderingEntitledProvider);
+      final abandonedEntitled = ref.watch(abandonedCheckoutsEntitledProvider);
       final hiddenPaths = <String>{
         if (!financeEnabled) ...kFinanceModulePaths,
         if (!preOrdersEntitled) ...kPreOrdersModulePaths,
+        if (!abandonedEntitled) ...kAbandonedCheckoutsPaths,
         // Modules a System Admin has switched off for this tenant.
         for (final entry in kFlagModulePaths.entries)
           if (!ref.watch(defaultOnFlagProvider(entry.key))) ...entry.value,
