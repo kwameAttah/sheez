@@ -22,6 +22,29 @@ class DashboardRepository {
         parse: (d) => asMapListDynamic(d).map(SalesChartPoint.fromJson).toList(),
       );
 
+  /// Detail behind the "Today's sales" / "Transactions" cards. Guarded by the
+  /// same `dashboard.sales_today` key as the cards themselves, so any role that
+  /// can see the figure can open what's behind it.
+  Future<DashboardTodayBreakdown> getTodayBreakdown() =>
+      _api.get<DashboardTodayBreakdown>(
+        '/dashboard/today',
+        parse: (d) =>
+            DashboardTodayBreakdown.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Detail behind the "This week" card (`dashboard.sales_trends`).
+  Future<DashboardWeekBreakdown> getWeekBreakdown() =>
+      _api.get<DashboardWeekBreakdown>(
+        '/dashboard/week',
+        parse: (d) => DashboardWeekBreakdown.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Detail behind the "Low stock" card (`dashboard.low_stock`).
+  Future<DashboardLowStock> getLowStock() => _api.get<DashboardLowStock>(
+        '/dashboard/low-stock',
+        parse: (d) => DashboardLowStock.fromJson(d as Map<String, dynamic>),
+      );
+
   Future<List<TopProduct>> getTopProducts({int limit = 5, int days = 30}) =>
       _api.get<List<TopProduct>>(
         '/dashboard/top-products',
@@ -51,6 +74,22 @@ final dashboardStatsProvider = FutureProvider.autoDispose<DashboardStats>(
 
 final topProductsProvider = FutureProvider.autoDispose<List<TopProduct>>(
   (ref) => ref.watch(dashboardRepositoryProvider).getTopProducts(),
+);
+
+// Stat-card drill-downs. autoDispose so each one is fetched when its sheet
+// opens and dropped when it closes — the dashboard itself must stay a single
+// request, and these are the detail nobody has asked for until they tap.
+final todayBreakdownProvider =
+    FutureProvider.autoDispose<DashboardTodayBreakdown>(
+  (ref) => ref.watch(dashboardRepositoryProvider).getTodayBreakdown(),
+);
+
+final weekBreakdownProvider = FutureProvider.autoDispose<DashboardWeekBreakdown>(
+  (ref) => ref.watch(dashboardRepositoryProvider).getWeekBreakdown(),
+);
+
+final lowStockDetailProvider = FutureProvider.autoDispose<DashboardLowStock>(
+  (ref) => ref.watch(dashboardRepositoryProvider).getLowStock(),
 );
 
 /// Fails soft by design: the getting-started card renders nothing while this

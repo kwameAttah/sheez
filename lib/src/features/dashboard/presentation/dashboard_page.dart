@@ -17,6 +17,7 @@ import '../../auth/application/auth_controller.dart';
 import '../../roles/data/roles_repository.dart';
 import '../data/dashboard_repository.dart';
 import 'getting_started_card.dart';
+import 'stat_detail_sheet.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -73,6 +74,10 @@ class _StatsContent extends ConsumerWidget {
     // Each card is gated by its dashboard.* permission. The server also strips
     // the underlying figure from the response, so a withheld value can never be
     // shown as ₵0 even if a card slipped through.
+    //
+    // Every card is tappable and opens the detail behind its figure. Those
+    // drill-down endpoints carry the SAME dashboard.* guard as the card, so a
+    // visible card always opens — see stat_detail_sheet.dart.
     final cards = <Widget>[
       if (perms.can('dashboard.sales_today'))
         StatCard(
@@ -80,6 +85,9 @@ class _StatsContent extends ConsumerWidget {
           value: Formatters.money(stats.todaySales ?? 0),
           icon: Icons.payments_rounded,
           tone: AppColors.brand500,
+          semanticHint: "See today's sales by payment method",
+          onTap: () =>
+              showStatDetailSheet(context, DashboardStatDetail.todaySales),
         ),
       if (perms.can('dashboard.sales_today'))
         StatCard(
@@ -87,6 +95,9 @@ class _StatsContent extends ConsumerWidget {
           value: Formatters.number(stats.todayTransactions ?? 0),
           icon: Icons.receipt_long_rounded,
           tone: AppColors.sage500,
+          semanticHint: "See today's individual sales",
+          onTap: () =>
+              showStatDetailSheet(context, DashboardStatDetail.transactions),
         ),
       if (perms.can('dashboard.sales_trends'))
         StatCard(
@@ -94,6 +105,9 @@ class _StatsContent extends ConsumerWidget {
           value: Formatters.money(stats.weekSales ?? 0),
           icon: Icons.calendar_view_week_rounded,
           tone: AppColors.info,
+          semanticHint: 'See this week day by day',
+          onTap: () =>
+              showStatDetailSheet(context, DashboardStatDetail.thisWeek),
         ),
       if (perms.can('dashboard.low_stock'))
         StatCard(
@@ -101,6 +115,9 @@ class _StatsContent extends ConsumerWidget {
           value: Formatters.number(stats.lowStockCount ?? 0),
           icon: Icons.warning_amber_rounded,
           tone: AppColors.warning,
+          semanticHint: 'See which products are running low',
+          onTap: () =>
+              showStatDetailSheet(context, DashboardStatDetail.lowStock),
         ),
     ];
     return Column(
