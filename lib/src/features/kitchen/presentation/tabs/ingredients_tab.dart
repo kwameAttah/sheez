@@ -91,6 +91,11 @@ class _IngredientsTabState extends ConsumerState<IngredientsTab> {
   /// which is otherwise invisible — this is the only surface for it. Renders
   /// nothing when there's nothing wrong, and stays silent while loading or on
   /// error so a failed side-call never disturbs the inventory list.
+  ///
+  /// The server only returns ingredients that ran short AND are STILL empty, so
+  /// this banner clears the moment stock is received — which is what it tells
+  /// the reader to do. It is an alert, not a log; the 7-day history of what ran
+  /// short lives in the Movements tab.
   Widget _shortfallBanner() {
     final rows = ref.watch(ingredientShortfallsProvider).valueOrNull ??
         const <IngredientShortfall>[];
@@ -120,8 +125,8 @@ class _IngredientsTabState extends ConsumerState<IngredientsTab> {
               children: [
                 Text(
                   rows.length == 1
-                      ? '1 item ran out during sales'
-                      : '${rows.length} items ran out during sales',
+                      ? '1 item ran out during sales and is still empty'
+                      : '${rows.length} items ran out during sales and are still empty',
                   style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -140,7 +145,8 @@ class _IngredientsTabState extends ConsumerState<IngredientsTab> {
                 ),
                 const SizedBox(height: 2),
                 const Text(
-                  'Sales still went through. Receive stock to fix the counts.',
+                  'Sales still went through. Receiving stock clears this — '
+                  'past shortfalls stay in Movements.',
                   style: TextStyle(
                       fontSize: 11, color: AppColors.charcoal500),
                 ),
