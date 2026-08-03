@@ -30,18 +30,22 @@ class CustomersRepository {
   CustomersRepository(this._api);
   final ApiClient _api;
 
+  /// [groupId] narrows the list to one customer group's members.
   Future<Paginated<Customer>> list({
     String? search,
     int page = 1,
     CustomerPeriod period = CustomerPeriod.all,
+    String? groupId,
+    int limit = 25,
   }) =>
       _api.getPaginated(
         '/customers',
         query: {
           if (search != null && search.isNotEmpty) 'search': search,
           if (period != CustomerPeriod.all) 'period': period.apiValue,
+          if (groupId != null) 'groupId': groupId,
           'page': page,
-          'limit': 25,
+          'limit': limit,
         },
         parseItem: Customer.fromJson,
       );
@@ -187,6 +191,11 @@ class CustomersRepository {
           body: {'customerIds': customerIds},
           parse: (d) =>
               ((d as Map<String, dynamic>?)?['added'] as num?)?.toInt() ?? 0);
+
+  /// Drops one customer's [groupId] label. The customer itself is untouched —
+  /// deleting them everywhere is [delete].
+  Future<void> removeCustomerFromGroup(String groupId, String customerId) =>
+      _api.delete('/customer-groups/$groupId/members/$customerId');
 }
 
 final customersRepositoryProvider = Provider<CustomersRepository>(
@@ -224,6 +233,25 @@ final customerTiersProvider = FutureProvider.autoDispose<List<CustomerTier>>(
 
 final customerGroupsProvider = FutureProvider.autoDispose<List<CustomerGroup>>(
   (ref) => ref.watch(customersRepositoryProvider).listGroups(),
+);
+
+/// Search term inside one group's member list, keyed by group id (independent
+/// of the main customer list's search).
+final groupMemberSearchProvider =
+    StateProvider.autoDispose.family<String, String>((ref, groupId) => '');
+
+/// Current page of one group's member list, keyed by group id.
+final groupMemberPageProvider =
+    StateProvider.autoDispose.family<int, String>((ref, groupId) => 1);
+
+/// The customers labelled with one group — the group detail page's list.
+final groupMembersProvider =
+    FutureProvider.autoDispose.family<Paginated<Customer>, String>(
+  (ref, groupId) => ref.watch(customersRepositoryProvider).list(
+        groupId: groupId,
+        search: ref.watch(groupMemberSearchProvider(groupId)),
+        page: ref.watch(groupMemberPageProvider(groupId)),
+      ),
 );
 
 /// Search term for the trash view (independent of the live list's search).

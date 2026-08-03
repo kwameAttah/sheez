@@ -29,6 +29,7 @@ class AbandonedCheckoutsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final board = ref.watch(abandonedCheckoutsProvider);
     final view = ref.watch(abandonedBoardViewProvider);
+    final hideCancelled = ref.watch(abandonedHideCancelledProvider);
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -38,29 +39,45 @@ class AbandonedCheckoutsPage extends ConsumerWidget {
       child: AsyncValueView<AbandonedCheckoutBoard>(
         value: board,
         onRetry: () => ref.invalidate(abandonedCheckoutsProvider),
-        data: (data) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _Header(board: data, view: view),
-            Expanded(
-              child: data.orders.isEmpty
-                  ? const _AllClear()
-                  : view == BoardView.kanban
-                  ? _KanbanBoard(board: data)
-                  : _BoardTable(board: data),
-            ),
-          ],
-        ),
+        data: (data) {
+          final hidden = hideCancelled
+              ? (data.counts[RecoveryStage.cancelled] ?? 0)
+              : 0;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Header(board: data, view: view, hidden: hidden),
+              Expanded(
+                child: data.orders.isEmpty
+                    ? const _AllClear()
+                    // Everything left is hidden: two empty columns would read as
+                    // "no orders", which is the opposite of the truth.
+                    : data.total - hidden == 0
+                    ? _OnlyHidden(count: hidden)
+                    : view == BoardView.kanban
+                    ? _KanbanBoard(board: data, hideCancelled: hideCancelled)
+                    : _BoardTable(board: data, hideCancelled: hideCancelled),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
 class _Header extends ConsumerWidget {
-  const _Header({required this.board, required this.view});
+  const _Header({
+    required this.board,
+    required this.view,
+    required this.hidden,
+  });
 
   final AbandonedCheckoutBoard board;
   final BoardView view;
+
+  /// How many cancelled cards the hide toggle is currently keeping off screen.
+  final int hidden;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -88,6 +105,33 @@ class _Header extends ConsumerWidget {
       style: AppTypography.display(size: 26),
     );
 
+    // Offered once there is something to hide — and kept on screen while the
+    // preference is ON, so it can never become the switch you can't switch back.
+    final cancelled = board.counts[RecoveryStage.cancelled] ?? 0;
+    final hiding = hidden > 0;
+    final hideToggle = (cancelled > 0 || hiding)
+        ? FilterChip(
+            selected: hiding,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            avatar: Icon(
+              hiding
+                  ? Icons.visibility_off_rounded
+                  : Icons.visibility_outlined,
+              size: 16,
+              color: hiding ? AppColors.brand700 : AppColors.charcoal500,
+            ),
+            label: const Text('Hide cancelled'),
+            onSelected: (v) =>
+                ref.read(abandonedHideCancelledProvider.notifier).state = v,
+          )
+        : null;
+
+    // Shown count follows what is actually on screen; the money never does —
+    // `openValue` already excludes written-off orders, so it is the same figure
+    // either way.
+    final shown = board.total - hidden;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
       child: LayoutBuilder(
@@ -95,6 +139,15 @@ class _Header extends ConsumerWidget {
           // On a phone the title and the toggle can't share a line without the
           // title breaking mid-phrase, so stack them instead.
           final narrow = c.maxWidth < 520;
+          final controls = Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (hideToggle != null) hideToggle,
+              toggle,
+            ],
+          );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -104,7 +157,7 @@ class _Header extends ConsumerWidget {
                 Row(
                   children: [
                     Expanded(child: title),
-                    toggle,
+                    controls,
                   ],
                 ),
               const SizedBox(height: 4),
@@ -119,7 +172,7 @@ class _Header extends ConsumerWidget {
                   spacing: 6,
                   children: [
                     Text(
-                      '${board.total} ${board.total == 1 ? 'order' : 'orders'} never paid for ·',
+                      '$shown ${shown == 1 ? 'order' : 'orders'} never paid for ·',
                       style: const TextStyle(color: AppColors.charcoal500),
                     ),
                     MoneyText(board.openValue, size: 14),
@@ -127,11 +180,16 @@ class _Header extends ConsumerWidget {
                       'still worth chasing',
                       style: TextStyle(color: AppColors.charcoal500),
                     ),
+                    if (hiding)
+                      Text(
+                        '· $hidden cancelled hidden',
+                        style: const TextStyle(color: AppColors.charcoal400),
+                      ),
                   ],
                 ),
               if (narrow) ...[
                 const SizedBox(height: 12),
-                Align(alignment: Alignment.centerLeft, child: toggle),
+                Align(alignment: Alignment.centerLeft, child: controls),
               ],
             ],
           );
@@ -156,21 +214,83 @@ class _AllClear extends StatelessWidget {
   }
 }
 
+/// Nothing left to chase — everything on the board is a cancelled card the
+/// cashier chose to hide. Says so, and offers the way back, so the page can't be
+/// mistaken for "no abandoned checkouts".
+class _OnlyHidden extends ConsumerWidget {
+  const _OnlyHidden({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.visibility_off_rounded,
+              size: 40,
+              color: AppColors.charcoal400,
+            ),
+            const SizedBox(height: 12),
+            Text('Nothing left to chase', style: AppTypography.display(size: 20)),
+            const SizedBox(height: 6),
+            Text(
+              count == 1
+                  ? '1 cancelled checkout is hidden.'
+                  : '$count cancelled checkouts are hidden.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.charcoal500),
+            ),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: () => ref
+                  .read(abandonedHideCancelledProvider.notifier)
+                  .state = false,
+              icon: const Icon(Icons.visibility_outlined, size: 18),
+              label: const Text('Show them'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // ───────────────────────────── Kanban ─────────────────────────────
 
 class _KanbanBoard extends StatelessWidget {
-  const _KanbanBoard({required this.board});
+  const _KanbanBoard({required this.board, required this.hideCancelled});
 
   final AbandonedCheckoutBoard board;
+  final bool hideCancelled;
+
+  /// Narrowest a column can get before its cards stop being readable — the
+  /// figure the old fixed "three columns need 820" threshold worked out to, now
+  /// that the column count can change.
+  static const _minColumn = 252.0;
 
   @override
   Widget build(BuildContext context) {
+    // Hiding drops the whole Cancelled column, not just its cards: an empty
+    // column the cashier deliberately silenced is still clutter. Moving a card
+    // there stays available from the card's ⋮ menu.
+    final stages = [
+      for (final s in RecoveryStage.values)
+        if (!(hideCancelled && s == RecoveryStage.cancelled)) s,
+    ];
     return LayoutBuilder(
       builder: (context, c) {
-        // Three columns need real width. Below that, scroll them sideways at a
+        const gap = 12.0;
+        final gaps = gap * (stages.length - 1);
+        final available = c.maxWidth - 40 - gaps;
+        // Columns need real width. Below that, scroll them sideways at a
         // readable width rather than squeezing cards into unreadable slivers.
-        final fits = c.maxWidth >= 820;
-        final columnWidth = fits ? (c.maxWidth - 40 - 24) / 3 : 300.0;
+        final fits = available >= _minColumn * stages.length;
+        final columnWidth = fits ? available / stages.length : 300.0;
         // Vertical scroll on the OUTSIDE: the columns are as tall as their
         // cards, which on a phone is taller than the screen. Nested the other
         // way round the inner scroller would get an unbounded cross axis.
@@ -184,14 +304,14 @@ class _KanbanBoard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (var i = 0; i < RecoveryStage.values.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 12),
+                for (var i = 0; i < stages.length; i++) ...[
+                  if (i > 0) const SizedBox(width: gap),
                   SizedBox(
                     width: columnWidth,
                     child: _KanbanColumn(
-                      stage: RecoveryStage.values[i],
-                      cards: board.inStage(RecoveryStage.values[i]),
-                      count: board.counts[RecoveryStage.values[i]] ?? 0,
+                      stage: stages[i],
+                      cards: board.inStage(stages[i]),
+                      count: board.counts[stages[i]] ?? 0,
                     ),
                   ),
                 ],
@@ -420,12 +540,18 @@ class _CheckoutCard extends ConsumerWidget {
 // ───────────────────────────── Table ─────────────────────────────
 
 class _BoardTable extends ConsumerWidget {
-  const _BoardTable({required this.board});
+  const _BoardTable({required this.board, required this.hideCancelled});
 
   final AbandonedCheckoutBoard board;
+  final bool hideCancelled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final rows = hideCancelled
+        ? board.orders
+              .where((o) => o.stage != RecoveryStage.cancelled)
+              .toList()
+        : board.orders;
     return LayoutBuilder(
       builder: (context, c) {
         // The table needs a BOUNDED width: its rows use Expanded, and a
@@ -471,9 +597,9 @@ class _BoardTable extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    for (var i = 0; i < board.orders.length; i++) ...[
+                    for (var i = 0; i < rows.length; i++) ...[
                       if (i > 0) const Divider(height: 1),
-                      _TableRow(card: board.orders[i]),
+                      _TableRow(card: rows[i]),
                     ],
                   ],
                 ),

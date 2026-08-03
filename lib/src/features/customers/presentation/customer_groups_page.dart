@@ -16,6 +16,10 @@ import '../data/customers_repository.dart';
 /// audiences. Mirrors the SMS `_TemplatesTab` shape (list + FAB + per-row
 /// edit/delete) inside a standalone settings-style page (like Branches).
 ///
+/// Tapping a row opens the group's members
+/// ([CustomerGroupDetailPage] at `/customers/groups/:id`), where customers can
+/// be added to or taken out of the group.
+///
 /// Create / edit / delete are gated on `customers.manage_groups` (the server
 /// enforces it too); the list itself is always shown.
 class CustomerGroupsPage extends ConsumerWidget {
@@ -37,7 +41,7 @@ class CustomerGroupsPage extends ConsumerWidget {
       ),
       floatingActionButton: canManage
           ? FloatingActionButton.extended(
-              onPressed: () => _openEditor(context, ref, null),
+              onPressed: () => openCustomerGroupEditor(context, ref, null),
               icon: const Icon(Icons.add_rounded),
               label: const Text('Group'),
             )
@@ -107,13 +111,14 @@ class _GroupTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final count = group.customerCount;
     return AppCard(
+      onTap: () => context.push('/customers/groups/${group.id}'),
       child: Row(
         children: [
           Container(
             width: 14,
             height: 14,
             decoration: BoxDecoration(
-              color: _parseColor(group.color) ?? AppColors.sage500,
+              color: parseGroupColor(group.color) ?? AppColors.sage500,
               shape: BoxShape.circle,
             ),
           ),
@@ -143,9 +148,9 @@ class _GroupTile extends ConsumerWidget {
           if (canManage) ...[
             const SizedBox(width: 4),
             IconButton(
-              tooltip: 'Edit',
+              tooltip: 'Rename',
               icon: const Icon(Icons.edit_outlined, size: 20),
-              onPressed: () => _openEditor(context, ref, group),
+              onPressed: () => openCustomerGroupEditor(context, ref, group),
             ),
             IconButton(
               tooltip: 'Delete',
@@ -154,13 +159,17 @@ class _GroupTile extends ConsumerWidget {
               onPressed: () => _delete(context, ref),
             ),
           ],
+          const SizedBox(width: 2),
+          const Icon(Icons.chevron_right_rounded,
+              size: 20, color: AppColors.charcoal400),
         ],
       ),
     );
   }
 }
 
-Color? _parseColor(String? hex) {
+/// Parses a group's stored `#rrggbb` colour. Shared with the group detail page.
+Color? parseGroupColor(String? hex) {
   if (hex == null) return null;
   var h = hex.replaceFirst('#', '');
   if (h.length == 6) h = 'FF$h';
@@ -173,8 +182,10 @@ const _palette = [
   '#d9a441', '#8f3d27', '#506141', '#454545',
 ];
 
-/// Create / edit group bottom sheet.
-void _openEditor(BuildContext context, WidgetRef ref, CustomerGroup? existing) {
+/// Create / edit group bottom sheet (name, description, colour). Also opened
+/// from the group detail page's "Rename" action.
+void openCustomerGroupEditor(
+    BuildContext context, WidgetRef ref, CustomerGroup? existing) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -289,7 +300,7 @@ class _GroupEditorState extends ConsumerState<_GroupEditor> {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: _parseColor(hex),
+                        color: parseGroupColor(hex),
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: _color == hex

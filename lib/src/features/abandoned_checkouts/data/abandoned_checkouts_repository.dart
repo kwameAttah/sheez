@@ -60,3 +60,12 @@ enum BoardView { kanban, table }
 
 final abandonedBoardViewProvider =
     StateProvider<BoardView>((_) => BoardView.kanban);
+
+/// Whether to drop written-off checkouts out of sight.
+///
+/// A cancelled card is history, not work: nobody is going to chase it, but it
+/// keeps taking up a column (and, in the table, rows) on the one page a shop
+/// opens to see what still needs a phone call. Hiding is a VIEW preference —
+/// nothing is deleted and the cards come straight back — so it lives here
+/// beside [abandonedBoardViewProvider] and sticks for the session the same way.
+final abandonedHideCancelledProvider = StateProvider<bool>((_) => false);

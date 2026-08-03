@@ -17,6 +17,7 @@ import '../features/categories/presentation/categories_page.dart';
 import '../features/coupons/presentation/coupons_page.dart';
 import '../features/credits/presentation/credits_page.dart';
 import '../features/customers/presentation/customers_page.dart';
+import '../features/customers/presentation/customer_group_detail_page.dart';
 import '../features/customers/presentation/customer_groups_page.dart';
 import '../features/customers/presentation/deleted_customers_page.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
@@ -375,6 +376,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/customers/groups',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: CustomerGroupsPage())),
+          GoRoute(
+              path: '/customers/groups/:id',
+              pageBuilder: (_, state) => NoTransitionPage(
+                  child: CustomerGroupDetailPage(
+                      groupId: state.pathParameters['id']!))),
           GoRoute(
               path: '/customers/deleted',
               pageBuilder: (_, __) =>

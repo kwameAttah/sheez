@@ -86,6 +86,7 @@ Widget _harness(
     'abandoned_checkouts.manage'
   },
   BoardView view = BoardView.kanban,
+  bool hideCancelled = false,
 }) =>
     ProviderScope(
       overrides: [
@@ -93,6 +94,7 @@ Widget _harness(
             .overrideWithValue(Permissions(isAdmin: false, keys: keys)),
         abandonedCheckoutsProvider.overrideWith((_) async => board),
         abandonedBoardViewProvider.overrideWith((_) => view),
+        abandonedHideCancelledProvider.overrideWith((_) => hideCancelled),
       ],
       child: const MaterialApp(home: Scaffold(body: AbandonedCheckoutsPage())),
     );
@@ -230,6 +232,128 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Make this order visible?'), findsOneWidget);
       expect(find.textContaining('Private Orders page'), findsOneWidget);
+    });
+  });
+
+  group('Hiding cancelled', () {
+    testWidgets('drops the whole column, cards and all', (t) async {
+      await _desktop(t);
+      await t.pumpWidget(_harness(threeCards, hideCancelled: true));
+      await t.pumpAndSettle();
+
+      expect(find.text('Cancelled'), findsNothing, reason: 'the column');
+      expect(find.text('#100003'), findsNothing, reason: 'its card');
+      expect(find.text('Yaa Asante'), findsNothing);
+      // The work still on the board is untouched.
+      expect(find.text('New'), findsOneWidget);
+      expect(find.text('Contacted'), findsOneWidget);
+      expect(find.text('#100001'), findsOneWidget);
+      expect(find.text('#100002'), findsOneWidget);
+    });
+
+    testWidgets('the toggle hides them, and the header stays honest',
+        (t) async {
+      await _desktop(t);
+      await t.pumpWidget(_harness(threeCards));
+      await t.pumpAndSettle();
+      expect(find.textContaining('3 orders never paid for'), findsOneWidget);
+
+      await t.tap(find.text('Hide cancelled'));
+      await t.pumpAndSettle();
+
+      // The count follows what is on screen, and says where the rest went —
+      // a page that silently drops rows is a page nobody trusts.
+      expect(find.textContaining('2 orders never paid for'), findsOneWidget);
+      expect(find.textContaining('1 cancelled hidden'), findsOneWidget);
+      expect(find.text('#100003'), findsNothing);
+    });
+
+    testWidgets('never changes the money — a write-off was never chase-able',
+        (t) async {
+      await _desktop(t);
+      await t.pumpWidget(_harness(threeCards, hideCancelled: true));
+      await t.pumpAndSettle();
+
+      // Same ₵350.00 as the un-hidden board: openValue already excludes the
+      // written-off 80. Hiding is a view, never an accounting change.
+      expect(find.text('₵350.00'), findsOneWidget);
+      expect(find.textContaining('still worth chasing'), findsOneWidget);
+    });
+
+    testWidgets('filters the table too', (t) async {
+      await _desktop(t);
+      await t.pumpWidget(
+        _harness(threeCards, view: BoardView.table, hideCancelled: true),
+      );
+      await t.pumpAndSettle();
+
+      expect(find.text('#100001'), findsOneWidget);
+      expect(find.text('#100002'), findsOneWidget);
+      expect(find.text('#100003'), findsNothing);
+    });
+
+    testWidgets('is not offered when there is nothing to hide', (t) async {
+      await _desktop(t);
+      await t.pumpWidget(_harness(
+        _board([_card(number: '#100001', stage: 'NEW')]),
+      ));
+      await t.pumpAndSettle();
+
+      expect(find.text('Hide cancelled'), findsNothing);
+    });
+
+    testWidgets('a board that is entirely hidden says so, and offers the way back',
+        (t) async {
+      await _desktop(t);
+      await t.pumpWidget(_harness(
+        _board([_card(number: '#100003', stage: 'CANCELLED', total: 80)]),
+        hideCancelled: true,
+      ));
+      await t.pumpAndSettle();
+
+      // NOT "Nothing abandoned" — there is something, the cashier hid it.
+      expect(find.text('Nothing abandoned'), findsNothing);
+      expect(find.text('Nothing left to chase'), findsOneWidget);
+      expect(find.textContaining('1 cancelled checkout is hidden'), findsOneWidget);
+
+      await t.tap(find.text('Show them'));
+      await t.pumpAndSettle();
+      expect(find.text('#100003'), findsOneWidget);
+    });
+
+    testWidgets('the extra control still fits a phone header', (t) async {
+      // The header now carries two controls. On a narrow screen they stack
+      // under the title and wrap — an overflow here would paint stripes across
+      // the top of the page.
+      //
+      // Deliberately a fixture with no AUTO-CANCELLED card: that chip's row
+      // overflows a 300px column under the test font (which draws every glyph
+      // as a square of the font size, so a 14-character chip measures ~3× its
+      // real width). That is a measuring artifact of the harness, not this
+      // header, and it would mask what this test is actually watching.
+      await t.binding.setSurfaceSize(const Size(420, 800));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.pumpWidget(_harness(_board([
+        _card(number: '#100001', stage: 'NEW'),
+        _card(number: '#100003', stage: 'CANCELLED', total: 80),
+      ])));
+      await t.pumpAndSettle();
+
+      expect(t.takeException(), isNull);
+      expect(find.text('Hide cancelled'), findsOneWidget);
+      expect(find.text('Board'), findsOneWidget);
+    });
+
+    testWidgets('a card can still be cancelled with the column gone', (t) async {
+      await _desktop(t);
+      await t.pumpWidget(_harness(threeCards, hideCancelled: true));
+      await t.pumpAndSettle();
+
+      // Hiding removes the drag target, so the menu is the only route left —
+      // it has to stay open.
+      await t.tap(find.byIcon(Icons.more_vert_rounded).first);
+      await t.pumpAndSettle();
+      expect(find.text('Move to Cancelled'), findsOneWidget);
     });
   });
 
