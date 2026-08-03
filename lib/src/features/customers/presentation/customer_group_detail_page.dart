@@ -412,7 +412,9 @@ class _MemberTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               MoneyText(customer.totalSpent, size: 14),
-              Text('${customer.totalOrders} orders',
+              Text(
+                  '${customer.totalOrders} '
+                  '${customer.totalOrders == 1 ? 'order' : 'orders'}',
                   style: const TextStyle(
                       fontSize: 11, color: AppColors.charcoal400)),
             ],
