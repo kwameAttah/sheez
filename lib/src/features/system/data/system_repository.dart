@@ -1808,6 +1808,7 @@ class PlatformStaff {
     required this.grants,
     required this.managed,
     this.homeTenantSlug,
+    this.homeIsPlatform = false,
     this.createdAt,
     this.createdBy,
     this.lastLoginAt,
@@ -1823,6 +1824,12 @@ class PlatformStaff {
   /// false = original operator (implicit full access, no registry row yet).
   final bool managed;
   final String? homeTenantSlug;
+
+  /// true = their login lives on the platform's own tenant (where it belongs).
+  /// false = a legacy account still homed inside a customer store, which is why
+  /// "remove access" behaves differently for the two — see [PlatformStaff] use
+  /// in staff_page.dart.
+  final bool homeIsPlatform;
   final DateTime? createdAt;
   final String? createdBy;
   final DateTime? lastLoginAt;
@@ -1848,6 +1855,7 @@ class PlatformStaff {
         grants: parseGrants(json['grants']),
         managed: json['managed'] != false,
         homeTenantSlug: asStringOrNull(json['homeTenantSlug']),
+        homeIsPlatform: json['homeIsPlatform'] == true,
         createdAt: asDateOrNull(json['createdAt']),
         createdBy: asStringOrNull(json['createdBy']),
         lastLoginAt: asDateOrNull(json['lastLoginAt']),

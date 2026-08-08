@@ -230,15 +230,24 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
   }
 
   /// Keep the person, drop platform access.
+  ///
+  /// Two outcomes, decided by where the login lives — a platform account has no
+  /// store to be handed back to, so it is switched off rather than demoted into
+  /// the platform's own tenant. Say which one is about to happen: this is a
+  /// destructive confirm, and it used to promise the store outcome for both.
   Future<void> _revokePlatform(PlatformStaff s) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Remove platform access from ${s.name}?'),
-        content: Text(
-            '${s.email} stops being platform staff immediately (signed out now) '
-            'and becomes a normal admin of ${s.homeTenantSlug ?? 'their store'}. '
-            'The account and its store access stay intact.'),
+        content: Text(s.homeIsPlatform
+            ? '${s.email} stops being platform staff immediately (signed out now) '
+                'and the login is switched off — a platform account has no store '
+                'to fall back to. Their history stays exactly as it is, still '
+                'attributed to them.'
+            : '${s.email} stops being platform staff immediately (signed out now) '
+                'and becomes a normal admin of ${s.homeTenantSlug ?? 'their store'}. '
+                'The account and its store access stay intact.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
