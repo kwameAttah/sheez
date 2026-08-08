@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/enums.dart';
@@ -163,9 +164,34 @@ class _UserTile extends ConsumerWidget {
             const StatusChip('Inactive', tone: StatusTone.danger),
           ],
         ]),
-        subtitle: Text(
-          mbActive ? '${user.email}  ·  ${branchLabel()}' : user.email,
-          overflow: TextOverflow.ellipsis,
+        // Second line answers "is this account still in use?" — the question
+        // behind most visits to this page (a leaver to deactivate, a login
+        // nobody recognises). `lastLoginAt` was already on the API; it was
+        // simply never drawn. "Never signed in" is deliberately distinct from
+        // a stale date: it usually means an invite that was never accepted.
+        isThreeLine: true,
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              mbActive ? '${user.email}  ·  ${branchLabel()}' : user.email,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              user.lastLoginAt == null
+                  ? 'Never signed in'
+                  : 'Last login ${Formatters.smartDate(user.lastLoginAt!)}',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: user.lastLoginAt == null
+                    ? AppColors.charcoal400
+                    : AppColors.charcoal500,
+              ),
+            ),
+          ],
         ),
         trailing: canEdit
             ? IconButton(
