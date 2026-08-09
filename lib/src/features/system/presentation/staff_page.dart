@@ -30,6 +30,7 @@ const kStaffSections = <(String, String)>[
   ('receipt', 'Receipt template'),
   ('media', 'Media library'),
   ('feature_flags', 'Feature flags'),
+  ('marketplace', 'Marketplace'),
   ('subscription', 'Subscription'),
   ('payouts', 'Payouts'),
   ('branches', 'Branches'),

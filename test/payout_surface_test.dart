@@ -58,7 +58,28 @@ Widget _harness(Widget child, UserRole role) => ProviderScope(
       child: MaterialApp(home: child),
     );
 
+/// Pump on a TALL surface, because the page is a `ListView`.
+///
+/// This is not cosmetic. At the default 800x600 test surface a ListView only
+/// builds what fits, and the wallet card alone fills most of it — so the
+/// platform controls further down were never built, and every `findsNothing`
+/// below passed for the wrong reason. The assertion this file exists to make
+/// ("an admin opening the shop's own page must not get the control panel") was
+/// therefore vacuous, and the console test failed for the same reason in
+/// reverse: it looked for a lever that had simply not been laid out yet.
+Future<void> _pump(WidgetTester t, Widget child, UserRole role) async {
+  await t.binding.setSurfaceSize(const Size(1200, 3000));
+  addTearDown(() => t.binding.setSurfaceSize(null));
+  await t.pumpWidget(_harness(child, role));
+  await t.pumpAndSettle();
+}
+
 /// Every control that must never appear on the shop's page.
+///
+/// "Paid out (lifetime)" used to be here and is deliberately gone: the wallet
+/// card now shows the shop its own lifetime total ("Paid to you so far"), which
+/// is the shop's money and its business. What stays platform-only is every
+/// LEVER, plus the staff-only framing of the history list.
 const _platformOnly = [
   'Can this account pay out?',
   'Check transfers',
@@ -68,18 +89,20 @@ const _platformOnly = [
   'Platform fee kept (%)',
   'Minimum payout (GH₵)',
   'Save changes',
-  'Paid out (lifetime)',
+  // Staff see every attempt under "Recent payouts"; the shop sees only what was
+  // actually sent, under "Payout history".
+  'Recent payouts',
 ];
 
 void main() {
   group('/settings/payouts is the shop\'s page — for everyone', () {
     for (final role in [UserRole.systemAdmin, UserRole.owner, UserRole.admin]) {
       testWidgets('shows only balance, account and history for $role', (t) async {
-        await t.pumpWidget(_harness(const PayoutSettingsPage(), role));
-        await t.pumpAndSettle();
+        await _pump(t, const PayoutSettingsPage(), role);
 
-        // The three things the shop needs.
-        expect(find.text('Pending balance'), findsOneWidget);
+        // The three things the shop needs. The balance is the wallet card's
+        // hero, whose label is set in caps by the design.
+        expect(find.text('PENDING BALANCE'), findsOneWidget);
         expect(find.text('GH₵14.70'), findsOneWidget);
         expect(find.text('Payout account'), findsOneWidget);
         expect(find.text('Payout history'), findsOneWidget);
@@ -100,34 +123,40 @@ void main() {
 
   group('System console keeps the levers', () {
     testWidgets('a SYSTEM_ADMIN gets the platform controls there', (t) async {
-      await t.pumpWidget(
-        _harness(
-          const Scaffold(body: PayoutSettingsView(showPlatformControls: true)),
-          UserRole.systemAdmin,
-        ),
+      await _pump(
+        t,
+        const Scaffold(body: PayoutSettingsView(showPlatformControls: true)),
+        UserRole.systemAdmin,
       );
-      await t.pumpAndSettle();
 
       expect(find.text('Can this account pay out?'), findsOneWidget);
       expect(find.text('Enable automatic payouts'), findsOneWidget);
+      expect(find.text('How often to pay out'), findsOneWidget);
+      expect(find.text('Platform fee kept (%)'), findsOneWidget);
       expect(find.text('Save changes'), findsOneWidget);
-      expect(find.text('Paid out (lifetime)'), findsOneWidget);
+      // Staff see every attempt, including the failed ones the shop is not shown.
+      expect(find.text('Recent payouts'), findsOneWidget);
+      expect(find.text('Payout history'), findsNothing);
     });
 
     // Belt and braces: the flag alone must not be enough. If a non-admin ever
     // reached that surface, the levers still must not render — the role check is
     // the second half of the AND.
     testWidgets('the flag alone does not expose levers to a non-admin', (t) async {
-      await t.pumpWidget(
-        _harness(
-          const Scaffold(body: PayoutSettingsView(showPlatformControls: true)),
-          UserRole.owner,
-        ),
+      await _pump(
+        t,
+        const Scaffold(body: PayoutSettingsView(showPlatformControls: true)),
+        UserRole.owner,
       );
-      await t.pumpAndSettle();
 
-      expect(find.text('Can this account pay out?'), findsNothing);
-      expect(find.text('Save changes'), findsNothing);
+      for (final label in _platformOnly) {
+        expect(
+          find.text(label),
+          findsNothing,
+          reason: '"$label" needs BOTH the surface flag and the systemAdmin '
+              'role — the flag alone must never be enough',
+        );
+      }
     });
   });
 }

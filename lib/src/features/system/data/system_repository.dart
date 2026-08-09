@@ -1312,6 +1312,83 @@ class SystemRepository {
     );
   }
 
+  // ---- Marketplace (which stores Asetena may see) ----
+
+  /// Every live store with its publish state — including the unpublished ones,
+  /// because the section's job is to answer "who is NOT on the marketplace?".
+  Future<({List<MarketplaceStore> stores, int publishedCount, int storeCount})>
+      marketplaceStores() => _api.get(
+            '/system/marketplace',
+            parse: (d) {
+              final m = (d as Map<String, dynamic>?) ?? const {};
+              return (
+                stores:
+                    asMapList(m['stores']).map(MarketplaceStore.fromJson).toList(),
+                publishedCount: asInt(m['publishedCount']),
+                storeCount: asInt(m['storeCount']),
+              );
+            },
+          );
+
+  /// One store's listing plus its menu as Asetena sees it (hidden dishes
+  /// included and flagged, so staff can put one back).
+  Future<MarketplaceDetail> marketplaceDetail(String tenantId) =>
+      _api.get<MarketplaceDetail>(
+        '/system/tenants/$tenantId/marketplace',
+        parse: (d) => MarketplaceDetail.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Publish/unpublish, edit the listing, or change what is held back.
+  ///
+  /// Only the keys passed are written, so flipping the toggle cannot clobber
+  /// the listing — but the hidden lists are sent WHOLE: a shorter list is how a
+  /// dish is put back, which is why there is no separate "unhide" call.
+  Future<MarketplaceListing> saveMarketplace(
+    String tenantId, {
+    bool? isDiscoverable,
+    Object? area = _unset,
+    Object? city = _unset,
+    Object? region = _unset,
+    Object? lat = _unset,
+    Object? lng = _unset,
+    Object? deliveryRadiusKm = _unset,
+    List<String>? serviceAreas,
+    Object? prepTimeMins = _unset,
+    Object? deliveryFeePesewas = _unset,
+    Object? minOrderPesewas = _unset,
+    Object? rating = _unset,
+    List<String>? hiddenProductIds,
+    List<String>? hiddenCategoryIds,
+  }) =>
+      _api.put<MarketplaceListing>(
+        '/system/tenants/$tenantId/marketplace',
+        body: {
+          if (isDiscoverable != null) 'isDiscoverable': isDiscoverable,
+          if (area != _unset) 'area': area,
+          if (city != _unset) 'city': city,
+          if (region != _unset) 'region': region,
+          if (lat != _unset) 'lat': lat,
+          if (lng != _unset) 'lng': lng,
+          if (deliveryRadiusKm != _unset) 'deliveryRadiusKm': deliveryRadiusKm,
+          if (serviceAreas != null) 'serviceAreas': serviceAreas,
+          if (prepTimeMins != _unset) 'prepTimeMins': prepTimeMins,
+          if (deliveryFeePesewas != _unset) 'deliveryFeePesewas': deliveryFeePesewas,
+          if (minOrderPesewas != _unset) 'minOrderPesewas': minOrderPesewas,
+          if (rating != _unset) 'rating': rating,
+          if (hiddenProductIds != null) 'hiddenProductIds': hiddenProductIds,
+          if (hiddenCategoryIds != null) 'hiddenCategoryIds': hiddenCategoryIds,
+        },
+        parse: (d) => MarketplaceListing.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Publish or unpublish several stores in one go.
+  Future<int> bulkSetMarketplace(List<String> tenantIds, bool isDiscoverable) =>
+      _api.post<int>(
+        '/system/marketplace/bulk',
+        body: {'tenantIds': tenantIds, 'isDiscoverable': isDiscoverable},
+        parse: (d) => asInt((d as Map<String, dynamic>?)?['updated']),
+      );
+
   /// Platform audit log (top-level, both eras: retired-portal rows and in-app
   /// console rows), newest first.
   Future<({List<PlatformAuditEntry> logs, Pagination pagination})> auditLogs({
@@ -2275,6 +2352,230 @@ class PlatformAuditEntry {
   }
 }
 
+// ===========================================================================
+// MARKETPLACE — which stores Asetena (the WhatsApp ordering agent) may see.
+//
+// A store is not on the marketplace until platform staff publish it: being a
+// GoFoodBase customer means a shop bought a till, not that it agreed to take
+// orders from strangers on WhatsApp. Individual dishes can also be held back
+// without touching the shop's own catalogue — its POS and its own storefront
+// are unaffected either way.
+// ===========================================================================
+
+/// "This field was not passed" — distinct from an explicit `null`, which CLEARS
+/// the field server-side. Without the distinction, saving the publish toggle
+/// would wipe every listing field that happened to be empty in the form.
+const Object _unset = Object();
+
+/// How one store is published to the marketplace. Every field is nullable
+/// because "not filled in" is a real state the console has to show.
+class MarketplaceListing {
+  const MarketplaceListing({
+    required this.isDiscoverable,
+    this.area,
+    this.city,
+    this.region,
+    this.lat,
+    this.lng,
+    this.deliveryRadiusKm,
+    this.serviceAreas = const [],
+    this.prepTimeMins,
+    this.deliveryFeePesewas,
+    this.minOrderPesewas,
+    this.rating,
+    this.hiddenProductIds = const [],
+    this.hiddenCategoryIds = const [],
+    this.updatedAt,
+    this.updatedBy,
+  });
+
+  /// THE gate. False (the default for every store) = Asetena cannot see it.
+  final bool isDiscoverable;
+  final String? area;
+  final String? city;
+  final String? region;
+  final double? lat;
+  final double? lng;
+  final double? deliveryRadiusKm;
+  final List<String> serviceAreas;
+  final int? prepTimeMins;
+
+  /// Integer pesewas — GH₵20.00 is 2000. Never a decimal on the wire.
+  final int? deliveryFeePesewas;
+  final int? minOrderPesewas;
+  final double? rating;
+
+  /// Dishes and whole sections held back from the marketplace.
+  final List<String> hiddenProductIds;
+  final List<String> hiddenCategoryIds;
+  final DateTime? updatedAt;
+  final String? updatedBy;
+
+  /// Asetena ranks and filters by distance. Published without coordinates, a
+  /// store is shown to everyone — including people it cannot deliver to.
+  bool get hasLocation => lat != null && lng != null;
+
+  factory MarketplaceListing.fromJson(Map<String, dynamic> json) =>
+      MarketplaceListing(
+        isDiscoverable: asBool(json['isDiscoverable']),
+        area: asStringOrNull(json['area']),
+        city: asStringOrNull(json['city']),
+        region: asStringOrNull(json['region']),
+        lat: asDoubleOrNull(json['lat']),
+        lng: asDoubleOrNull(json['lng']),
+        deliveryRadiusKm: asDoubleOrNull(json['deliveryRadiusKm']),
+        serviceAreas: (json['serviceAreas'] as List? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        prepTimeMins: asIntOrNull(json['prepTimeMins']),
+        deliveryFeePesewas: asIntOrNull(json['deliveryFeePesewas']),
+        minOrderPesewas: asIntOrNull(json['minOrderPesewas']),
+        rating: asDoubleOrNull(json['rating']),
+        hiddenProductIds: (json['hiddenProductIds'] as List? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        hiddenCategoryIds: (json['hiddenCategoryIds'] as List? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        updatedAt: asDateOrNull(json['updatedAt']),
+        updatedBy: asStringOrNull(json['updatedBy']),
+      );
+}
+
+/// One row of the Marketplace list: a store and how it is published.
+class MarketplaceStore {
+  const MarketplaceStore({
+    required this.tenantId,
+    required this.name,
+    required this.slug,
+    required this.status,
+    required this.listing,
+    required this.needsLocation,
+  });
+
+  final String tenantId;
+  final String name;
+  final String slug;
+  final String status;
+  final MarketplaceListing listing;
+
+  /// Published, but with no coordinates — worth flagging in the list itself.
+  final bool needsLocation;
+
+  factory MarketplaceStore.fromJson(Map<String, dynamic> json) =>
+      MarketplaceStore(
+        tenantId: (json['tenantId'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        slug: (json['slug'] ?? '').toString(),
+        status: (json['status'] ?? '').toString(),
+        listing: MarketplaceListing.fromJson(
+            (json['config'] as Map<String, dynamic>?) ?? const {}),
+        needsLocation: asBool(json['needsLocation']),
+      );
+}
+
+/// One dish as Asetena would see it, plus whether staff have held it back.
+class MarketplaceMenuItem {
+  const MarketplaceMenuItem({
+    required this.id,
+    required this.productId,
+    required this.name,
+    required this.pricePesewas,
+    required this.isAvailable,
+    required this.isHidden,
+    required this.dishTags,
+    this.categoryId,
+    this.categoryName,
+    this.imageUrl,
+  });
+
+  /// The marketplace id, `{tenantId}:{productId}` — what Asetena quotes back.
+  final String id;
+
+  /// The bare product id, which is what the hidden list stores.
+  final String productId;
+  final String name;
+  final int pricePesewas;
+  final bool isAvailable;
+  final bool isHidden;
+
+  /// Generic dish tags ("banku", "jollof") — how a customer's words find this
+  /// item. An untagged item is unreachable, so an empty list is a red flag.
+  final List<String> dishTags;
+  final String? categoryId;
+  final String? categoryName;
+  final String? imageUrl;
+
+  factory MarketplaceMenuItem.fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] ?? '').toString();
+    final sep = id.indexOf(':');
+    return MarketplaceMenuItem(
+      id: id,
+      productId: sep > 0 ? id.substring(sep + 1) : id,
+      name: (json['name'] ?? '').toString(),
+      pricePesewas: asInt(json['pricePesewas']),
+      isAvailable: asBool(json['isAvailable'], true),
+      isHidden: asBool(json['isHidden']),
+      dishTags:
+          (json['dishTags'] as List? ?? const []).map((e) => e.toString()).toList(),
+      categoryId: asStringOrNull(json['categoryId']),
+      categoryName: asStringOrNull(json['categoryName']),
+      imageUrl: asStringOrNull(json['imageUrl']),
+    );
+  }
+}
+
+/// A menu section, with how many marketplace-visible items it holds.
+class MarketplaceCategory {
+  const MarketplaceCategory({
+    required this.id,
+    required this.name,
+    required this.isHidden,
+    required this.itemCount,
+  });
+
+  final String id;
+  final String name;
+  final bool isHidden;
+  final int itemCount;
+
+  factory MarketplaceCategory.fromJson(Map<String, dynamic> json) =>
+      MarketplaceCategory(
+        id: (json['id'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        isHidden: asBool(json['isHidden']),
+        itemCount: asInt(json['itemCount']),
+      );
+}
+
+/// One store's listing plus the menu the per-dish editor renders.
+class MarketplaceDetail {
+  const MarketplaceDetail({
+    required this.tenantId,
+    required this.name,
+    required this.listing,
+    required this.items,
+    required this.categories,
+  });
+
+  final String tenantId;
+  final String name;
+  final MarketplaceListing listing;
+  final List<MarketplaceMenuItem> items;
+  final List<MarketplaceCategory> categories;
+
+  factory MarketplaceDetail.fromJson(Map<String, dynamic> json) =>
+      MarketplaceDetail(
+        tenantId: (json['tenantId'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        listing: MarketplaceListing.fromJson(
+            (json['config'] as Map<String, dynamic>?) ?? const {}),
+        items: asMapList(json['items']).map(MarketplaceMenuItem.fromJson).toList(),
+        categories:
+            asMapList(json['categories']).map(MarketplaceCategory.fromJson).toList(),
+      );
+}
+
 final systemRepositoryProvider = Provider<SystemRepository>(
     (ref) => SystemRepository(ref.watch(apiClientProvider)));
 
@@ -2395,6 +2696,21 @@ final imageLibraryConfigProvider = FutureProvider.autoDispose<bool>(
 /// The staff registry (Console → Staff).
 final platformStaffProvider = FutureProvider.autoDispose<List<PlatformStaff>>(
   (ref) => ref.watch(systemRepositoryProvider).staffList(),
+);
+
+/// Every live store with its marketplace publish state (Console → Marketplace).
+final marketplaceStoresProvider = FutureProvider.autoDispose<
+    ({List<MarketplaceStore> stores, int publishedCount, int storeCount})>(
+  (ref) => ref.watch(systemRepositoryProvider).marketplaceStores(),
+);
+
+/// One store's listing + the menu as Asetena sees it, keyed by tenant id.
+/// Path-scoped (no acting header), so opening a store here never retargets the
+/// console onto it.
+final marketplaceDetailProvider =
+    FutureProvider.autoDispose.family<MarketplaceDetail, String>(
+  (ref, tenantId) =>
+      ref.watch(systemRepositoryProvider).marketplaceDetail(tenantId),
 );
 
 /// Own console grants — drives sidebar gating. NOT autoDispose: the shell

@@ -79,6 +79,7 @@ import '../features/offline/presentation/connection_required_screen.dart';
 import '../features/system/presentation/branches_page.dart';
 import '../features/system/presentation/custom_domain_page.dart';
 import '../features/system/presentation/devices_page.dart';
+import '../features/system/presentation/marketplace_page.dart';
 import '../features/system/presentation/feature_flags_page.dart';
 import '../features/system/presentation/lead_form_page.dart';
 import '../features/system/presentation/leads_page.dart';
@@ -597,6 +598,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/system/devices',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: SystemDevicesPage())),
+          GoRoute(
+              path: '/system/marketplace',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SystemMarketplacePage())),
         ],
       ),
     ],

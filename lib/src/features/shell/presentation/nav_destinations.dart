@@ -483,6 +483,13 @@ const _sysDevices = NavDestination(
   selectedIcon: Icons.devices_other_rounded,
   roles: [UserRole.systemAdmin],
 );
+const _sysMarketplace = NavDestination(
+  label: 'Marketplace',
+  path: '/system/marketplace',
+  icon: Icons.travel_explore_outlined,
+  selectedIcon: Icons.travel_explore_rounded,
+  roles: [UserRole.systemAdmin],
+);
 
 /// The menu a SYSTEM_ADMIN sees while NOT in a support session: platform staff
 /// belong to no store, so the console's sections are the whole map. A support
@@ -500,6 +507,7 @@ const platformOnlyGroups = <NavGroup>[
     label: 'Store management',
     destinations: [
       _sysFlags,
+      _sysMarketplace,
       _sysSubscription,
       _sysPayouts,
       _sysBranches,
@@ -525,6 +533,7 @@ const kConsoleSectionByPath = <String, String>{
   '/system/receipt': 'receipt',
   '/system/media': 'media',
   '/system/feature-flags': 'feature_flags',
+  '/system/marketplace': 'marketplace',
   '/system/subscription': 'subscription',
   '/system/payouts': 'payouts',
   '/system/branches': 'branches',
