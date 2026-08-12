@@ -452,10 +452,30 @@ class PerfSource {
       );
 }
 
+/// One cell of the weekday x hour grid, summed over the whole range.
+class PerfHourCell {
+  const PerfHourCell({required this.weekday, required this.hour, required this.revenue, required this.orders});
+
+  /// 0 = Monday, so the grid reads like the week a shop plans.
+  final int weekday;
+  final int hour;
+  final double revenue;
+  final int orders;
+
+  factory PerfHourCell.fromJson(Map<String, dynamic> j) => PerfHourCell(
+        weekday: asInt(j['weekday']),
+        hour: asInt(j['hour']),
+        revenue: asDouble(j['revenue']),
+        orders: asInt(j['orders']),
+      );
+}
+
 class PerformanceReport {
   const PerformanceReport({
     required this.granularity,
     required this.buckets,
+    required this.days,
+    required this.hourGrid,
     required this.sources,
     required this.revenue,
     required this.orders,
@@ -466,6 +486,14 @@ class PerformanceReport {
   /// hourly | daily | weekly | monthly — decided by the selected period.
   final String granularity;
   final List<PerfBucket> buckets;
+
+  /// Always daily, whatever [granularity] is — the calendar view reads this, so
+  /// a year can be drawn as a calendar without a second request.
+  final List<PerfBucket> days;
+
+  /// weekday x hour across the whole range. "Friday at 7pm" is a fact about a
+  /// restaurant that no single-axis chart can show.
+  final List<PerfHourCell> hourGrid;
   final List<PerfSource> sources;
   final double revenue;
   final int orders;
@@ -477,6 +505,8 @@ class PerformanceReport {
     return PerformanceReport(
       granularity: (j['granularity'] ?? 'daily').toString(),
       buckets: asMapList(j['buckets']).map(PerfBucket.fromJson).toList(),
+      days: asMapList(j['days']).map(PerfBucket.fromJson).toList(),
+      hourGrid: asMapList(j['hourGrid']).map(PerfHourCell.fromJson).toList(),
       sources: asMapList(j['sources']).map(PerfSource.fromJson).toList(),
       revenue: asDouble(t['revenue']),
       orders: asInt(t['orders']),
@@ -647,6 +677,16 @@ final performanceSourceFilterProvider =
 /// different questions — a channel can bring orders without bringing money.
 final performanceMetricProvider =
     StateProvider.autoDispose<String>((ref) => 'revenue');
+
+/// Which shape the Activity block is drawn in: chart | calendar | hours.
+/// Three views of the same numbers, because they answer different questions —
+/// when across the period, which dates, and which hours of which days.
+final performanceViewProvider =
+    StateProvider.autoDispose<String>((ref) => 'chart');
+
+/// Month the calendar view is paged to (null = the last month in range).
+final performanceCalendarMonthProvider =
+    StateProvider.autoDispose<DateTime?>((ref) => null);
 
 /// Month the busiest-days calendar is paged to (null = the last month of the
 /// current report range). Clamped into the range by [monthHeatmapProvider],

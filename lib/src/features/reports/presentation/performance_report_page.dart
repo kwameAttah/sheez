@@ -261,6 +261,7 @@ class _ActivitySection extends ConsumerWidget {
     final perf = ref.watch(performanceProvider);
     final filter = ref.watch(performanceSourceFilterProvider);
     final metric = ref.watch(performanceMetricProvider);
+    final view = ref.watch(performanceViewProvider);
 
     return ReportBlock(
       title: 'Activity',
@@ -275,7 +276,7 @@ class _ActivitySection extends ConsumerWidget {
               ? null
               : p.sources.where((s) => s.id == filter).firstOrNull;
           final buckets = source?.buckets ?? p.buckets;
-          if (buckets.isEmpty) {
+          if (buckets.isEmpty && view == 'chart') {
             return AppCard(
               child: SizedBox(
                 height: 92,
@@ -297,12 +298,12 @@ class _ActivitySection extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        _axisCaption(p.granularity),
-                        style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
-                      ),
+                    _ViewTabs(
+                      value: view,
+                      onChanged: (v) =>
+                          ref.read(performanceViewProvider.notifier).state = v,
                     ),
+                    const Spacer(),
                     _MetricToggle(
                       value: metric,
                       onChanged: (v) =>
@@ -311,6 +312,16 @@ class _ActivitySection extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
+                if (view == 'calendar')
+                  _CalendarView(report: p, metric: metric, source: source)
+                else if (view == 'hours')
+                  _HourGridView(report: p, metric: metric)
+                else ...[
+                Text(
+                  _axisCaption(p.granularity),
+                  style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                ),
+                const SizedBox(height: 10),
                 SizedBox(
                   height: 96,
                   child: LayoutBuilder(
@@ -341,6 +352,7 @@ class _ActivitySection extends ConsumerWidget {
                 ),
                 const SizedBox(height: 6),
                 _AxisLabels(buckets: buckets, granularity: p.granularity),
+                ],
               ],
             ),
           );
@@ -640,6 +652,295 @@ class _SourceRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Chart / Calendar / Hours. Three shapes of the same numbers, because they
+/// answer different questions: when across the period, which dates, and which
+/// hours of which days.
+class _ViewTabs extends StatelessWidget {
+  const _ViewTabs({required this.value, required this.onChanged});
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  static const _tabs = [
+    ('chart', Icons.bar_chart_rounded, 'Chart'),
+    ('calendar', Icons.calendar_month_rounded, 'Calendar'),
+    ('hours', Icons.grid_on_rounded, 'Hours'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (id, icon, label) in _tabs)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Tooltip(
+              message: label,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => onChanged(id),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: value == id ? AppColors.brand50 : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon,
+                      size: 17,
+                      color: value == id ? AppColors.brand700 : AppColors.charcoal400),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Shading for an intensity cell: cream at nothing, full source colour at the
+/// busiest. One ramp, used by both the calendar and the hour grid, so "darker
+/// is busier" means the same thing in both.
+Color _shade(double fraction, Color base) => fraction <= 0
+    ? AppColors.cream100
+    : Color.lerp(AppColors.cream100, base, 0.18 + fraction * 0.82)!;
+
+/// The month calendar, back by request — same information as before, at about a
+/// third of the height. Cells are fixed at 30px rather than square, which is
+/// what made the old one fill the screen: a 6-row month of square cells on a
+/// wide window is 600px of mostly empty tiles.
+class _CalendarView extends ConsumerWidget {
+  const _CalendarView({required this.report, required this.metric, required this.source});
+  final PerformanceReport report;
+  final String metric;
+  final PerfSource? source;
+
+  static const _labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Daily buckets are always sent, so a year can be paged month by month
+    // without another request.
+    final rows = source?.buckets ?? report.days;
+    final byDate = <DateTime, PerfBucket>{};
+    for (final b in rows) {
+      final d = DateTime.tryParse(b.key.length >= 10 ? b.key.substring(0, 10) : b.key);
+      if (d != null) byDate[DateTime(d.year, d.month, d.day)] = b;
+    }
+    if (byDate.isEmpty) {
+      return const SizedBox(
+        height: 90,
+        child: Center(
+          child: Text('Nothing came in during this period.',
+              style: TextStyle(fontSize: 13, color: AppColors.charcoal500)),
+        ),
+      );
+    }
+
+    final dates = byDate.keys.toList()..sort();
+    final first = DateTime(dates.first.year, dates.first.month);
+    final last = DateTime(dates.last.year, dates.last.month);
+    var month = ref.watch(performanceCalendarMonthProvider) ?? last;
+    if (month.isBefore(first)) month = first;
+    if (month.isAfter(last)) month = last;
+
+    double value(PerfBucket b) => metric == 'orders' ? b.orders.toDouble() : b.revenue;
+    final max = byDate.values.fold<double>(0, (m, b) => math.max(m, value(b)));
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    final leading = DateTime(month.year, month.month, 1).weekday - 1; // Mon = 0
+    final base = _sourceColor(source?.id ?? 'pos');
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: month.isAfter(first)
+                  ? () => ref.read(performanceCalendarMonthProvider.notifier).state =
+                      DateTime(month.year, month.month - 1)
+                  : null,
+              icon: const Icon(Icons.chevron_left_rounded, size: 20),
+            ),
+            Expanded(
+              child: Text(DateFormat('MMMM yyyy').format(month),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: month.isBefore(last)
+                  ? () => ref.read(performanceCalendarMonthProvider.notifier).state =
+                      DateTime(month.year, month.month + 1)
+                  : null,
+              icon: const Icon(Icons.chevron_right_rounded, size: 20),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            for (final l in _labels)
+              Expanded(
+                child: Text(l,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 10, color: AppColors.charcoal400)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        for (var week = 0; week < ((leading + daysInMonth) / 7).ceil(); week++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            child: Row(
+              children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Builder(builder: (context) {
+                      final dayNum = week * 7 + i - leading + 1;
+                      if (dayNum < 1 || dayNum > daysInMonth) {
+                        return const SizedBox(height: 30);
+                      }
+                      final date = DateTime(month.year, month.month, dayNum);
+                      final b = byDate[date];
+                      final v = b == null ? 0.0 : value(b);
+                      return Tooltip(
+                        message: b == null
+                            ? '${DateFormat('EEE d MMM').format(date)} · nothing'
+                            : '${DateFormat('EEE d MMM').format(date)} · '
+                                '${metric == 'orders' ? '${b.orders} order${b.orders == 1 ? '' : 's'}' : Formatters.money(b.revenue)}',
+                        child: Container(
+                          height: 30,
+                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                          decoration: BoxDecoration(
+                            color: _shade(max > 0 ? v / max : 0, base),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '$dayNum',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: v > 0 ? FontWeight.w700 : FontWeight.w400,
+                              color: max > 0 && v / max > 0.55
+                                  ? Colors.white
+                                  : AppColors.charcoal600,
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Weekday x hour. The view neither of the others can give: a restaurant's
+/// week has shapes in it — a Friday dinner rush, a dead Monday lunch — and they
+/// only appear when the two axes are crossed.
+class _HourGridView extends StatelessWidget {
+  const _HourGridView({required this.report, required this.metric});
+  final PerformanceReport report;
+  final String metric;
+
+  static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  @override
+  Widget build(BuildContext context) {
+    if (report.hourGrid.isEmpty) {
+      return const SizedBox(
+        height: 90,
+        child: Center(
+          child: Text('Nothing came in during this period.',
+              style: TextStyle(fontSize: 13, color: AppColors.charcoal500)),
+        ),
+      );
+    }
+    double value(PerfHourCell c) => metric == 'orders' ? c.orders.toDouble() : c.revenue;
+    final grid = <int, Map<int, PerfHourCell>>{};
+    var max = 0.0;
+    for (final c in report.hourGrid) {
+      (grid[c.weekday] ??= {})[c.hour] = c;
+      max = math.max(max, value(c));
+    }
+
+    // Only the hours the shop actually trades, so a 24-column grid does not
+    // spend two thirds of its width on the middle of the night.
+    var from = 23, to = 0;
+    for (final c in report.hourGrid) {
+      if (value(c) <= 0) continue;
+      from = math.min(from, c.hour);
+      to = math.max(to, c.hour);
+    }
+    if (from > to) {
+      from = 8;
+      to = 20;
+    }
+    final hours = [for (var h = from; h <= to; h++) h];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Busiest hours of the week',
+            style: const TextStyle(fontSize: 12, color: AppColors.charcoal500)),
+        const SizedBox(height: 10),
+        for (var d = 0; d < 7; d++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 30,
+                  child: Text(_days[d],
+                      style: const TextStyle(fontSize: 10, color: AppColors.charcoal500)),
+                ),
+                for (final h in hours)
+                  Expanded(
+                    child: Builder(builder: (context) {
+                      final c = grid[d]?[h];
+                      final v = c == null ? 0.0 : value(c);
+                      return Tooltip(
+                        message: '${_days[d]} ${h % 12 == 0 ? 12 : h % 12}${h < 12 ? 'am' : 'pm'} · '
+                            '${c == null ? 'nothing' : (metric == 'orders' ? '${c.orders} order${c.orders == 1 ? '' : 's'}' : Formatters.money(c.revenue))}',
+                        child: Container(
+                          height: 18,
+                          margin: const EdgeInsets.symmetric(horizontal: 1),
+                          decoration: BoxDecoration(
+                            color: _shade(max > 0 ? v / max : 0, AppColors.brand600),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            const SizedBox(width: 30),
+            for (final h in hours)
+              Expanded(
+                child: Text(
+                  hours.length <= 14 || h % 2 == 0
+                      ? '${h % 12 == 0 ? 12 : h % 12}${h < 12 ? 'a' : 'p'}'
+                      : '',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: const TextStyle(fontSize: 9, color: AppColors.charcoal400),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
