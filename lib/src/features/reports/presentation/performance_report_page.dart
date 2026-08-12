@@ -708,136 +708,403 @@ Color _shade(double fraction, Color base) => fraction <= 0
     ? AppColors.cream100
     : Color.lerp(AppColors.cream100, base, 0.18 + fraction * 0.82)!;
 
-/// The month calendar, back by request — same information as before, at about a
-/// third of the height. Cells are fixed at 30px rather than square, which is
-/// what made the old one fill the screen: a 6-row month of square cells on a
-/// wide window is 600px of mostly empty tiles.
-class _CalendarView extends ConsumerWidget {
+/// The calendar, in the unit the selected period implies.
+///
+/// A year of 365 day-squares is not a calendar anyone reads, so the grid shows
+/// one step finer than the period and nothing finer: a year in months, a month
+/// in days laid out as weeks, a week in days, a day in hours. That happens to
+/// be exactly the granularity the chart already asked the server for, so the
+/// same `buckets` drive both views and the per-source split of any cell is
+/// already in hand — clicking one costs no request.
+///
+/// Width is capped rather than stretched. A month grid spread across a desktop
+/// is seven columns of whitespace with a number lost in each; held to a
+/// calendar's natural width it reads like a calendar.
+class _CalendarView extends ConsumerStatefulWidget {
   const _CalendarView({required this.report, required this.metric, required this.source});
   final PerformanceReport report;
   final String metric;
   final PerfSource? source;
 
-  static const _labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  @override
+  ConsumerState<_CalendarView> createState() => _CalendarViewState();
+}
+
+class _CalendarViewState extends ConsumerState<_CalendarView> {
+  String? _selected;
+
+  static const _maxWidth = 460.0;
+  static const _dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  double _value(PerfBucket b) =>
+      widget.metric == 'orders' ? b.orders.toDouble() : b.revenue;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Daily buckets are always sent, so a year can be paged month by month
-    // without another request.
-    final rows = source?.buckets ?? report.days;
-    final byDate = <DateTime, PerfBucket>{};
-    for (final b in rows) {
-      final d = DateTime.tryParse(b.key.length >= 10 ? b.key.substring(0, 10) : b.key);
-      if (d != null) byDate[DateTime(d.year, d.month, d.day)] = b;
-    }
-    if (byDate.isEmpty) {
-      return const SizedBox(
-        height: 90,
-        child: Center(
-          child: Text('Nothing came in during this period.',
-              style: TextStyle(fontSize: 13, color: AppColors.charcoal500)),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final p = widget.report;
+    final buckets = widget.source?.buckets ?? p.buckets;
+    final byKey = {for (final b in buckets) b.key: b};
+    final max = buckets.fold<double>(0, (m, b) => math.max(m, _value(b)));
+    final base = _sourceColor(widget.source?.id ?? 'pos');
+
+    final Widget grid;
+    switch (p.granularity) {
+      case 'hourly':
+        grid = _hours(byKey, max, base);
+      case 'monthly':
+        grid = _months(byKey, max, base);
+      default:
+        grid = _days(byKey, max, base);
     }
 
-    final dates = byDate.keys.toList()..sort();
-    final first = DateTime(dates.first.year, dates.first.month);
-    final last = DateTime(dates.last.year, dates.last.month);
-    var month = ref.watch(performanceCalendarMonthProvider) ?? last;
-    if (month.isBefore(first)) month = first;
-    if (month.isAfter(last)) month = last;
-
-    double value(PerfBucket b) => metric == 'orders' ? b.orders.toDouble() : b.revenue;
-    final max = byDate.values.fold<double>(0, (m, b) => math.max(m, value(b)));
-    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
-    final leading = DateTime(month.year, month.month, 1).weekday - 1; // Mon = 0
-    final base = _sourceColor(source?.id ?? 'pos');
-
-    return Column(
-      children: [
-        Row(
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _maxWidth),
+        child: Column(
           children: [
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              onPressed: month.isAfter(first)
-                  ? () => ref.read(performanceCalendarMonthProvider.notifier).state =
-                      DateTime(month.year, month.month - 1)
-                  : null,
-              icon: const Icon(Icons.chevron_left_rounded, size: 20),
-            ),
-            Expanded(
-              child: Text(DateFormat('MMMM yyyy').format(month),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-            ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              onPressed: month.isBefore(last)
-                  ? () => ref.read(performanceCalendarMonthProvider.notifier).state =
-                      DateTime(month.year, month.month + 1)
-                  : null,
-              icon: const Icon(Icons.chevron_right_rounded, size: 20),
+            grid,
+            if (_selected != null) _Detail(
+              bucketKey: _selected!,
+              report: p,
+              metric: widget.metric,
+              granularity: p.granularity,
+              onClose: () => setState(() => _selected = null),
             ),
           ],
         ),
-        const SizedBox(height: 4),
+      ),
+    );
+  }
+
+  /// One cell. Shared by all three layouts so a tap, a shade and a selected
+  /// ring are described once.
+  Widget _cell({
+    required String label,
+    required String? key,
+    required Map<String, PerfBucket> byKey,
+    required double max,
+    required Color base,
+    double height = 30,
+  }) {
+    final b = key == null ? null : byKey[key];
+    final v = b == null ? 0.0 : _value(b);
+    final fraction = max > 0 ? v / max : 0.0;
+    final selected = key != null && key == _selected;
+    return GestureDetector(
+      onTap: key == null ? null : () => setState(() => _selected = selected ? null : key),
+      child: Container(
+        height: height,
+        margin: const EdgeInsets.all(1.5),
+        decoration: BoxDecoration(
+          color: _shade(fraction, base),
+          borderRadius: BorderRadius.circular(5),
+          border: selected ? Border.all(color: AppColors.charcoal900, width: 1.5) : null,
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: v > 0 ? FontWeight.w700 : FontWeight.w400,
+            color: fraction > 0.55 ? Colors.white : AppColors.charcoal600,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A day, in hours. Six columns keeps the block square-ish rather than a
+  /// 24-wide strip nobody can hit with a finger.
+  Widget _hours(Map<String, PerfBucket> byKey, double max, Color base) {
+    final day = byKey.keys.isEmpty ? null : byKey.keys.first.substring(0, 10);
+    return Column(
+      children: [
+        for (var row = 0; row < 4; row++)
+          Row(
+            children: [
+              for (var col = 0; col < 6; col++)
+                Expanded(
+                  child: Builder(builder: (_) {
+                    final h = row * 6 + col;
+                    return _cell(
+                      label: '${h % 12 == 0 ? 12 : h % 12}${h < 12 ? 'a' : 'p'}',
+                      key: day == null ? null : '${day}T${h.toString().padLeft(2, '0')}',
+                      byKey: byKey,
+                      max: max,
+                      base: base,
+                      height: 34,
+                    );
+                  }),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// A year, in months. Four columns, three rows.
+  Widget _months(Map<String, PerfBucket> byKey, double max, Color base) {
+    final year = byKey.keys.isEmpty
+        ? DateTime.now().year
+        : int.tryParse(byKey.keys.first.substring(0, 4)) ?? DateTime.now().year;
+    return Column(
+      children: [
+        for (var row = 0; row < 3; row++)
+          Row(
+            children: [
+              for (var col = 0; col < 4; col++)
+                Expanded(
+                  child: Builder(builder: (_) {
+                    final m = row * 4 + col + 1;
+                    return _cell(
+                      label: DateFormat('MMM').format(DateTime(year, m)),
+                      key: '$year-${m.toString().padLeft(2, '0')}',
+                      byKey: byKey,
+                      max: max,
+                      base: base,
+                      height: 42,
+                    );
+                  }),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// A week or a month, in days — the familiar grid, with each ROW being a week
+  /// and carrying its own total on the right. That is what makes a month
+  /// "show weeks" without giving up the days inside them.
+  Widget _days(Map<String, PerfBucket> byKey, double max, Color base) {
+    final dates = byKey.keys.map(DateTime.tryParse).whereType<DateTime>().toList()..sort();
+    final period = ref.watch(reportPeriodProvider);
+
+    // A week shows its own seven days; anything longer pages by month.
+    late final DateTime firstDay, lastDay;
+    if (period == ReportPeriod.week) {
+      final r = rangeFor(period, ref.watch(reportCustomRangeProvider));
+      firstDay = DateTime(r.start.year, r.start.month, r.start.day);
+      lastDay = firstDay.add(const Duration(days: 6));
+    } else {
+      final anchor = ref.watch(performanceCalendarMonthProvider) ??
+          (dates.isEmpty ? DateTime.now() : dates.last);
+      firstDay = DateTime(anchor.year, anchor.month, 1);
+      lastDay = DateTime(anchor.year, anchor.month + 1, 0);
+    }
+
+    final leading = firstDay.weekday - 1; // Mon = 0
+    final cells = leading + lastDay.difference(firstDay).inDays + 1;
+    final rows = (cells / 7).ceil();
+
+    final first = dates.isEmpty ? firstDay : DateTime(dates.first.year, dates.first.month);
+    final last = dates.isEmpty ? firstDay : DateTime(dates.last.year, dates.last.month);
+    final month = DateTime(firstDay.year, firstDay.month);
+
+    return Column(
+      children: [
+        if (period != ReportPeriod.week)
+          Row(
+            children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: month.isAfter(first)
+                    ? () => ref.read(performanceCalendarMonthProvider.notifier).state =
+                        DateTime(month.year, month.month - 1)
+                    : null,
+                icon: const Icon(Icons.chevron_left_rounded, size: 20),
+              ),
+              Expanded(
+                child: Text(DateFormat('MMMM yyyy').format(month),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: month.isBefore(last)
+                    ? () => ref.read(performanceCalendarMonthProvider.notifier).state =
+                        DateTime(month.year, month.month + 1)
+                    : null,
+                icon: const Icon(Icons.chevron_right_rounded, size: 20),
+              ),
+            ],
+          ),
         Row(
           children: [
-            for (final l in _labels)
+            for (final l in _dayLabels)
               Expanded(
                 child: Text(l,
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 10, color: AppColors.charcoal400)),
               ),
+            const SizedBox(width: 44),
           ],
         ),
-        const SizedBox(height: 4),
-        for (var week = 0; week < ((leading + daysInMonth) / 7).ceil(); week++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 3),
-            child: Row(
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(
-                    child: Builder(builder: (context) {
-                      final dayNum = week * 7 + i - leading + 1;
-                      if (dayNum < 1 || dayNum > daysInMonth) {
-                        return const SizedBox(height: 30);
-                      }
-                      final date = DateTime(month.year, month.month, dayNum);
-                      final b = byDate[date];
-                      final v = b == null ? 0.0 : value(b);
-                      return Tooltip(
-                        message: b == null
-                            ? '${DateFormat('EEE d MMM').format(date)} · nothing'
-                            : '${DateFormat('EEE d MMM').format(date)} · '
-                                '${metric == 'orders' ? '${b.orders} order${b.orders == 1 ? '' : 's'}' : Formatters.money(b.revenue)}',
-                        child: Container(
-                          height: 30,
-                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                          decoration: BoxDecoration(
-                            color: _shade(max > 0 ? v / max : 0, base),
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            '$dayNum',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: v > 0 ? FontWeight.w700 : FontWeight.w400,
-                              color: max > 0 && v / max > 0.55
-                                  ? Colors.white
-                                  : AppColors.charcoal600,
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-              ],
-            ),
+        const SizedBox(height: 2),
+        for (var row = 0; row < rows; row++)
+          Row(
+            children: [
+              for (var col = 0; col < 7; col++)
+                Expanded(
+                  child: Builder(builder: (_) {
+                    final n = row * 7 + col - leading;
+                    final date = firstDay.add(Duration(days: n));
+                    if (n < 0 || date.isAfter(lastDay)) return const SizedBox(height: 30);
+                    return _cell(
+                      label: '${date.day}',
+                      key: DateFormat('yyyy-MM-dd').format(date),
+                      byKey: byKey,
+                      max: max,
+                      base: base,
+                    );
+                  }),
+                ),
+              // The week's own total: the "weeks" of a month, without giving up
+              // the days that make them up.
+              SizedBox(
+                width: 44,
+                child: Builder(builder: (_) {
+                  var sum = 0.0;
+                  for (var col = 0; col < 7; col++) {
+                    final n = row * 7 + col - leading;
+                    final date = firstDay.add(Duration(days: n));
+                    if (n < 0 || date.isAfter(lastDay)) continue;
+                    final b = byKey[DateFormat('yyyy-MM-dd').format(date)];
+                    if (b != null) sum += _value(b);
+                  }
+                  return Text(
+                    sum <= 0
+                        ? ''
+                        : widget.metric == 'orders'
+                            ? Formatters.number(sum.round())
+                            : sum >= 1000
+                            ? '${(sum / 1000).toStringAsFixed(sum >= 10000 ? 0 : 1)}k'
+                            : sum.round().toString(),
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    style: const TextStyle(fontSize: 10, color: AppColors.charcoal500),
+                  );
+                }),
+              ),
+            ],
           ),
       ],
+    );
+  }
+}
+
+/// What one cell actually contained — including which channel it came from,
+/// which is the question the whole page is about and which a shaded square
+/// cannot answer on its own.
+class _Detail extends StatelessWidget {
+  const _Detail({
+    required this.bucketKey,
+    required this.report,
+    required this.metric,
+    required this.granularity,
+    required this.onClose,
+  });
+
+  final String bucketKey;
+  final PerformanceReport report;
+  final String metric;
+  final String granularity;
+  final VoidCallback onClose;
+
+  String get _label {
+    try {
+      if (granularity == 'hourly') {
+        final d = DateTime.parse('${bucketKey.substring(0, 10)}T00:00:00');
+        final h = int.parse(bucketKey.substring(11, 13));
+        return '${DateFormat('EEE d MMM').format(d)}, '
+            '${h % 12 == 0 ? 12 : h % 12}${h < 12 ? 'am' : 'pm'}';
+      }
+      if (granularity == 'monthly') {
+        return DateFormat('MMMM yyyy').format(DateTime.parse('$bucketKey-01'));
+      }
+      return DateFormat('EEEE d MMMM').format(DateTime.parse(bucketKey));
+    } catch (_) {
+      return bucketKey;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = report.buckets.where((b) => b.key == bucketKey).firstOrNull;
+    final split = [
+      for (final s in report.sources)
+        (s, s.buckets.where((b) => b.key == bucketKey).firstOrNull),
+    ].where((e) => e.$2 != null && (e.$2!.orders > 0 || e.$2!.revenue > 0)).toList();
+
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: AppColors.cream100,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(_label,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: onClose,
+                icon: const Icon(Icons.close_rounded, size: 16),
+              ),
+            ],
+          ),
+          if (total == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 2, bottom: 4),
+              child: Text('Nothing came in.',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500)),
+            )
+          else ...[
+            Row(
+              children: [
+                Text(Formatters.money(total.revenue),
+                    style: AppTypography.mono(size: 16, weight: FontWeight.w700)),
+                const SizedBox(width: 12),
+                Text(
+                  '${Formatters.number(total.orders)} order${total.orders == 1 ? '' : 's'}'
+                  '${total.unpaid > 0 ? ' · ${total.unpaid} unpaid' : ''}',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.charcoal600),
+                ),
+              ],
+            ),
+            for (final (s, b) in split) ...[
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration:
+                        BoxDecoration(color: _sourceColor(s.id), shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(s.label,
+                        style: const TextStyle(fontSize: 12, color: AppColors.charcoal600)),
+                  ),
+                  Text(
+                    metric == 'orders'
+                        ? '${b!.orders} order${b.orders == 1 ? '' : 's'}'
+                        : Formatters.money(b!.revenue),
+                    style: AppTypography.mono(size: 12, weight: FontWeight.w600),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ),
+            ],
+          ],
+        ],
+      ),
     );
   }
 }
