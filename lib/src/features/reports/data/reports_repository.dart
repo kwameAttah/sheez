@@ -120,6 +120,19 @@ class ReportsRepository {
 
   /// `/reports/sales/heatmap` returns `{ year, metric, days: [{date, value}] }`
   /// — one entry per calendar date for the whole [year].
+  /// `/reports/performance` → time buckets + a per-source split, counting
+  /// ORDERS (paid or not) as well as revenue.
+  Future<PerformanceReport> performance(
+    DateTime s,
+    DateTime e,
+    String granularity,
+  ) =>
+      _api.get<PerformanceReport>(
+        '/reports/performance',
+        query: {..._range(s, e), 'granularity': granularity},
+        parse: (d) => PerformanceReport.fromJson(d as Map<String, dynamic>),
+      );
+
   Future<List<Map<String, dynamic>>> salesHeatmap(int year, String metric) =>
       _api.get<List<Map<String, dynamic>>>(
         '/reports/sales/heatmap',
@@ -386,7 +399,94 @@ final reportsRepositoryProvider = Provider<ReportsRepository>(
 /// Period the reports screen is scoped to. `session` is not a calendar window —
 /// it scopes the report to one POS shift (which may cross midnight); the data
 /// comes from [sessionReportProvider], not the date-range providers.
-enum ReportPeriod { day, month, year, allTime, custom, session }
+/// One time bucket of the Performance report: an hour, a day, a week or a month
+/// depending on the period being looked at.
+class PerfBucket {
+  const PerfBucket({required this.key, required this.revenue, required this.orders, required this.unpaid});
+  final String key;
+  final double revenue;
+  final int orders;
+
+  /// Orders that arrived but have not been paid for in full.
+  final int unpaid;
+
+  factory PerfBucket.fromJson(Map<String, dynamic> j) => PerfBucket(
+        key: (j['key'] ?? '').toString(),
+        revenue: asDouble(j['revenue']),
+        orders: asInt(j['orders']),
+        unpaid: asInt(j['unpaid']),
+      );
+}
+
+/// Where the business came from: the counter, the shop's own storefront, the
+/// WhatsApp agent, the phone, or pre-order links.
+class PerfSource {
+  const PerfSource({
+    required this.id,
+    required this.label,
+    required this.revenue,
+    required this.orders,
+    required this.unpaid,
+    required this.cancelled,
+    required this.avgOrder,
+    required this.buckets,
+  });
+  final String id;
+  final String label;
+  final double revenue;
+  final int orders;
+  final int unpaid;
+  final int cancelled;
+  final double avgOrder;
+  final List<PerfBucket> buckets;
+
+  factory PerfSource.fromJson(Map<String, dynamic> j) => PerfSource(
+        id: (j['id'] ?? '').toString(),
+        label: (j['label'] ?? '').toString(),
+        revenue: asDouble(j['revenue']),
+        orders: asInt(j['orders']),
+        unpaid: asInt(j['unpaid']),
+        cancelled: asInt(j['cancelled']),
+        avgOrder: asDouble(j['avgOrder']),
+        buckets: asMapList(j['buckets']).map(PerfBucket.fromJson).toList(),
+      );
+}
+
+class PerformanceReport {
+  const PerformanceReport({
+    required this.granularity,
+    required this.buckets,
+    required this.sources,
+    required this.revenue,
+    required this.orders,
+    required this.unpaid,
+    required this.avgOrder,
+  });
+
+  /// hourly | daily | weekly | monthly — decided by the selected period.
+  final String granularity;
+  final List<PerfBucket> buckets;
+  final List<PerfSource> sources;
+  final double revenue;
+  final int orders;
+  final int unpaid;
+  final double avgOrder;
+
+  factory PerformanceReport.fromJson(Map<String, dynamic> j) {
+    final t = (j['totals'] as Map<String, dynamic>?) ?? const {};
+    return PerformanceReport(
+      granularity: (j['granularity'] ?? 'daily').toString(),
+      buckets: asMapList(j['buckets']).map(PerfBucket.fromJson).toList(),
+      sources: asMapList(j['sources']).map(PerfSource.fromJson).toList(),
+      revenue: asDouble(t['revenue']),
+      orders: asInt(t['orders']),
+      unpaid: asInt(t['unpaid']),
+      avgOrder: asDouble(t['avgOrder']),
+    );
+  }
+}
+
+enum ReportPeriod { day, week, month, year, allTime, custom, session }
 
 /// The currently selected report period (drives every date-based provider).
 /// Defaults to `month` — the closest calendar equivalent to the old
@@ -423,6 +523,9 @@ final reportSelectedSessionProvider =
   }
   final start = switch (p) {
     ReportPeriod.day => DateTime(now.year, now.month, now.day),
+    // Monday-first, matching the calendar the shop already reads.
+    ReportPeriod.week =>
+      DateTime(now.year, now.month, now.day - (now.weekday - 1)),
     ReportPeriod.month => DateTime(now.year, now.month, 1),
     ReportPeriod.year => DateTime(now.year, 1, 1),
     ReportPeriod.allTime => DateTime(2000),
@@ -498,6 +601,52 @@ final preOrderRevenueProvider =
   final r = rangeFor(ref.watch(reportPeriodProvider), ref.watch(reportCustomRangeProvider));
   return ref.watch(reportsRepositoryProvider).preOrderRevenue(r.start, r.end);
 });
+
+/// How finely to slice the selected period, so the chart always has a readable
+/// number of columns rather than 365 of them: a day reads in hours, a week and
+/// a month in days, a year in months. "All time" is unbounded, so it uses
+/// months too.
+String granularityFor(ReportPeriod p, ({DateTime start, DateTime end}) r) {
+  switch (p) {
+    case ReportPeriod.day:
+      return 'hourly';
+    case ReportPeriod.week:
+    case ReportPeriod.month:
+      return 'daily';
+    case ReportPeriod.year:
+    case ReportPeriod.allTime:
+      return 'monthly';
+    default:
+      // A custom range can be anything, so pick from its actual length.
+      final days = r.end.difference(r.start).inDays;
+      if (days <= 1) return 'hourly';
+      if (days <= 62) return 'daily';
+      if (days <= 366) return 'weekly';
+      return 'monthly';
+  }
+}
+
+/// The Performance report for the selected period, sliced at the granularity
+/// that period implies and split by where the business came from.
+final performanceProvider =
+    FutureProvider.autoDispose<PerformanceReport>((ref) {
+  final period = ref.watch(reportPeriodProvider);
+  final r = rangeFor(period, ref.watch(reportCustomRangeProvider));
+  return ref
+      .watch(reportsRepositoryProvider)
+      .performance(r.start, r.end, granularityFor(period, r));
+});
+
+/// Source the user has isolated on the Performance chart, or null for all of
+/// them. Kept out of the fetch: the server already returns every source's own
+/// buckets, so filtering is instant and costs no round trip.
+final performanceSourceFilterProvider =
+    StateProvider.autoDispose<String?>((ref) => null);
+
+/// Whether the chart plots money or order count. Both matter and they answer
+/// different questions — a channel can bring orders without bringing money.
+final performanceMetricProvider =
+    StateProvider.autoDispose<String>((ref) => 'revenue');
 
 /// Month the busiest-days calendar is paged to (null = the last month of the
 /// current report range). Clamped into the range by [monthHeatmapProvider],

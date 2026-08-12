@@ -29,6 +29,7 @@ class ReportRangeSelector extends ConsumerWidget {
             showSelectedIcon: false,
             segments: const [
               ButtonSegment(value: ReportPeriod.day, label: Text('Day')),
+              ButtonSegment(value: ReportPeriod.week, label: Text('Week')),
               ButtonSegment(value: ReportPeriod.month, label: Text('Month')),
               ButtonSegment(value: ReportPeriod.year, label: Text('Year')),
               ButtonSegment(value: ReportPeriod.allTime, label: Text('All')),

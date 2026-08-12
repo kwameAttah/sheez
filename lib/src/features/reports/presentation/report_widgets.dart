@@ -19,6 +19,7 @@ import 'report_range_selector.dart';
 /// Subtitle labels for the calendar periods.
 const kReportPeriodLabels = <ReportPeriod, String>{
   ReportPeriod.day: 'Today',
+  ReportPeriod.week: 'This week',
   ReportPeriod.month: 'This month',
   ReportPeriod.year: 'This year',
   ReportPeriod.allTime: 'All time',

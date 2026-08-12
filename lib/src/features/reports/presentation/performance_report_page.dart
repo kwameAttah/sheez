@@ -27,7 +27,7 @@ class PerformanceReportPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ReportScaffold(
       title: 'Performance',
-      refresh: [salesSummaryProvider, preOrderRevenueProvider, monthHeatmapProvider],
+      refresh: [performanceProvider, preOrderRevenueProvider],
       children: [
         const _SummaryHeader(),
         const _PreOrderSection(),
@@ -63,7 +63,8 @@ class PerformanceReportPage extends ConsumerWidget {
           ),
           const SizedBox(height: 20),
         ],
-        const _MonthHeatmapSection(),
+        const _ActivitySection(),
+        const _SourceSection(),
       ],
     );
   }
@@ -74,29 +75,47 @@ class _SummaryHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final summary = ref.watch(salesSummaryProvider);
-    return AsyncValueView<SalesSummary>(
-      value: summary,
-      onRetry: () => ref.invalidate(salesSummaryProvider),
+    final perf = ref.watch(performanceProvider);
+    return AsyncValueView<PerformanceReport>(
+      value: perf,
+      onRetry: () => ref.invalidate(performanceProvider),
       loading: const SizedBox(height: 80, child: SkeletonLines(lines: 2)),
-      data: (s) => AppCard(
-        child: Row(
+      data: (p) => AppCard(
+        child: Column(
           children: [
-            ReportStat(
-              label: 'Revenue',
-              child: MoneyText(s.revenue, size: 18),
+            Row(
+              children: [
+                ReportStat(label: 'Revenue', child: MoneyText(p.revenue, size: 18)),
+                reportStatDivider(),
+                ReportStat(
+                  label: 'Orders',
+                  child: Text(Formatters.number(p.orders),
+                      style: AppTypography.mono(size: 18, weight: FontWeight.w700)),
+                ),
+                reportStatDivider(),
+                ReportStat(label: 'Avg order', child: MoneyText(p.avgOrder, size: 18)),
+              ],
             ),
-            reportStatDivider(),
-            ReportStat(
-              label: 'Orders',
-              child: Text(Formatters.number(s.orders),
-                  style: AppTypography.mono(size: 18, weight: FontWeight.w700)),
-            ),
-            reportStatDivider(),
-            ReportStat(
-              label: 'Avg order',
-              child: MoneyText(s.avgOrder, size: 18),
-            ),
+            // Orders that arrived but have not been paid for. Shown next to
+            // revenue rather than folded into it: money taken and business won
+            // are different numbers, and the gap between them is the thing worth
+            // noticing. Hidden when there is no gap.
+            if (p.unpaid > 0) ...[
+              const Divider(height: 20),
+              Row(
+                children: [
+                  const Icon(Icons.schedule_rounded, size: 16, color: AppColors.warning),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${Formatters.number(p.unpaid)} of ${Formatters.number(p.orders)} '
+                      '${p.orders == 1 ? 'order is' : 'orders are'} still unpaid',
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.charcoal600),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -185,87 +204,143 @@ class _PreOrderSection extends ConsumerWidget {
   }
 }
 
-class _MonthHeatmapSection extends ConsumerStatefulWidget {
-  const _MonthHeatmapSection();
+// ===========================================================================
+// ACTIVITY — when the business came in.
+//
+// This replaces a month calendar that was the tallest thing on the page and
+// always showed a month, whatever period was selected: picking "Today" still
+// drew 31 squares, 30 of them outside the range and empty. A calendar is also
+// the wrong instrument for the question. "Which hours are busy" and "which
+// months are busy" are the same shape of question, and a row of bars answers
+// both in a fraction of the height.
+//
+// The bars slice at whatever the period implies — hours for a day, days for a
+// week or month, months for a year — so the axis is always readable and the
+// chart always describes exactly the range in the header.
+// ===========================================================================
 
-  @override
-  ConsumerState<_MonthHeatmapSection> createState() =>
-      _MonthHeatmapSectionState();
+/// One fixed colour per source, used by the chart, the chips and the table, so
+/// a colour means the same thing everywhere on the page.
+const _sourceColors = <String, Color>{
+  'pos': AppColors.brand600,
+  'storefront': AppColors.info,
+  'agent': AppColors.sage700,
+  'phone': AppColors.warning,
+  'preorder': AppColors.charcoal400,
+};
+Color _sourceColor(String id) => _sourceColors[id] ?? AppColors.charcoal400;
+
+/// Bucket key -> axis label, in the vocabulary of the period being shown.
+/// Keys are `YYYY-MM-DDTHH`, `YYYY-MM-DD` or `YYYY-MM`.
+String _bucketLabel(String key, String granularity) {
+  try {
+    if (granularity == 'hourly') {
+      final h = int.parse(key.substring(11, 13));
+      // 12-hour, because that is how a shop talks about its day.
+      final suffix = h < 12 ? 'am' : 'pm';
+      final hour = h % 12 == 0 ? 12 : h % 12;
+      return '$hour$suffix';
+    }
+    if (granularity == 'monthly') {
+      return DateFormat('MMM').format(DateTime.parse('$key-01'));
+    }
+    final d = DateTime.parse(key);
+    return granularity == 'weekly'
+        ? DateFormat('d MMM').format(d)
+        : DateFormat('d').format(d);
+  } catch (_) {
+    return key;
+  }
 }
 
-class _MonthHeatmapSectionState extends ConsumerState<_MonthHeatmapSection> {
-  static const _labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-  /// Tapped day, remembered per month so paging resets the selection.
-  int? _selectedDay;
-  DateTime? _selectedMonth;
-
-  void _page(MonthHeatmap h, int delta) {
-    ref.read(heatmapMonthOverrideProvider.notifier).state =
-        DateTime(h.month.year, h.month.month + delta, 1);
-  }
+class _ActivitySection extends ConsumerWidget {
+  const _ActivitySection();
 
   @override
-  Widget build(BuildContext context) {
-    final data = ref.watch(monthHeatmapProvider);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final perf = ref.watch(performanceProvider);
+    final filter = ref.watch(performanceSourceFilterProvider);
+    final metric = ref.watch(performanceMetricProvider);
+
     return ReportBlock(
-      title: 'Busiest days',
-      child: AsyncValueView<MonthHeatmap>(
-        value: data,
-        onRetry: () => ref.invalidate(monthHeatmapProvider),
-        loading: const SizedBox(height: 220, child: SkeletonLines(lines: 5)),
-        data: (h) {
-          // Selection is per month; fall back to the busiest day.
-          final selected = _selectedMonth == h.month ? _selectedDay : null;
-          final focusDay = selected ?? h.busiestDay;
+      title: 'Activity',
+      child: AsyncValueView<PerformanceReport>(
+        value: perf,
+        onRetry: () => ref.invalidate(performanceProvider),
+        loading: const SizedBox(height: 150, child: SkeletonLines(lines: 4)),
+        data: (p) {
+          // Filtering reads the source's own buckets the server already sent,
+          // so isolating a channel costs no round trip.
+          final source = filter == null
+              ? null
+              : p.sources.where((s) => s.id == filter).firstOrNull;
+          final buckets = source?.buckets ?? p.buckets;
+          if (buckets.isEmpty) {
+            return AppCard(
+              child: SizedBox(
+                height: 92,
+                child: Center(
+                  child: Text(
+                    'Nothing came in during this period.',
+                    style: const TextStyle(fontSize: 13, color: AppColors.charcoal500),
+                  ),
+                ),
+              ),
+            );
+          }
+          double value(PerfBucket b) => metric == 'orders' ? b.orders.toDouble() : b.revenue;
+          final max = buckets.fold<double>(0, (m, b) => math.max(m, value(b)));
+
           return AppCard(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _MonthPager(
-                  month: h.month,
-                  canPrev: h.canPrev,
-                  canNext: h.canNext,
-                  onPage: (delta) => _page(h, delta),
-                ),
-                const SizedBox(height: 12),
                 Row(
                   children: [
-                    for (final label in _labels)
-                      Expanded(
-                        child: Text(label,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                                fontSize: 11, color: AppColors.charcoal500)),
+                    Expanded(
+                      child: Text(
+                        _axisCaption(p.granularity),
+                        style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
                       ),
+                    ),
+                    _MetricToggle(
+                      value: metric,
+                      onChanged: (v) =>
+                          ref.read(performanceMetricProvider.notifier).state = v,
+                    ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                for (final week in _weeks(h)) ...[
-                  Row(
-                    children: [
-                      for (final day in week)
-                        Expanded(
-                          child: day == null
-                              ? const SizedBox()
-                              : _DayCell(
-                                  day: day,
-                                  value: h.values[day] ?? 0,
-                                  intensity: _intensity(h, day),
-                                  inRange: day >= h.firstInRangeDay &&
-                                      day <= h.lastInRangeDay,
-                                  focused: day == focusDay,
-                                  onTap: () => setState(() {
-                                    _selectedDay = day;
-                                    _selectedMonth = h.month;
-                                  }),
-                                ),
-                        ),
-                    ],
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 96,
+                  child: LayoutBuilder(
+                    builder: (context, c) {
+                      // Every bar shares the width; a day of 24 gets thin bars,
+                      // a week of 7 gets broad ones, and neither needs a scroll.
+                      final gap = buckets.length > 20 ? 2.0 : 4.0;
+                      final w = math.max(
+                          2.0, (c.maxWidth - gap * (buckets.length - 1)) / buckets.length);
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          for (var i = 0; i < buckets.length; i++) ...[
+                            if (i > 0) SizedBox(width: gap),
+                            _Bar(
+                              width: w,
+                              fraction: max > 0 ? value(buckets[i]) / max : 0,
+                              color: _sourceColor(filter ?? 'pos'),
+                              tinted: filter == null,
+                              tooltip: '${_bucketLabel(buckets[i].key, p.granularity)} · '
+                                  '${metric == 'orders' ? '${buckets[i].orders} order${buckets[i].orders == 1 ? '' : 's'}' : Formatters.money(buckets[i].revenue)}',
+                            ),
+                          ],
+                        ],
+                      );
+                    },
                   ),
-                  const SizedBox(height: 4),
-                ],
-                const SizedBox(height: 8),
-                _HeatmapFooter(heatmap: h, selectedDay: selected),
+                ),
+                const SizedBox(height: 6),
+                _AxisLabels(buckets: buckets, granularity: p.granularity),
               ],
             ),
           );
@@ -274,174 +349,297 @@ class _MonthHeatmapSectionState extends ConsumerState<_MonthHeatmapSection> {
     );
   }
 
-  /// Square-root ease so mid-volume days stay visibly warm next to the peak
-  /// (11 vs 66 orders is 17% linear but 41% eased).
-  double _intensity(MonthHeatmap h, int day) {
-    final v = h.values[day] ?? 0;
-    if (h.max <= 0 || v <= 0) return 0;
-    return math.sqrt(v / h.max);
-  }
-
-  /// The month laid out as Mon–Sun weeks; null = padding outside the month.
-  List<List<int?>> _weeks(MonthHeatmap h) {
-    final cells = <int?>[
-      for (var i = 1; i < h.month.weekday; i++) null,
-      for (var d = 1; d <= h.daysInMonth; d++) d,
-    ];
-    while (cells.length % 7 != 0) {
-      cells.add(null);
-    }
-    return [
-      for (var i = 0; i < cells.length; i += 7) cells.sublist(i, i + 7),
-    ];
-  }
+  static String _axisCaption(String g) => switch (g) {
+        'hourly' => 'By hour',
+        'weekly' => 'By week',
+        'monthly' => 'By month',
+        _ => 'By day',
+      };
 }
 
-class _MonthPager extends StatelessWidget {
-  const _MonthPager({
-    required this.month,
-    required this.canPrev,
-    required this.canNext,
-    required this.onPage,
+/// One bar. Kept as its own widget so the tooltip and the rounded cap are
+/// described once rather than inside a loop.
+class _Bar extends StatelessWidget {
+  const _Bar({
+    required this.width,
+    required this.fraction,
+    required this.color,
+    required this.tinted,
+    required this.tooltip,
   });
 
-  final DateTime month;
-  final bool canPrev;
-  final bool canNext;
-  final ValueChanged<int> onPage;
+  final double width;
+  final double fraction;
+  final Color color;
+
+  /// Unfiltered bars are drawn in the brand colour at a lighter weight, so an
+  /// isolated source reads as a deliberate change of state rather than a
+  /// different chart.
+  final bool tinted;
+  final String tooltip;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        IconButton(
-          onPressed: canPrev ? () => onPage(-1) : null,
-          icon: const Icon(Icons.chevron_left_rounded),
-          visualDensity: VisualDensity.compact,
-        ),
-        Expanded(
-          child: Text(
-            DateFormat('MMMM y').format(month),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-        IconButton(
-          onPressed: canNext ? () => onPage(1) : null,
-          icon: const Icon(Icons.chevron_right_rounded),
-          visualDensity: VisualDensity.compact,
-        ),
-      ],
-    );
-  }
-}
-
-class _DayCell extends StatelessWidget {
-  const _DayCell({
-    required this.day,
-    required this.value,
-    required this.intensity,
-    required this.inRange,
-    required this.focused,
-    required this.onTap,
-  });
-
-  final int day;
-  final double value;
-  final double intensity;
-  final bool inRange;
-  final bool focused;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fill = !inRange
-        ? AppColors.cream100
-        : Color.lerp(AppColors.cream200, AppColors.brand500, intensity)!;
-    final textColor = !inRange
-        ? AppColors.charcoal400
-        : intensity > 0.55
-            ? Colors.white
-            : AppColors.charcoal700;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: AspectRatio(
-        aspectRatio: 1,
-        child: InkWell(
-          onTap: inRange ? onTap : null,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: BorderRadius.circular(8),
-              border: focused
-                  ? Border.all(color: AppColors.charcoal700, width: 1.6)
-                  : null,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              '$day',
-              style: AppTypography.mono(
-                  size: 11,
-                  weight: focused ? FontWeight.w700 : FontWeight.w500,
-                  color: textColor),
-            ),
-          ),
+    // An empty bucket still draws a hairline: a flat baseline says "we were
+    // open and nothing happened", where a gap looks like missing data.
+    final h = fraction <= 0 ? 2.0 : math.max(3.0, fraction * 96);
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 200),
+      child: Container(
+        width: width,
+        height: h,
+        decoration: BoxDecoration(
+          color: fraction <= 0
+              ? AppColors.charcoal200
+              : (tinted ? color.withValues(alpha: 0.85) : color),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
         ),
       ),
     );
   }
 }
 
-class _HeatmapFooter extends StatelessWidget {
-  const _HeatmapFooter({required this.heatmap, required this.selectedDay});
-
-  final MonthHeatmap heatmap;
-  final int? selectedDay;
+/// Sparse axis labels: every bucket labelled is unreadable at 24 or 31 columns,
+/// so this shows the first, the last and a few in between.
+class _AxisLabels extends StatelessWidget {
+  const _AxisLabels({required this.buckets, required this.granularity});
+  final List<PerfBucket> buckets;
+  final String granularity;
 
   @override
   Widget build(BuildContext context) {
-    final h = heatmap;
-    final day = selectedDay ?? h.busiestDay;
-    final String detail;
-    if (day == null) {
-      detail = 'No orders in ${DateFormat('MMMM').format(h.month)}';
-    } else {
-      final date = DateTime(h.month.year, h.month.month, day);
-      final orders = Formatters.number(h.values[day] ?? 0);
-      final label = DateFormat('EEE d MMM').format(date);
-      detail = selectedDay == null
-          ? 'Busiest: $label · $orders orders'
-          : '$label · $orders orders';
-    }
+    final step = (buckets.length / 6).ceil().clamp(1, buckets.length);
     return Row(
       children: [
-        Expanded(
-          child: Text(detail,
-              style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.charcoal600,
-                  fontWeight: FontWeight.w600)),
-        ),
-        const Text('Less',
-            style: TextStyle(fontSize: 10, color: AppColors.charcoal400)),
-        const SizedBox(width: 4),
-        for (final t in const [0.0, 0.25, 0.5, 0.75, 1.0])
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 1.5),
-            child: Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                color: Color.lerp(AppColors.cream200, AppColors.brand500, t),
-                borderRadius: BorderRadius.circular(3),
-              ),
+        for (var i = 0; i < buckets.length; i++)
+          Expanded(
+            child: Text(
+              i % step == 0 || i == buckets.length - 1
+                  ? _bucketLabel(buckets[i].key, granularity)
+                  : '',
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              style: const TextStyle(fontSize: 10, color: AppColors.charcoal400),
             ),
           ),
-        const SizedBox(width: 4),
-        const Text('More',
-            style: TextStyle(fontSize: 10, color: AppColors.charcoal400)),
       ],
+    );
+  }
+}
+
+class _MetricToggle extends StatelessWidget {
+  const _MetricToggle({required this.value, required this.onChanged});
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: AppColors.cream100,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (id, label) in const [('revenue', 'Revenue'), ('orders', 'Orders')])
+            GestureDetector(
+              onTap: () => onChanged(id),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: value == id ? Colors.white : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: value == id ? FontWeight.w700 : FontWeight.w500,
+                    color: value == id ? AppColors.charcoal900 : AppColors.charcoal500,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ===========================================================================
+// WHERE IT CAME FROM — the question the page could not previously answer.
+//
+// A shop running a counter, a storefront and a WhatsApp agent is running three
+// businesses and paying for all of them. This says which one is worth it, in
+// orders as well as money: a channel that brings ten orders and collects on
+// three is a different problem from one that brings three and collects on three.
+// ===========================================================================
+
+class _SourceSection extends ConsumerWidget {
+  const _SourceSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final perf = ref.watch(performanceProvider);
+    final filter = ref.watch(performanceSourceFilterProvider);
+    final metric = ref.watch(performanceMetricProvider);
+
+    return ReportBlock(
+      title: 'Where it came from',
+      child: AsyncValueView<PerformanceReport>(
+        value: perf,
+        onRetry: () => ref.invalidate(performanceProvider),
+        loading: const SizedBox(height: 120, child: SkeletonLines(lines: 3)),
+        data: (p) {
+          if (p.sources.isEmpty) {
+            return AppCard(
+              child: SizedBox(
+                height: 72,
+                child: Center(
+                  child: Text(
+                    'No orders yet, so there is nothing to compare.',
+                    style: const TextStyle(fontSize: 13, color: AppColors.charcoal500),
+                  ),
+                ),
+              ),
+            );
+          }
+          final total = metric == 'orders'
+              ? p.orders.toDouble()
+              : p.sources.fold<double>(0, (s, x) => s + x.revenue);
+          return AppCard(
+            child: Column(
+              children: [
+                for (var i = 0; i < p.sources.length; i++) ...[
+                  if (i > 0) const Divider(height: 18),
+                  _SourceRow(
+                    source: p.sources[i],
+                    share: total > 0
+                        ? (metric == 'orders'
+                                ? p.sources[i].orders / total
+                                : p.sources[i].revenue / total)
+                            .clamp(0.0, 1.0)
+                        : 0,
+                    metric: metric,
+                    selected: filter == p.sources[i].id,
+                    onTap: () => ref
+                        .read(performanceSourceFilterProvider.notifier)
+                        .state = filter == p.sources[i].id ? null : p.sources[i].id,
+                  ),
+                ],
+                if (filter != null) ...[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => ref
+                          .read(performanceSourceFilterProvider.notifier)
+                          .state = null,
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      label: const Text('Show every source'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SourceRow extends StatelessWidget {
+  const _SourceRow({
+    required this.source,
+    required this.share,
+    required this.metric,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final PerfSource source;
+  final double share;
+  final String metric;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _sourceColor(source.id);
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    source.label,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(
+                  metric == 'orders'
+                      ? '${Formatters.number(source.orders)} order${source.orders == 1 ? '' : 's'}'
+                      : Formatters.money(source.revenue),
+                  style: AppTypography.mono(size: 13, weight: FontWeight.w700),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: share,
+                minHeight: 6,
+                backgroundColor: AppColors.cream100,
+                valueColor: AlwaysStoppedAnimation(color),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Row(
+              children: [
+                Text(
+                  // The secondary number is always the OTHER one, so a glance
+                  // never leaves you with money and no idea how many orders
+                  // made it — or the reverse.
+                  metric == 'orders'
+                      ? Formatters.money(source.revenue)
+                      : '${Formatters.number(source.orders)} order${source.orders == 1 ? '' : 's'}',
+                  style: const TextStyle(fontSize: 11.5, color: AppColors.charcoal500),
+                ),
+                const Spacer(),
+                if (source.unpaid > 0)
+                  Text('${Formatters.number(source.unpaid)} unpaid',
+                      style: const TextStyle(fontSize: 11.5, color: AppColors.warning)),
+                if (source.unpaid > 0 && source.cancelled > 0)
+                  const Text('  ·  ',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.charcoal400)),
+                if (source.cancelled > 0)
+                  Text('${Formatters.number(source.cancelled)} cancelled',
+                      style: const TextStyle(fontSize: 11.5, color: AppColors.charcoal400)),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
