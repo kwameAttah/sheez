@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -21,6 +23,7 @@ import '../application/online_order_alert_controller.dart';
 import '../data/online_orders_repository.dart';
 import '../data/pos_repository.dart';
 import 'fulfillment_picker.dart';
+import 'kitchen_not_ready_dialog.dart';
 import 'receipt_document.dart';
 
 /// Which face of the POS register is showing.
@@ -268,7 +271,15 @@ Future<void> _acceptIntoRegister(
   final cart = ref.read(cartControllerProvider.notifier);
   final view = ref.read(posViewProvider.notifier);
   final repo = ref.read(posRepositoryProvider);
+  final orders = ref.read(onlineOrdersRepositoryProvider);
   final messenger = ScaffoldMessenger.of(context);
+
+  // Tell the server the counter has taken this order on (PENDING → CONFIRMED),
+  // which is what moves the customer's own tracking off "order placed" and, for
+  // a WhatsApp order, tells them the shop has accepted it. Fire-and-forget on
+  // purpose: accepting into the register is a local act the cashier must be able
+  // to do on a flaky connection, and the settle reports the outcome regardless.
+  unawaited(orders.accept(order.id).catchError((_) {}));
 
   List<Product> catalog = const [];
   try {
@@ -355,6 +366,17 @@ class _OnlineOrderCard extends ConsumerWidget {
                             StatusChip(
                               _fulfillmentBadge(order.orderType!).label,
                               tone: _fulfillmentBadge(order.orderType!).tone,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          // The customer is waiting in a WhatsApp chat, not on
+                          // our storefront, and they can only quote this code.
+                          if (order.isMarketplaceOrder) ...[
+                            StatusChip(
+                              order.externalCode?.trim().isNotEmpty == true
+                                  ? 'WhatsApp · ${order.externalCode!.trim()}'
+                                  : 'WhatsApp',
+                              tone: StatusTone.success,
                             ),
                             const SizedBox(width: 6),
                           ],
@@ -487,26 +509,47 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
     });
 
     final repo = ref.read(onlineOrdersRepositoryProvider);
-    try {
+
+    // Both closes take the same KITCHEN_NOT_READY acknowledgement, so the retry
+    // re-issues the identical call with the cashier's answer attached.
+    Future<Sale?> close({required bool closeUnfinishedKitchen}) async {
       if (order.isPaid) {
-        await repo.complete(order.id);
-        _onClosed();
-      } else {
-        final sale = await repo.settle(
-          order.id,
-          paymentMethod: _method,
-          amountPaid: _method == PaymentMethod.cash ? _amountPaid : order.total,
-          // Always record the fulfillment on the sale. When the kitchen display
-          // is on the selector is hidden, but `_fulfillment` is pre-filled from
-          // the order's type, so the sale still reflects what the customer chose
-          // instead of silently defaulting to Dine-in.
-          orderType: _fulfillment,
-          tableId: (!kitchenOn && _fulfillment == OrderType.dineIn)
-              ? _tableId
-              : null,
-        );
-        _onClosed(sale: sale);
+        await repo.complete(order.id,
+            closeUnfinishedKitchen: closeUnfinishedKitchen);
+        return null;
       }
+      return repo.settle(
+        order.id,
+        paymentMethod: _method,
+        amountPaid: _method == PaymentMethod.cash ? _amountPaid : order.total,
+        // Always record the fulfillment on the sale. When the kitchen display
+        // is on the selector is hidden, but `_fulfillment` is pre-filled from
+        // the order's type, so the sale still reflects what the customer chose
+        // instead of silently defaulting to Dine-in.
+        orderType: _fulfillment,
+        tableId:
+            (!kitchenOn && _fulfillment == OrderType.dineIn) ? _tableId : null,
+        closeUnfinishedKitchen: closeUnfinishedKitchen,
+      );
+    }
+
+    try {
+      Sale? sale;
+      try {
+        sale = await close(closeUnfinishedKitchen: false);
+      } on ApiException catch (e) {
+        // Refused before anything was written or charged: the kitchen still has
+        // this ticket. Ask, then honour the answer.
+        if (!isKitchenNotReady(e) || !mounted) rethrow;
+        final ok = await confirmCloseUnfinishedKitchen(
+          context,
+          message: e.message,
+          orderNumber: order.orderNumber,
+        );
+        if (!ok) return; // `finally` clears _submitting
+        sale = await close(closeUnfinishedKitchen: true);
+      }
+      _onClosed(sale: sale);
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } finally {
@@ -919,7 +962,11 @@ class _CustomerInfoCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (phone.isNotEmpty) ...[
+              // A legacy marketplace order carries an `asetena:prof_…` sentinel
+              // instead of a number. Showing it with a Call button gave the
+              // cashier a button that dialled its leftover digits, so the whole
+              // row is withheld unless the number is real.
+              if (phone.isNotEmpty && order.hasDialableCustomerPhone) ...[
                 const SizedBox(height: 10),
                 _row(
                   icon: Icons.phone_outlined,
@@ -932,6 +979,15 @@ class _CustomerInfoCard extends StatelessWidget {
                     ),
                   ),
                   trailing: _CallButton(phone: phone),
+                ),
+              ] else if (order.isMarketplaceOrder) ...[
+                const SizedBox(height: 10),
+                _row(
+                  icon: Icons.phone_disabled_outlined,
+                  content: const Text(
+                    'No phone number — placed before WhatsApp orders carried one.',
+                    style: TextStyle(fontSize: 13, color: AppColors.charcoal500),
+                  ),
                 ),
               ],
               if (address.isNotEmpty) ...[

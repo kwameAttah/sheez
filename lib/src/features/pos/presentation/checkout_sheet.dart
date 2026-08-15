@@ -21,6 +21,7 @@ import '../application/cart_controller.dart';
 import '../data/online_orders_repository.dart';
 import '../data/pos_repository.dart';
 import 'fulfillment_picker.dart';
+import 'kitchen_not_ready_dialog.dart';
 import 'receipt_document.dart';
 
 /// One editable line of a split payment (method + amount field).
@@ -457,28 +458,50 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     final single = collecting && !_splitMode;
     final kitchenOn = ref.read(kitchenOrdersEnabledProvider);
 
+    // One call, reusable so the KITCHEN_NOT_READY retry sends exactly the same
+    // charge — re-typing the arguments is how the confirmed attempt drifts from
+    // the refused one.
+    Future<Sale> charge({required bool closeUnfinishedKitchen}) =>
+        ref.read(onlineOrdersRepositoryProvider).settle(
+              order.id,
+              items: tab.isEditedFromOnlineOrder
+                  ? [
+                      for (final l in tab.lines)
+                        SettleItemInput(
+                            productId: l.product.id, quantity: l.quantity)
+                    ]
+                  : null,
+              payments: payments,
+              paymentMethod: single ? _method : null,
+              // Cash carries the TENDER (the server derives change from it);
+              // anything else pays the balance exactly.
+              amountPaid: single
+                  ? (_method == PaymentMethod.cash ? _amountPaid : _amountDue)
+                  : null,
+              orderType: _fulfillment,
+              tableId: (!kitchenOn && _fulfillment == OrderType.dineIn)
+                  ? _tableId
+                  : null,
+              closeUnfinishedKitchen: closeUnfinishedKitchen,
+            );
+
     try {
-      final sale = await ref.read(onlineOrdersRepositoryProvider).settle(
-            order.id,
-            items: tab.isEditedFromOnlineOrder
-                ? [
-                    for (final l in tab.lines)
-                      SettleItemInput(
-                          productId: l.product.id, quantity: l.quantity)
-                  ]
-                : null,
-            payments: payments,
-            paymentMethod: single ? _method : null,
-            // Cash carries the TENDER (the server derives change from it);
-            // anything else pays the balance exactly.
-            amountPaid: single
-                ? (_method == PaymentMethod.cash ? _amountPaid : _amountDue)
-                : null,
-            orderType: _fulfillment,
-            tableId: (!kitchenOn && _fulfillment == OrderType.dineIn)
-                ? _tableId
-                : null,
-          );
+      Sale sale;
+      try {
+        sale = await charge(closeUnfinishedKitchen: false);
+      } on ApiException catch (e) {
+        // The kitchen still has this ticket. Nothing has been charged — the
+        // server refused before writing — so ask, and only re-send if the
+        // cashier says the food has already been handed over.
+        if (!isKitchenNotReady(e) || !mounted) rethrow;
+        final ok = await confirmCloseUnfinishedKitchen(
+          context,
+          message: e.message,
+          orderNumber: order.orderNumber,
+        );
+        if (!ok) return; // `finally` clears _submitting
+        sale = await charge(closeUnfinishedKitchen: true);
+      }
       ref.read(onlineOrdersProvider.notifier).refresh();
       _onComplete(sale, offline: false);
     } on ApiException catch (e) {

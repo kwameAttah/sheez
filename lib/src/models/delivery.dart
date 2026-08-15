@@ -102,6 +102,8 @@ class DeliveryOrder {
     this.driver,
     this.customerNotes,
     this.orderType,
+    this.externalSource,
+    this.externalCode,
   });
 
   final String id;
@@ -135,6 +137,32 @@ class DeliveryOrder {
   final String? zoneName;
   final NamedRef? driver;
   final String? customerNotes;
+
+  /// Where an order placed OUTSIDE our own storefront came from, e.g.
+  /// `asetena-whatsapp`. Null for a storefront or phone order.
+  ///
+  /// A marketplace order is an ordinary online order in every other respect —
+  /// it is on this same list, hits the kitchen and settles at the register — but
+  /// the cashier is talking to a customer who is on WhatsApp, not on our site,
+  /// and could not tell the two apart until this was surfaced.
+  final String? externalSource;
+
+  /// The short code the customer can quote in the chat, e.g. `ASE-LMCN`.
+  final String? externalCode;
+
+  /// True when this order came from an outside marketplace (WhatsApp).
+  bool get isMarketplaceOrder => (externalSource ?? '').isNotEmpty;
+
+  /// Whether the customer's phone is a real, dialable number.
+  ///
+  /// Marketplace orders placed before contact details were required carry an
+  /// `asetena:prof_…` sentinel in the phone field — not a number, and the POS
+  /// used to offer a Call button that stripped it to digits and dialled the
+  /// remains. Legacy records keep that value, so the check stays.
+  bool get hasDialableCustomerPhone {
+    final phone = customer?.phone?.trim() ?? '';
+    return phone.isNotEmpty && !phone.startsWith('asetena:');
+  }
 
   /// Fulfillment intent (Delivery / Pickup / Dine-in) — derived server-side.
   /// `takeAway` == Pickup in this app's vocabulary. Null on legacy payloads.
@@ -194,6 +222,8 @@ class DeliveryOrder {
     orderType: json['orderType'] == null
         ? null
         : OrderType.fromWire(json['orderType'] as String?),
+    externalSource: asStringOrNull(json['externalSource']),
+    externalCode: asStringOrNull(json['externalCode']),
   );
 }
 

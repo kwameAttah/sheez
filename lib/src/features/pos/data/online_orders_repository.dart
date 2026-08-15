@@ -56,6 +56,11 @@ class OnlineOrdersRepository {
   /// For a prepaid order the server credits what was already paid, and
   /// [paymentMethod]/[amountPaid]/[payments] cover only the BALANCE — all of
   /// which may be omitted when nothing is left to collect.
+  ///
+  /// [closeUnfinishedKitchen] answers the server's `KITCHEN_NOT_READY` refusal:
+  /// closing an order force-clears its kitchen ticket, so the server declines
+  /// while the ticket is still New/Preparing until a human says to go ahead. Send
+  /// it ONLY after the cashier has confirmed — never as a default.
   Future<Sale> settle(
     String id, {
     PaymentMethod? paymentMethod,
@@ -64,6 +69,7 @@ class OnlineOrdersRepository {
     List<SettleItemInput>? items,
     OrderType? orderType,
     String? tableId,
+    bool closeUnfinishedKitchen = false,
   }) =>
       _api.post<Sale>(
         '/pos/online-orders/$id/settle',
@@ -75,13 +81,32 @@ class OnlineOrdersRepository {
           if (items != null) 'items': [for (final i in items) i.toJson()],
           if (orderType != null) 'orderType': orderType.wire,
           if (tableId != null) 'tableId': tableId,
+          if (closeUnfinishedKitchen) 'closeUnfinishedKitchen': true,
         },
         parse: (d) => Sale.fromJson(d as Map<String, dynamic>),
       );
 
+  /// Tell the server the counter has taken this order on (PENDING → CONFIRMED).
+  ///
+  /// Nothing is charged and nothing is closed; this only stops the order looking
+  /// unattended to the customer watching it — on the storefront's tracking page,
+  /// or in the WhatsApp chat a marketplace order came from. Idempotent, so a
+  /// re-opened tab costs nothing.
+  Future<void> accept(String id) => _api.post<void>(
+        '/pos/online-orders/$id/accept',
+        parse: (_) {},
+      );
+
   /// Close an already-paid (prepaid) online order without taking payment.
-  Future<void> complete(String id) => _api.post<void>(
+  ///
+  /// Prepaid still has to be cooked, so this carries the same
+  /// [closeUnfinishedKitchen] acknowledgement as [settle].
+  Future<void> complete(String id, {bool closeUnfinishedKitchen = false}) =>
+      _api.post<void>(
         '/pos/online-orders/$id/complete',
+        body: {
+          if (closeUnfinishedKitchen) 'closeUnfinishedKitchen': true,
+        },
         parse: (_) {},
       );
 
