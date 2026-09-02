@@ -7,6 +7,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../application/acting_tenant_controller.dart';
 import '../data/system_repository.dart';
 import 'console_scaffold.dart';
+import 'grace_reminders_view.dart';
 import 'store_picker_list.dart';
 import 'subscription_admin_view.dart';
 
@@ -26,6 +27,12 @@ class SubscriptionPage extends ConsumerStatefulWidget {
 
 class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
   bool _busy = false;
+
+  /// Stores (the per-store billing lines) | Reminders (the platform-wide
+  /// grace-period SMS). Both are "subscription", so they live behind one nav
+  /// item rather than adding a console section — and the RBAC catalog already
+  /// maps /system/subscription/* to the `subscription` staff grant.
+  int _tab = 0;
 
   Future<void> _open(SystemTenant t) async {
     setState(() => _busy = true);
@@ -105,9 +112,37 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
     final stats = ref.watch(systemStatsProvider).valueOrNull;
     return ConsolePage(
       title: 'Subscription',
-      subtitle: 'Every store and its plan. Pick one to set its billing line.',
+      subtitle: _tab == 0
+          ? 'Every store and its plan. Pick one to set its billing line.'
+          : 'Chase the stores whose plan has ended, before their access pauses.',
       child: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(
+                      value: 0,
+                      label: Text('Stores'),
+                      icon: Icon(Icons.storefront_outlined, size: 16)),
+                  ButtonSegment(
+                      value: 1,
+                      label: Text('Reminders'),
+                      icon: Icon(Icons.sms_outlined, size: 16)),
+                ],
+                selected: {_tab},
+                showSelectedIcon: false,
+                onSelectionChanged: (v) => setState(() => _tab = v.first),
+                style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact),
+              ),
+            ),
+          ),
+          if (_tab == 1) const Expanded(child: GraceRemindersView()),
+          if (_tab == 0) ...
+          [
           if (stats != null)
             ConsoleStatRow([
               ConsoleStat(
@@ -144,6 +179,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
               ),
             ),
           ),
+          ],
         ],
       ),
     );

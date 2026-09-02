@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/config/app_config.dart';
 import '../features/apply/presentation/apply_page.dart';
+import '../features/renew/presentation/renew_page.dart';
 import '../features/auth/application/auth_controller.dart';
 import '../features/system/application/acting_tenant_controller.dart';
 import '../models/enums.dart';
@@ -126,6 +127,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // signed-in user too: platform staff open a prospect's link to check what
       // the shop actually sees.
       if (loc.startsWith('/apply/')) return null;
+      // Subscription renewal (/renew/:token) — the link in the grace-period
+      // SMS. Public, and must render for a signed-in user too: the owner who
+      // taps it may already have a session, and bouncing them to their
+      // dashboard would lose the very payment we texted them about.
+      if (loc.startsWith('/renew/')) return null;
       final onRoot = loc == '/';
 
       final auth = ref.read(authControllerProvider);
@@ -226,6 +232,17 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/apply/:token',
         builder: (_, state) => ApplyPage(token: state.pathParameters['token']!),
+      ),
+      // Subscription renewal page — where the grace-period SMS lands. No auth;
+      // the unguessable token addresses exactly one store. Paystack returns the
+      // payer here with ?reference= (and ?trxref=), which the page verifies.
+      GoRoute(
+        path: '/renew/:token',
+        builder: (_, state) => RenewPage(
+          token: state.pathParameters['token']!,
+          payRef: state.uri.queryParameters['reference'] ??
+              state.uri.queryParameters['trxref'],
+        ),
       ),
       GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
       GoRoute(

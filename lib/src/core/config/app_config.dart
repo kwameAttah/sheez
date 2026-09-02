@@ -68,6 +68,12 @@ class AppConfig {
   /// domain to brand it with, and the page is deliberately goFoodBase's.
   static String applyUrl(String token) => '$publicSiteBaseUrl/apply/$token';
 
+  /// The public renewal link (`/renew/:token`) sent by SMS when a store's
+  /// trial/subscription has lapsed. Always the shared platform host — this is a
+  /// goFoodBase bill, not the tenant's own storefront, so a custom domain must
+  /// never brand it.
+  static String renewUrl(String token) => '$publicSiteBaseUrl/renew/$token';
+
   /// Hosts that serve the shared multi-tenant app (not a tenant's own domain).
   static const Set<String> _firstPartyHosts = {
     'gofoodbasev2.web.app',

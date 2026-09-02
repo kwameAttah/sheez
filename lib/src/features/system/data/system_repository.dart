@@ -340,6 +340,240 @@ class ReceiptTemplate {
 
 /// System console API — SYSTEM_ADMIN-only endpoints (the server enforces the
 /// role; the console page additionally refuses to render for anyone else).
+
+// ---------------------------------------------------------------------------
+// Grace-period SMS reminders (platform-wide, not store-scoped).
+// ---------------------------------------------------------------------------
+
+/// The editable reminder settings (`platform_config/grace_sms`). OFF by
+/// default — this spends platform SMS credit and texts real shop owners.
+class GraceReminderConfig {
+  const GraceReminderConfig({
+    required this.enabled,
+    required this.senderId,
+    required this.cadenceDays,
+    required this.template,
+    required this.finalTemplate,
+    this.updatedAt,
+    this.updatedBy,
+  });
+
+  final bool enabled;
+
+  /// The alphanumeric sender the owner sees. Must be registered with whichever
+  /// provider is active — a valid-looking one that the carrier does not know
+  /// reads as "the SMS just never arrived".
+  final String senderId;
+  final int cadenceDays;
+  final String template;
+
+  /// The last-day message. Separate from [template] because "access pauses
+  /// today" is a different sentence, not a variant of "renew soon".
+  final String finalTemplate;
+  final DateTime? updatedAt;
+  final String? updatedBy;
+
+  GraceReminderConfig copyWith({
+    bool? enabled,
+    String? senderId,
+    int? cadenceDays,
+    String? template,
+    String? finalTemplate,
+  }) =>
+      GraceReminderConfig(
+        enabled: enabled ?? this.enabled,
+        senderId: senderId ?? this.senderId,
+        cadenceDays: cadenceDays ?? this.cadenceDays,
+        template: template ?? this.template,
+        finalTemplate: finalTemplate ?? this.finalTemplate,
+        updatedAt: updatedAt,
+        updatedBy: updatedBy,
+      );
+
+  factory GraceReminderConfig.fromJson(Map<String, dynamic> j) =>
+      GraceReminderConfig(
+        enabled: j['enabled'] == true,
+        senderId: (j['senderId'] ?? 'hirobase').toString(),
+        cadenceDays: (j['cadenceDays'] as num?)?.toInt() ?? 3,
+        template: (j['template'] ?? '').toString(),
+        finalTemplate: (j['finalTemplate'] ?? '').toString(),
+        updatedAt: j['updatedAt'] == null
+            ? null
+            : DateTime.tryParse(j['updatedAt'].toString())?.toLocal(),
+        updatedBy: j['updatedBy']?.toString(),
+      );
+}
+
+/// One store currently inside its grace window, with what the engine will do
+/// about it — and, when it will do nothing, [blockedBy] saying why.
+class GraceDueStore {
+  const GraceDueStore({
+    required this.tenantId,
+    required this.name,
+    required this.daysLeft,
+    required this.due,
+    this.slug,
+    this.mode,
+    this.expiresAt,
+    this.graceEndsAt,
+    this.nextDueAt,
+    this.lastSentAt,
+    this.phone,
+    this.recipientSource,
+    this.blockedBy,
+    this.muted = false,
+    this.excluded = false,
+    this.mutedUntil,
+    this.muteReason,
+    this.mutedBy,
+  });
+
+  final String tenantId;
+  final String name;
+  final String? slug;
+  final String? mode;
+  final int? daysLeft;
+  final bool due;
+  final DateTime? expiresAt;
+  final DateTime? graceEndsAt;
+  final DateTime? nextDueAt;
+  final DateTime? lastSentAt;
+  final String? phone;
+  final String? recipientSource;
+
+  /// `no_phone_number` | `no_renewal_price` | null. A store with either gets no
+  /// warning at all before its access is paused, so the UI has to shout.
+  final String? blockedBy;
+
+  /// Silenced right now — reported separately from [blockedBy] because this is
+  /// a CHOICE someone made, not a gap to fix.
+  final bool muted;
+
+  /// Standing "never text this store" — survives renewals, unlike a pause.
+  final bool excluded;
+
+  /// When the pause lifts. Null for an exclusion, which never does.
+  final DateTime? mutedUntil;
+  final String? muteReason;
+  final String? mutedBy;
+
+  static DateTime? _d(dynamic v) =>
+      v == null ? null : DateTime.tryParse(v.toString())?.toLocal();
+
+  factory GraceDueStore.fromJson(Map<String, dynamic> j) => GraceDueStore(
+        tenantId: (j['tenantId'] ?? '').toString(),
+        name: (j['name'] ?? '').toString(),
+        slug: j['slug']?.toString(),
+        mode: j['mode']?.toString(),
+        daysLeft: (j['daysLeft'] as num?)?.toInt(),
+        due: j['due'] == true,
+        expiresAt: _d(j['expiresAt']),
+        graceEndsAt: _d(j['graceEndsAt']),
+        nextDueAt: _d(j['nextDueAt']),
+        lastSentAt: _d(j['lastSentAt']),
+        phone: j['phone']?.toString(),
+        recipientSource: j['recipientSource']?.toString(),
+        blockedBy: j['blockedBy']?.toString(),
+        muted: j['muted'] == true,
+        excluded: j['excluded'] == true,
+        mutedUntil: _d(j['mutedUntil']),
+        muteReason: j['muteReason']?.toString(),
+        mutedBy: j['mutedBy']?.toString(),
+      );
+}
+
+/// One row of the reminder log. SKIPPED rows matter as much as SENT ones: they
+/// are how staff see that a store was passed over and for what reason.
+class GraceLogRow {
+  const GraceLogRow({
+    required this.id,
+    required this.tenantId,
+    required this.tenantName,
+    required this.status,
+    required this.trigger,
+    this.kind,
+    this.phone,
+    this.message,
+    this.parts,
+    this.provider,
+    this.senderId,
+    this.reason,
+    this.errorMessage,
+    this.daysLeft,
+    this.createdAt,
+    this.actorEmail,
+  });
+
+  final String id;
+  final String tenantId;
+  final String tenantName;
+
+  /// SENT | FAILED | SKIPPED
+  final String status;
+
+  /// SWEEP | MANUAL | TEST
+  final String trigger;
+
+  /// FIRST | CADENCE | FINAL
+  final String? kind;
+  final String? phone;
+  final String? message;
+  final int? parts;
+  final String? provider;
+  final String? senderId;
+  final String? reason;
+  final String? errorMessage;
+  final int? daysLeft;
+  final DateTime? createdAt;
+  final String? actorEmail;
+
+  factory GraceLogRow.fromJson(Map<String, dynamic> j) => GraceLogRow(
+        id: (j['id'] ?? '').toString(),
+        tenantId: (j['tenantId'] ?? '').toString(),
+        tenantName: (j['tenantName'] ?? '').toString(),
+        status: (j['status'] ?? '').toString(),
+        trigger: (j['trigger'] ?? '').toString(),
+        kind: j['kind']?.toString(),
+        phone: j['phone']?.toString(),
+        message: j['message']?.toString(),
+        parts: (j['parts'] as num?)?.toInt(),
+        provider: j['provider']?.toString(),
+        senderId: j['senderId']?.toString(),
+        reason: j['reason']?.toString(),
+        errorMessage: j['errorMessage']?.toString(),
+        daysLeft: (j['daysLeft'] as num?)?.toInt(),
+        createdAt: j['createdAt'] == null
+            ? null
+            : DateTime.tryParse(j['createdAt'].toString())?.toLocal(),
+        actorEmail: j['actorEmail']?.toString(),
+      );
+}
+
+/// A rendered message plus what it will actually cost to send.
+class GraceMessagePreview {
+  const GraceMessagePreview({
+    required this.message,
+    required this.parts,
+    required this.encoding,
+  });
+
+  final String message;
+  final int parts;
+
+  /// GSM-7 or UCS-2. One non-GSM-7 character (a "₵", a curly quote, an emoji)
+  /// re-encodes the whole message and cuts the per-part budget from 160
+  /// characters to 70 — the editor shows this so a wording change cannot
+  /// silently triple the bill.
+  final String encoding;
+
+  factory GraceMessagePreview.fromJson(Map<String, dynamic> j) =>
+      GraceMessagePreview(
+        message: (j['message'] ?? '').toString(),
+        parts: (j['parts'] as num?)?.toInt() ?? 0,
+        encoding: (j['encoding'] ?? 'GSM-7').toString(),
+      );
+}
+
 class SystemRepository {
   SystemRepository(this._api);
   final ApiClient _api;
@@ -614,6 +848,155 @@ class SystemRepository {
         '/system/subscription',
         query: {if (branchId != null) 'branchId': branchId},
         parse: (d) => SubscriptionSummary.fromJson(d as Map<String, dynamic>),
+      );
+
+  // ---- grace-period SMS reminders ----------------------------------------
+  // Platform-wide: unlike the rest of this section these take an explicit
+  // tenantId rather than following the acting store, because the whole point is
+  // seeing every lapsed store at once.
+
+  Future<GraceReminderConfig> graceReminderConfig() => _api.get(
+        '/system/subscription/reminders/config',
+        parse: (d) => GraceReminderConfig.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<GraceReminderConfig> updateGraceReminderConfig({
+    bool? enabled,
+    String? senderId,
+    int? cadenceDays,
+    String? template,
+    String? finalTemplate,
+  }) =>
+      _api.put(
+        '/system/subscription/reminders/config',
+        body: {
+          if (enabled != null) 'enabled': enabled,
+          if (senderId != null) 'senderId': senderId,
+          if (cadenceDays != null) 'cadenceDays': cadenceDays,
+          if (template != null) 'template': template,
+          if (finalTemplate != null) 'finalTemplate': finalTemplate,
+        },
+        parse: (d) => GraceReminderConfig.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<List<GraceDueStore>> graceDueStores() => _api.get(
+        '/system/subscription/reminders/due',
+        parse: (d) => (d as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(GraceDueStore.fromJson)
+            .toList(),
+      );
+
+  Future<List<GraceLogRow>> graceReminderLog({
+    String? tenantId,
+    String? status,
+    int limit = 100,
+  }) =>
+      _api.get(
+        '/system/subscription/reminders/log',
+        query: {
+          if (tenantId != null && tenantId.isNotEmpty) 'tenantId': tenantId,
+          if (status != null && status.isNotEmpty) 'status': status,
+          'limit': '$limit',
+        },
+        parse: (d) => ((d as Map<String, dynamic>?)?['rows'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(GraceLogRow.fromJson)
+            .toList(),
+      );
+
+  /// What [template] renders to for a real store, with its part count.
+  Future<GraceMessagePreview> previewGraceReminder({
+    required String tenantId,
+    String? template,
+  }) =>
+      _api.post(
+        '/system/subscription/reminders/preview',
+        body: {'tenantId': tenantId, if (template != null) 'template': template},
+        parse: (d) => GraceMessagePreview.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Send one to a number of your choosing — the only way to prove the sender
+  /// ID is registered with the active provider before a real owner is texted.
+  Future<GraceMessagePreview> testGraceReminder(String phone) => _api.post(
+        '/system/subscription/reminders/test',
+        body: {'phone': phone},
+        parse: (d) => GraceMessagePreview.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// "Send now" for one store: skips the cadence, but not the grace window and
+  /// not the once-per-day claim. Returns the outcome (`SENT`/`FAILED`/`SKIPPED`).
+  Future<({String status, String? reason})> sendGraceReminder(String tenantId) =>
+      _api.post(
+        '/system/subscription/reminders/send',
+        body: {'tenantId': tenantId},
+        parse: (d) {
+          final m = d as Map<String, dynamic>;
+          return (
+            status: (m['status'] ?? '').toString(),
+            reason: m['reason']?.toString(),
+          );
+        },
+      );
+
+  /// Run the whole sweep by hand, exactly as the daily scheduler does.
+  Future<({int sent, int failed, int skipped, bool enabled})> runGraceSweep() =>
+      _api.post(
+        '/system/subscription/reminders/run',
+        body: const {},
+        parse: (d) {
+          final m = d as Map<String, dynamic>;
+          return (
+            sent: (m['sent'] as num?)?.toInt() ?? 0,
+            failed: (m['failed'] as num?)?.toInt() ?? 0,
+            skipped: (m['skipped'] as num?)?.toInt() ?? 0,
+            enabled: m['enabled'] != false,
+          );
+        },
+      );
+
+  /// Stop chasing one store. A **pause** ([until] / [forRestOfGrace]) belongs to
+  /// this lapse only — a renewal clears it, so nobody has to remember to undo
+  /// it. **[excluded]** is the standing "never text this store", which survives
+  /// renewals. Both silence the final-day warning too.
+  Future<void> muteGraceReminders(
+    String tenantId, {
+    bool? excluded,
+    bool? forRestOfGrace,
+    DateTime? until,
+    String? reason,
+  }) =>
+      _api.post(
+        '/system/subscription/reminders/mute',
+        body: {
+          'tenantId': tenantId,
+          if (excluded != null) 'excluded': excluded,
+          if (forRestOfGrace != null) 'forRestOfGrace': forRestOfGrace,
+          if (until != null) 'until': until.toUtc().toIso8601String(),
+          if (reason != null) 'reason': reason,
+        },
+        parse: (_) {},
+      );
+
+  /// Resume immediately, lifting both the pause and the standing exclusion.
+  Future<void> unmuteGraceReminders(String tenantId) => _api.post(
+        '/system/subscription/reminders/unmute',
+        body: {'tenantId': tenantId},
+        parse: (_) {},
+      );
+
+  /// A store's renewal link, so staff can pass it on by hand (WhatsApp, a call)
+  /// when SMS is not an option.
+  Future<String> renewalLink(String tenantId) => _api.get(
+        '/system/subscription/reminders/link/$tenantId',
+        parse: (d) => ((d as Map<String, dynamic>)['url'] ?? '').toString(),
+      );
+
+  /// Retire the current link and mint the next (one shared with the wrong person).
+  Future<String> rotateRenewalLink(String tenantId) => _api.post(
+        '/system/subscription/reminders/link/$tenantId/rotate',
+        body: const {},
+        parse: (d) => ((d as Map<String, dynamic>)['url'] ?? '').toString(),
       );
 
   /// Set the entitlement (TRIAL with an end date, or SUBSCRIPTION with a period)
