@@ -822,9 +822,15 @@ class _DueRow extends StatelessWidget {
                   Expanded(
                     child: Text(
                       store.blockedBy == 'no_phone_number'
-                          ? 'No phone number on file — this store will get NO '
-                              'warning before its access is paused. Add one on '
-                              'System → Stores.'
+                          // Name BOTH places, and the shop's own page first:
+                          // that is where a number actually turns out to be,
+                          // and pointing only at System → Stores sent staff
+                          // looking for a field no store has ever filled in.
+                          ? 'No usable phone number — this store will get NO '
+                              'warning before its access is paused. Add one in '
+                              "the store's Settings → Store information, or on "
+                              'System → Stores. (A number with the wrong number '
+                              'of digits counts as missing.)'
                           : 'No renewal price on its subscription line — the '
                               'payment link would not work, so nothing is sent. '
                               'Set a monthly price above.',
