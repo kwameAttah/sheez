@@ -502,13 +502,16 @@ class GraceLogRow {
     this.daysLeft,
     this.createdAt,
     this.actorEmail,
+    this.deliveryStatus,
+    this.deliveryError,
   });
 
   final String id;
   final String tenantId;
   final String tenantName;
 
-  /// SENT | FAILED | SKIPPED
+  /// SENT | FAILED | SKIPPED. **SENT means the provider ACCEPTED it** — not
+  /// that it arrived. See [deliveryStatus] for what actually happened.
   final String status;
 
   /// SWEEP | MANUAL | TEST
@@ -526,6 +529,11 @@ class GraceLogRow {
   final int? daysLeft;
   final DateTime? createdAt;
   final String? actorEmail;
+
+  /// DELIVERED | FAILED | PENDING | UNKNOWN, from the provider's own delivery
+  /// report. Null until someone asks for it — the report is a separate call.
+  final String? deliveryStatus;
+  final String? deliveryError;
 
   factory GraceLogRow.fromJson(Map<String, dynamic> j) => GraceLogRow(
         id: (j['id'] ?? '').toString(),
@@ -546,6 +554,8 @@ class GraceLogRow {
             ? null
             : DateTime.tryParse(j['createdAt'].toString())?.toLocal(),
         actorEmail: j['actorEmail']?.toString(),
+        deliveryStatus: j['deliveryStatus']?.toString(),
+        deliveryError: j['deliveryError']?.toString(),
       );
 }
 
@@ -999,6 +1009,23 @@ class SystemRepository {
             failed: (m['failed'] as num?)?.toInt() ?? 0,
             skipped: (m['skipped'] as num?)?.toInt() ?? 0,
             enabled: m['enabled'] != false,
+          );
+        },
+      );
+
+  /// Ask the provider what became of one message. A SENT row only means the
+  /// provider ACCEPTED it; delivery is a separate question with a separate
+  /// answer, and this is the only thing that can answer it.
+  Future<({String deliveryStatus, String? deliveryError})> checkGraceDelivery(
+          String logId) =>
+      _api.post(
+        '/system/subscription/reminders/log/$logId/delivery',
+        body: const {},
+        parse: (d) {
+          final m = d as Map<String, dynamic>;
+          return (
+            deliveryStatus: (m['deliveryStatus'] ?? 'UNKNOWN').toString(),
+            deliveryError: m['deliveryError']?.toString(),
           );
         },
       );

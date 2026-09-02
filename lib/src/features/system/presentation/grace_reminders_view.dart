@@ -1109,15 +1109,62 @@ class _LogCard extends ConsumerWidget {
   }
 }
 
-class _LogRow extends StatelessWidget {
+class _LogRow extends ConsumerStatefulWidget {
   const _LogRow({required this.row});
   final GraceLogRow row;
 
+  @override
+  ConsumerState<_LogRow> createState() => _LogRowState();
+}
+
+class _LogRowState extends ConsumerState<_LogRow> {
+  bool _checking = false;
+  String? _delivery;
+  String? _deliveryError;
+
+  GraceLogRow get row => widget.row;
+  String? get delivery => _delivery ?? row.deliveryStatus;
+
+  /// "Submitted", never "Sent". The provider accepting a message is not the
+  /// same event as a phone ringing, and the whole point of this feature is that
+  /// somebody hears about their bill — so the word that promises delivery is
+  /// reserved for a delivery report that says so.
+  String get _statusLabel => switch (row.status) {
+        'SENT' => 'Submitted',
+        'SKIPPED' => 'Not sent',
+        _ => row.status.toLowerCase(),
+      };
+
   StatusTone get _tone => switch (row.status) {
-        'SENT' => StatusTone.success,
+        // Submitted is not success. It goes green only once the provider's
+        // delivery report says DELIVERED.
+        'SENT' => switch (delivery) {
+            'DELIVERED' => StatusTone.success,
+            'FAILED' => StatusTone.danger,
+            _ => StatusTone.info,
+          },
         'FAILED' => StatusTone.danger,
         _ => StatusTone.neutral,
       };
+
+  Future<void> _check() async {
+    setState(() => _checking = true);
+    try {
+      final r = await ref.read(systemRepositoryProvider).checkGraceDelivery(row.id);
+      if (mounted) {
+        setState(() {
+          _delivery = r.deliveryStatus;
+          _deliveryError = r.deliveryError;
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _deliveryError = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _deliveryError = 'Could not reach the provider.');
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1151,13 +1198,78 @@ class _LogRow extends StatelessWidget {
               ],
             ),
           ),
-          StatusChip(
-            row.status == 'SKIPPED' ? 'Not sent' : row.status.toLowerCase(),
-            tone: _tone,
-          ),
+          if (delivery != null) ...[
+            StatusChip(
+              switch (delivery) {
+                'DELIVERED' => 'Delivered',
+                'FAILED' => 'Not delivered',
+                'PENDING' => 'In flight',
+                _ => 'Unknown',
+              },
+              tone: switch (delivery) {
+                'DELIVERED' => StatusTone.success,
+                'FAILED' => StatusTone.danger,
+                _ => StatusTone.neutral,
+              },
+            ),
+            const SizedBox(width: 6),
+          ],
+          StatusChip(_statusLabel, tone: _tone),
         ],
       ),
       children: [
+        if (row.status == 'SENT') ...[
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _checking ? null : _check,
+                icon: _checking
+                    ? const SizedBox(
+                        height: 13,
+                        width: 13,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.fact_check_outlined, size: 16),
+                label: const Text('Check delivery',
+                    style: TextStyle(fontSize: 12.5)),
+                style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  delivery == null
+                      // The distinction this whole panel exists to make.
+                      ? 'The provider accepted this message. Whether it arrived '
+                          'is a separate question — ask it here.'
+                      : switch (delivery) {
+                          'DELIVERED' => 'The provider confirms it was delivered.',
+                          'FAILED' => 'The provider says it was NOT delivered. '
+                              'Usually no SMS credit, or a sender ID the route '
+                              'will not carry.',
+                          'PENDING' => 'Still in flight — check again shortly.',
+                          _ => 'The provider gave no verdict.',
+                        },
+                  style: TextStyle(
+                      fontSize: 12,
+                      height: 1.35,
+                      color: delivery == 'FAILED'
+                          ? AppColors.danger
+                          : AppColors.charcoal600),
+                ),
+              ),
+            ],
+          ),
+          if (_deliveryError != null) ...[
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(_deliveryError!,
+                  style: const TextStyle(
+                      fontSize: 12, color: AppColors.danger)),
+            ),
+          ],
+          const SizedBox(height: 8),
+        ],
         if (row.reason != null)
           Align(
             alignment: Alignment.centerLeft,
