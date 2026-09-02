@@ -574,6 +574,48 @@ class GraceMessagePreview {
       );
 }
 
+/// The answer to "can this gateway actually send?" — reported without spending
+/// an SMS. [registeredSenderId] is the sender the ACTIVE provider has on file;
+/// when it differs from [senderId] the messages fail at send time even though
+/// the key is perfectly good, which is the failure a bare HTTP 401 hides.
+class GraceGatewayProbe {
+  const GraceGatewayProbe({
+    required this.ok,
+    required this.provider,
+    required this.enabled,
+    required this.senderId,
+    required this.senderMatches,
+    required this.message,
+    this.registeredSenderId,
+    this.reason,
+    this.balance,
+  });
+
+  final bool ok;
+  final String provider;
+  final bool enabled;
+  final String senderId;
+  final String? registeredSenderId;
+  final bool senderMatches;
+  final String message;
+
+  /// `gateway_disabled` | `no_key` | `key_rejected` | `no_probe_available` | null
+  final String? reason;
+  final num? balance;
+
+  factory GraceGatewayProbe.fromJson(Map<String, dynamic> j) => GraceGatewayProbe(
+        ok: j['ok'] == true,
+        provider: (j['provider'] ?? '').toString(),
+        enabled: j['enabled'] == true,
+        senderId: (j['senderId'] ?? '').toString(),
+        registeredSenderId: j['registeredSenderId']?.toString(),
+        senderMatches: j['senderMatches'] == true,
+        message: (j['message'] ?? '').toString(),
+        reason: j['reason']?.toString(),
+        balance: j['balance'] as num?,
+      );
+}
+
 class SystemRepository {
   SystemRepository(this._api);
   final ApiClient _api;
@@ -914,6 +956,12 @@ class SystemRepository {
         '/system/subscription/reminders/preview',
         body: {'tenantId': tenantId, if (template != null) 'template': template},
         parse: (d) => GraceMessagePreview.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Verify the platform gateway without sending anything.
+  Future<GraceGatewayProbe> probeGraceGateway() => _api.get(
+        '/system/subscription/reminders/gateway',
+        parse: (d) => GraceGatewayProbe.fromJson(d as Map<String, dynamic>),
       );
 
   /// Send one to a number of your choosing — the only way to prove the sender

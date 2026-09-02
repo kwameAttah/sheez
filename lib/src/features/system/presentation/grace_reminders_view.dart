@@ -106,12 +106,29 @@ class _SettingsCardState extends ConsumerState<_SettingsCard> {
   final _cadence = TextEditingController();
   bool _seeded = false;
   bool _busy = false;
+  GraceGatewayProbe? _probe;
 
   @override
   void dispose() {
     _sender.dispose();
     _cadence.dispose();
     super.dispose();
+  }
+
+  /// Ask the provider whether the key works and whether our sender is one it
+  /// knows — before anyone spends an SMS finding out.
+  Future<void> _checkGateway() async {
+    setState(() => _busy = true);
+    try {
+      final probe = await ref.read(systemRepositoryProvider).probeGraceGateway();
+      if (mounted) setState(() => _probe = probe);
+    } on ApiException catch (e) {
+      _snack(e.message, bad: true);
+    } catch (_) {
+      _snack('Could not reach the SMS gateway.', bad: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   void _snack(String msg, {bool bad = false}) {
@@ -276,11 +293,15 @@ class _SettingsCardState extends ConsumerState<_SettingsCard> {
               // registered with whichever provider is live, and an unregistered
               // one fails as "the message never arrived".
               const SizedBox(height: 4),
-              const _Hint(
-                'The sender ID must be registered with the SMS provider that is '
-                'currently active (System → Providers). Send a test before you '
-                'switch this on — an unregistered sender fails silently.',
-              ),
+              if (_probe == null)
+                const _Hint(
+                  'The sender ID must be registered with the SMS provider that is '
+                  'currently active (System → Providers). Use "Check gateway" '
+                  'before you switch this on — it verifies the key and the sender '
+                  'without spending an SMS.',
+                )
+              else
+                _GatewayResult(probe: _probe!),
               const SizedBox(height: 14),
               Wrap(
                 spacing: 10,
@@ -289,6 +310,10 @@ class _SettingsCardState extends ConsumerState<_SettingsCard> {
                   FilledButton(
                       onPressed: _busy ? null : () => _save(),
                       child: const Text('Save settings')),
+                  OutlinedButton.icon(
+                      onPressed: _busy ? null : _checkGateway,
+                      icon: const Icon(Icons.wifi_tethering_rounded, size: 17),
+                      label: const Text('Check gateway')),
                   OutlinedButton.icon(
                       onPressed: _busy ? null : _sendTest,
                       icon: const Icon(Icons.sms_outlined, size: 17),
@@ -314,6 +339,81 @@ class _SettingsCardState extends ConsumerState<_SettingsCard> {
       ),
     );
   }
+}
+
+/// The gateway answer, split into the two things that fail independently: the
+/// KEY (does the provider accept us at all) and the SENDER (does it know the
+/// name we are sending as). Reporting them together as one red "failed" is what
+/// made the first real failure take an afternoon to read.
+class _GatewayResult extends StatelessWidget {
+  const _GatewayResult({required this.probe});
+  final GraceGatewayProbe probe;
+
+  @override
+  Widget build(BuildContext context) {
+    final senderBad = probe.ok && !probe.senderMatches;
+    final tone = !probe.ok
+        ? AppColors.danger
+        : senderBad
+            ? AppColors.warning
+            : AppColors.success;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tone.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: tone.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                  !probe.ok
+                      ? Icons.error_outline_rounded
+                      : senderBad
+                          ? Icons.warning_amber_rounded
+                          : Icons.check_circle_outline_rounded,
+                  size: 17,
+                  color: tone),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(probe.message,
+                    style: TextStyle(
+                        fontSize: 12.5, height: 1.4, fontWeight: FontWeight.w600, color: tone)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            children: [
+              _kv('Active provider', probe.provider),
+              _kv('Sending as', probe.senderId),
+              _kv('Provider has on file', probe.registeredSenderId ?? 'none'),
+              if (probe.balance != null) _kv('Credits', '${probe.balance}'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _kv(String k, String v) => Text.rich(
+        TextSpan(
+          text: '$k: ',
+          style: const TextStyle(fontSize: 11.5, color: AppColors.charcoal500),
+          children: [
+            TextSpan(
+                text: v,
+                style: const TextStyle(
+                    fontWeight: FontWeight.w700, color: AppColors.charcoal800)),
+          ],
+        ),
+      );
 }
 
 class _Hint extends StatelessWidget {
