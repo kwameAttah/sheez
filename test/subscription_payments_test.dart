@@ -10,7 +10,10 @@ import 'package:foodbase_mobile/src/features/system/presentation/subscription_pa
 ///    and the subscription it extended, and survives the fields an old
 ///    (pre-channel, pre-evidence) row does not have;
 ///  - the one warning the ledger exists to surface: an OFFLINE payment with no
-///    proof attached is flagged, a Paystack one never is.
+///    proof attached is flagged, a Paystack one never is;
+///  - the hirobase-branded PDF receipt: offered for a PAID row only, named by
+///    the receipt number the server derived, and honest about whether the
+///    customer was ever emailed one (downloading a copy is not sending one).
 
 Map<String, dynamic> _row({
   String id = 'p1',
@@ -19,6 +22,8 @@ Map<String, dynamic> _row({
   String? channel,
   List<Map<String, dynamic>> evidence = const [],
   bool isTest = false,
+  String receiptNumber = 'RCPT-1',
+  String? receiptSentAt,
 }) =>
     {
       'id': id,
@@ -30,6 +35,8 @@ Map<String, dynamic> _row({
       'provider': provider,
       'channel': channel,
       'reference': 'sub-renew-1',
+      'receiptNumber': receiptNumber,
+      'receiptSentAt': receiptSentAt,
       'amount': 450,
       'currency': 'GHS',
       'status': status,
@@ -86,6 +93,18 @@ Widget _harness(SubscriptionPaymentsPage page) => ProviderScope(
       ],
       child: const MaterialApp(
         home: Scaffold(body: SubscriptionPaymentsView()),
+      ),
+    );
+
+Widget _detailHarness(Map<String, dynamic> row) => ProviderScope(
+      overrides: [
+        subscriptionPaymentProvider.overrideWith(
+            (ref, id) async => SubscriptionPaymentRecord.fromJson(row)),
+      ],
+      child: MaterialApp(
+        home: Scaffold(
+          body: PaymentDetailSheet(paymentId: (row['id'] ?? 'p1').toString()),
+        ),
       ),
     );
 
@@ -362,6 +381,66 @@ void main() {
       await tester.pumpWidget(_harness(_page(const [])));
       await tester.pumpAndSettle();
       expect(find.textContaining('No subscription payments yet'), findsOneWidget);
+    });
+  });
+
+  group('the receipt download', () {
+    testWidgets('a paid payment offers the PDF, by its receipt number',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester
+          .pumpWidget(_detailHarness(_row(receiptNumber: 'RCPT-ABC123')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Receipt'), findsOneWidget);
+      expect(find.text('RCPT-ABC123'), findsOneWidget);
+      expect(
+          find.widgetWithText(OutlinedButton, 'Download PDF'), findsOneWidget);
+    });
+
+    // A receipt is proof that money arrived. An unpaid row gets no control at
+    // all, rather than one that refuses once pressed.
+    testWidgets('an unpaid payment offers nothing to download', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(_detailHarness(_row(status: 'PENDING')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Receipt'), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'Download PDF'), findsNothing);
+    });
+
+    // Downloading a copy is not sending one, so the card must never imply the
+    // customer got an email they did not get.
+    testWidgets('an un-emailed receipt says so, rather than staying silent',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(_detailHarness(_row()));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('No receipt has been emailed'), findsOneWidget);
+      // …and the download is still offered: that copy is the whole point when
+      // the platform email sender is unconfigured.
+      expect(
+          find.widgetWithText(OutlinedButton, 'Download PDF'), findsOneWidget);
+    });
+
+    testWidgets('an emailed receipt names the address and the date',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(_detailHarness(
+          _row(receiptSentAt: '2026-09-02T08:00:00.000Z')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Emailed to ama@paylog.test'), findsOneWidget);
+      expect(find.textContaining('No receipt has been emailed'), findsNothing);
     });
   });
 }

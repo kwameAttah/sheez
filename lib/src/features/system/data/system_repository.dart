@@ -1123,6 +1123,15 @@ class SystemRepository {
             SubscriptionPaymentRecord.fromJson(d as Map<String, dynamic>),
       );
 
+  /// The hirobase-branded PDF receipt for a PAID payment, as raw bytes.
+  ///
+  /// The same document the customer is emailed on success, but built without
+  /// the email sender — so a receipt can be handed over even when the platform
+  /// Resend sender is unconfigured, and downloading one never records that a
+  /// receipt was *sent*. The server refuses a row that is not SUCCESS.
+  Future<Uint8List> subscriptionPaymentReceipt(String id) =>
+      _api.getBytes('/system/subscription/payments/$id/receipt');
+
   /// Record an OFFLINE payment (momo sent direct, bank transfer, cash). The
   /// server applies it through the same transaction a Paystack payment uses,
   /// so the store's period moves exactly as it would for a card payment.
@@ -3338,6 +3347,7 @@ class SubscriptionPaymentRecord {
     required this.provider,
     this.channel,
     required this.reference,
+    required this.receiptNumber,
     required this.amount,
     required this.currency,
     required this.status,
@@ -3377,6 +3387,10 @@ class SubscriptionPaymentRecord {
   /// picked MOBILE_MONEY/BANK_TRANSFER/CASH/CHEQUE/OTHER. Null when unknown.
   final String? channel;
   final String reference;
+
+  /// The number printed on the PDF receipt (`RCPT-…`). Server-derived, so the
+  /// console and the document can never disagree about it.
+  final String receiptNumber;
   final double amount;
   final String currency;
   final String status; // PENDING | SUCCESS | FAILED
@@ -3421,6 +3435,7 @@ class SubscriptionPaymentRecord {
       provider: (j['provider'] ?? 'PAYSTACK').toString(),
       channel: asStringOrNull(j['channel']),
       reference: (j['reference'] ?? '').toString(),
+      receiptNumber: (j['receiptNumber'] ?? '').toString(),
       amount: asDouble(j['amount']),
       currency: (j['currency'] ?? 'GHS').toString(),
       status: (j['status'] ?? 'PENDING').toString(),

@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/api_exception.dart';
@@ -502,8 +503,10 @@ class _PaymentDetailSheetState extends ConsumerState<PaymentDetailSheet> {
   bool _savingNote = false;
   bool _checking = false;
   bool _opening = false;
+  bool _downloadingReceipt = false;
   int _uploading = 0;
   String? _gatewayMessage;
+  String? _receiptMessage;
 
   @override
   void dispose() {
@@ -643,6 +646,38 @@ class _PaymentDetailSheetState extends ConsumerState<PaymentDetailSheet> {
   /// Open the store's Subscription editor: start a CONSOLE session for it
   /// (what tapping the store on the Stores tab does) and close this sheet —
   /// the page underneath swaps to the editor when the acting store is set.
+  /// Download the hirobase-branded PDF receipt for a paid payment.
+  ///
+  /// Handed over with `Share.shareXFiles`, the same route the customer-import
+  /// template takes — the path that is known to work on this web console.
+  /// Downloading is NOT sending: it never stamps `receiptSentAt`, so the card
+  /// keeps telling the truth about whether the customer was emailed.
+  Future<void> _downloadReceipt(SubscriptionPaymentRecord r) async {
+    setState(() {
+      _downloadingReceipt = true;
+      _receiptMessage = null;
+    });
+    try {
+      final bytes = await ref
+          .read(systemRepositoryProvider)
+          .subscriptionPaymentReceipt(r.id);
+      final name =
+          '${r.receiptNumber.isEmpty ? 'receipt' : r.receiptNumber}.pdf';
+      await Share.shareXFiles(
+        [XFile.fromData(bytes, name: name, mimeType: 'application/pdf')],
+        fileNameOverrides: [name],
+      );
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _receiptMessage = e.detailedMessage);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _receiptMessage = 'Could not build the receipt: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _downloadingReceipt = false);
+    }
+  }
+
   Future<void> _openSubscription(SubscriptionPaymentRecord r) async {
     setState(() => _opening = true);
     try {
@@ -696,6 +731,10 @@ class _PaymentDetailSheetState extends ConsumerState<PaymentDetailSheet> {
               _header(r),
               const SizedBox(height: 14),
               _detailsCard(r),
+              if (r.isSuccess) ...[
+                const SizedBox(height: 12),
+                _receiptCard(r),
+              ],
               const SizedBox(height: 12),
               _subscriptionCard(r),
               const SizedBox(height: 12),
@@ -746,6 +785,56 @@ class _PaymentDetailSheetState extends ConsumerState<PaymentDetailSheet> {
           ],
         ),
       ],
+    );
+  }
+
+  /// Only rendered for a PAID payment — a receipt is proof money arrived, so
+  /// a pending row gets no control at all rather than one that refuses.
+  Widget _receiptCard(SubscriptionPaymentRecord r) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Receipt', style: AppTypography.display(size: 15)),
+          const SizedBox(height: 4),
+          Text(
+            r.receiptSentAt != null
+                ? 'Emailed${r.payerEmail != null ? ' to ${r.payerEmail}' : ''} '
+                    'on ${Formatters.dateTime(r.receiptSentAt!)}.'
+                : 'No receipt has been emailed for this payment. Downloading a '
+                    'copy does not send one.',
+            style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
+          ),
+          const SizedBox(height: 8),
+          _kv('Receipt number',
+              r.receiptNumber.isEmpty ? '—' : r.receiptNumber),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed:
+                    _downloadingReceipt ? null : () => _downloadReceipt(r),
+                icon: _downloadingReceipt
+                    ? const SizedBox(
+                        height: 13,
+                        width: 13,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.picture_as_pdf_outlined, size: 16),
+                label: const Text('Download PDF'),
+                style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact),
+              ),
+              const SizedBox(width: 10),
+              if (_receiptMessage != null)
+                Expanded(
+                  child: Text(_receiptMessage!,
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.charcoal600)),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

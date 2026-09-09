@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -309,6 +310,23 @@ class ApiClient {
     return body is Map<String, dynamic> ? body['message']?.toString() : null;
   }
 
+  /// Pull `message` out of a JSON error envelope that arrived as raw bytes.
+  /// Returns null when the body is not JSON (an HTML error page, a truncated
+  /// binary) so the caller can fall back to a generic message.
+  String? _messageFromBytes(List<int>? body) {
+    if (body == null || body.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(utf8.decode(body));
+      if (decoded is Map && decoded['message'] != null) {
+        final message = decoded['message'].toString().trim();
+        if (message.isNotEmpty) return message;
+      }
+    } catch (_) {
+      // Not a JSON envelope — the generic message is the best we have.
+    }
+    return null;
+  }
+
   /// GET raw bytes (e.g. a file download). Bypasses the `{ success, data }`
   /// envelope; used for binary responses like the import template.
   Future<Uint8List> getBytes(String path, {Map<String, dynamic>? query}) async {
@@ -337,7 +355,14 @@ class ApiClient {
         onUnauthorized?.call();
       }
       if (status >= 400) {
-        throw ApiException('Download failed ($status).', statusCode: status);
+        // A refused download still answers with the ordinary
+        // `{ success:false, message }` envelope — it just arrived as bytes
+        // because we asked for bytes. Decode it so the server's reason reaches
+        // the user instead of a bare status code they cannot act on.
+        throw ApiException(
+          _messageFromBytes(res.data) ?? 'Download failed ($status).',
+          statusCode: status,
+        );
       }
       return Uint8List.fromList(res.data ?? const <int>[]);
     } on DioException catch (e) {
