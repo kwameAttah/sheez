@@ -1100,6 +1100,14 @@ class SystemRepository {
             SubscriptionPaymentsPage.fromJson(d as Map<String, dynamic>),
       );
 
+  /// MRR/ARR, what is at risk, and cash collected vs recognized over the last
+  /// [months] months, by month and by store.
+  Future<SubscriptionReport> subscriptionReport({int months = 12}) => _api.get(
+        '/system/subscription/reports',
+        query: {'months': '$months'},
+        parse: (d) => SubscriptionReport.fromJson(d as Map<String, dynamic>),
+      );
+
   /// Before recording a payment for a store: does it bill per branch (and
   /// which branches), and what does it pay to renew itself (form defaults).
   Future<PaymentBillingTargets> subscriptionPaymentTargets(String tenantId) =>
@@ -3570,6 +3578,275 @@ class PaymentBillingTargets {
       );
 }
 
+// ---- Subscription reports (MRR / ARR / collected / recognized) -------------
+
+/// Contracted figures — what the book of business is worth per month, from the
+/// billing lines platform staff configured, regardless of whether this month's
+/// money has arrived.
+class ContractedRevenue {
+  const ContractedRevenue({
+    required this.mrr,
+    required this.arr,
+    required this.mrrAtRisk,
+    required this.lostMrr,
+    required this.trialPipeline,
+    required this.dueIn30Days,
+    required this.dueIn30DaysStores,
+    required this.payingStores,
+    required this.arpa,
+    required this.storeCount,
+    required this.lineCount,
+    required this.subscribed,
+    required this.trial,
+    required this.inGrace,
+    required this.blocked,
+    required this.unconfigured,
+    required this.unpriced,
+  });
+
+  final double mrr;
+  final double arr;
+
+  /// MRR whose line is past expiry but still in grace.
+  final double mrrAtRisk;
+
+  /// Subscribed lines past grace (blocked) — not in MRR until they pay.
+  final double lostMrr;
+
+  /// Priced trial lines — what MRR grows by if every trial converts.
+  final double trialPipeline;
+
+  /// Renewal money (price × min term) falling due in the next 30 days.
+  final double dueIn30Days;
+  final int dueIn30DaysStores;
+  final int payingStores;
+
+  /// Average MRR per paying store.
+  final double arpa;
+  final int storeCount;
+  final int lineCount;
+  final int subscribed;
+  final int trial;
+  final int inGrace;
+  final int blocked;
+  final int unconfigured;
+  final int unpriced;
+
+  factory ContractedRevenue.fromJson(Map<String, dynamic> j) {
+    final c = (j['counts'] as Map<String, dynamic>?) ?? const {};
+    return ContractedRevenue(
+      mrr: asDouble(j['mrr']),
+      arr: asDouble(j['arr']),
+      mrrAtRisk: asDouble(j['mrrAtRisk']),
+      lostMrr: asDouble(j['lostMrr']),
+      trialPipeline: asDouble(j['trialPipeline']),
+      dueIn30Days: asDouble(j['dueIn30Days']),
+      dueIn30DaysStores: asInt(j['dueIn30DaysStores']),
+      payingStores: asInt(j['payingStores']),
+      arpa: asDouble(j['arpa']),
+      storeCount: asInt(j['storeCount']),
+      lineCount: asInt(j['lineCount']),
+      subscribed: asInt(c['subscribed']),
+      trial: asInt(c['trial']),
+      inGrace: asInt(c['inGrace']),
+      blocked: asInt(c['blocked']),
+      unconfigured: asInt(c['unconfigured']),
+      unpriced: asInt(c['unpriced']),
+    );
+  }
+}
+
+/// Realized figures — from successful, real payments.
+class RealizedRevenue {
+  const RealizedRevenue({
+    required this.lifetime,
+    required this.inWindow,
+    required this.ytd,
+    required this.thisMonth,
+    required this.last30Days,
+    required this.paymentCount,
+    required this.averagePayment,
+    required this.averageTermMonths,
+    required this.paystackAmount,
+    required this.paystackPayments,
+    required this.manualAmount,
+    required this.manualPayments,
+    required this.byMethod,
+  });
+
+  final double lifetime;
+  final double inWindow;
+  final double ytd;
+  final double thisMonth;
+  final double last30Days;
+  final int paymentCount;
+  final double averagePayment;
+  final double averageTermMonths;
+  final double paystackAmount;
+  final int paystackPayments;
+  final double manualAmount;
+  final int manualPayments;
+  final List<({String method, double amount, int payments})> byMethod;
+
+  factory RealizedRevenue.fromJson(Map<String, dynamic> j) {
+    final src = (j['bySource'] as Map<String, dynamic>?) ?? const {};
+    final ps = (src['paystack'] as Map<String, dynamic>?) ?? const {};
+    final mn = (src['manual'] as Map<String, dynamic>?) ?? const {};
+    return RealizedRevenue(
+      lifetime: asDouble(j['lifetime']),
+      inWindow: asDouble(j['inWindow']),
+      ytd: asDouble(j['ytd']),
+      thisMonth: asDouble(j['thisMonth']),
+      last30Days: asDouble(j['last30Days']),
+      paymentCount: asInt(j['paymentCount']),
+      averagePayment: asDouble(j['averagePayment']),
+      averageTermMonths: asDouble(j['averageTermMonths']),
+      paystackAmount: asDouble(ps['amount']),
+      paystackPayments: asInt(ps['payments']),
+      manualAmount: asDouble(mn['amount']),
+      manualPayments: asInt(mn['payments']),
+      byMethod: asMapList(j['byMethod'])
+          .map((m) => (
+                method: (m['method'] ?? '').toString(),
+                amount: asDouble(m['amount']),
+                payments: asInt(m['payments']),
+              ))
+          .toList(),
+    );
+  }
+}
+
+/// One month of the revenue series. [collected] is cash by paid month;
+/// [recognized] spreads each payment across the months its term covers.
+class RevenueMonth {
+  const RevenueMonth({
+    required this.month,
+    required this.collected,
+    required this.recognized,
+    required this.payments,
+    required this.paystack,
+    required this.manual,
+  });
+
+  /// `yyyy-MM`.
+  final String month;
+  final double collected;
+  final double recognized;
+  final int payments;
+  final double paystack;
+  final double manual;
+
+  /// "Sep 2026".
+  String get label {
+    final parts = month.split('-');
+    if (parts.length != 2) return month;
+    const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final m = int.tryParse(parts[1]) ?? 0;
+    return m >= 1 && m <= 12 ? '${names[m - 1]} ${parts[0]}' : month;
+  }
+
+  factory RevenueMonth.fromJson(Map<String, dynamic> j) => RevenueMonth(
+        month: (j['month'] ?? '').toString(),
+        collected: asDouble(j['collected']),
+        recognized: asDouble(j['recognized']),
+        payments: asInt(j['payments']),
+        paystack: asDouble(j['paystack']),
+        manual: asDouble(j['manual']),
+      );
+}
+
+/// One store's line in the revenue report.
+class StoreRevenue {
+  const StoreRevenue({
+    required this.tenantId,
+    required this.name,
+    this.slug,
+    this.status,
+    this.createdAt,
+    required this.lines,
+    this.mode,
+    required this.state,
+    this.daysLeft,
+    this.expiresAt,
+    required this.mrr,
+    required this.monthlyPrice,
+    required this.lifetimePaid,
+    required this.paidInWindow,
+    required this.payments,
+    this.lastPaidAt,
+  });
+
+  final String tenantId;
+  final String name;
+  final String? slug;
+  final String? status;
+  final DateTime? createdAt;
+  final int lines;
+  final String? mode;
+
+  /// Unconfigured | Active | Renewal due | In grace | Blocked (worst line).
+  final String state;
+  final int? daysLeft;
+  final DateTime? expiresAt;
+
+  /// This store's contribution to MRR (0 when trial, blocked or unpriced).
+  final double mrr;
+  final double monthlyPrice;
+  final double lifetimePaid;
+  final double paidInWindow;
+  final int payments;
+  final DateTime? lastPaidAt;
+
+  factory StoreRevenue.fromJson(Map<String, dynamic> j) => StoreRevenue(
+        tenantId: (j['tenantId'] ?? '').toString(),
+        name: (j['name'] ?? j['tenantId'] ?? '').toString(),
+        slug: asStringOrNull(j['slug']),
+        status: asStringOrNull(j['status']),
+        createdAt: asDateOrNull(j['createdAt']),
+        lines: asInt(j['lines'], 1),
+        mode: asStringOrNull(j['mode']),
+        state: (j['state'] ?? 'Unconfigured').toString(),
+        daysLeft: asIntOrNull(j['daysLeft']),
+        expiresAt: asDateOrNull(j['expiresAt']),
+        mrr: asDouble(j['mrr']),
+        monthlyPrice: asDouble(j['monthlyPrice']),
+        lifetimePaid: asDouble(j['lifetimePaid']),
+        paidInWindow: asDouble(j['paidInWindow']),
+        payments: asInt(j['payments']),
+        lastPaidAt: asDateOrNull(j['lastPaidAt']),
+      );
+}
+
+class SubscriptionReport {
+  const SubscriptionReport({
+    this.generatedAt,
+    required this.months,
+    required this.contracted,
+    required this.realized,
+    required this.monthly,
+    required this.stores,
+  });
+
+  final DateTime? generatedAt;
+  final int months;
+  final ContractedRevenue contracted;
+  final RealizedRevenue realized;
+  final List<RevenueMonth> monthly;
+  final List<StoreRevenue> stores;
+
+  factory SubscriptionReport.fromJson(Map<String, dynamic> j) =>
+      SubscriptionReport(
+        generatedAt: asDateOrNull(j['generatedAt']),
+        months: asInt(j['months'], 12),
+        contracted: ContractedRevenue.fromJson(
+            (j['contracted'] as Map<String, dynamic>?) ?? const {}),
+        realized: RealizedRevenue.fromJson(
+            (j['realized'] as Map<String, dynamic>?) ?? const {}),
+        monthly: asMapList(j['monthly']).map(RevenueMonth.fromJson).toList(),
+        stores: asMapList(j['stores']).map(StoreRevenue.fromJson).toList(),
+      );
+}
+
 const kManualPaymentChannels = <({String code, String label})>[
   (code: 'MOBILE_MONEY', label: 'Mobile money'),
   (code: 'BANK_TRANSFER', label: 'Bank transfer'),
@@ -3756,4 +4033,12 @@ final subscriptionPaymentsProvider = FutureProvider.autoDispose
 final subscriptionPaymentProvider = FutureProvider.autoDispose
     .family<SubscriptionPaymentRecord, String>(
   (ref, id) => ref.watch(systemRepositoryProvider).subscriptionPayment(id),
+);
+
+/// The subscription revenue report (Console → Subscription → Reports), keyed
+/// by how many months the series covers.
+final subscriptionReportProvider =
+    FutureProvider.autoDispose.family<SubscriptionReport, int>(
+  (ref, months) =>
+      ref.watch(systemRepositoryProvider).subscriptionReport(months: months),
 );

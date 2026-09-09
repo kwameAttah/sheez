@@ -170,6 +170,89 @@ void main() {
     });
   });
 
+  group('SubscriptionReport', () {
+    test('parses the contracted, realized, monthly and store blocks', () {
+      final r = SubscriptionReport.fromJson({
+        'generatedAt': '2026-09-15T12:00:00.000Z',
+        'months': 12,
+        'contracted': {
+          'mrr': 520,
+          'arr': 6240,
+          'mrrAtRisk': 200,
+          'lostMrr': 100,
+          'trialPipeline': 120,
+          'dueIn30Days': 920,
+          'dueIn30DaysStores': 3,
+          'payingStores': 3,
+          'arpa': 173.33,
+          'storeCount': 6,
+          'lineCount': 7,
+          'counts': {'subscribed': 5, 'trial': 1, 'inGrace': 1, 'blocked': 1, 'unconfigured': 1, 'unpriced': 0},
+        },
+        'realized': {
+          'lifetime': 1200,
+          'inWindow': 1100,
+          'ytd': 1100,
+          'thisMonth': 200,
+          'last30Days': 200,
+          'paymentCount': 3,
+          'averagePayment': 400,
+          'averageTermMonths': 2.7,
+          'bySource': {
+            'paystack': {'amount': 1000, 'payments': 2},
+            'manual': {'amount': 200, 'payments': 1},
+          },
+          'byMethod': [
+            {'method': 'mobile_money', 'amount': 900, 'payments': 1},
+            {'method': 'cash', 'amount': 200, 'payments': 1},
+          ],
+        },
+        'monthly': [
+          {'month': '2026-08', 'collected': 0, 'recognized': 150, 'payments': 0, 'paystack': 0, 'manual': 0},
+          {'month': '2026-09', 'collected': 200, 'recognized': 350, 'payments': 1, 'paystack': 0, 'manual': 200},
+        ],
+        'stores': [
+          {
+            'tenantId': 't1',
+            'name': 'Grace Store',
+            'state': 'In grace',
+            'mode': 'SUBSCRIPTION',
+            'lines': 1,
+            'mrr': 200,
+            'monthlyPrice': 200,
+            'lifetimePaid': 200,
+            'paidInWindow': 200,
+            'payments': 1,
+            'daysLeft': -3,
+            'expiresAt': '2026-09-12T00:00:00.000Z',
+            'lastPaidAt': '2026-09-03T09:00:00.000Z',
+          },
+        ],
+      });
+      expect(r.contracted.mrr, 520);
+      expect(r.contracted.arr, 6240);
+      expect(r.contracted.mrrAtRisk, 200);
+      expect(r.contracted.inGrace, 1);
+      expect(r.realized.paystackPayments, 2);
+      expect(r.realized.byMethod.first.method, 'mobile_money');
+      expect(r.monthly.length, 2);
+      // A month with no cash still recognizes its share of an earlier term.
+      expect(r.monthly.first.collected, 0);
+      expect(r.monthly.first.recognized, 150);
+      expect(r.monthly.first.label, 'Aug 2026');
+      expect(r.stores.single.state, 'In grace');
+      expect(r.stores.single.daysLeft, -3);
+    });
+
+    test('an empty report parses to zeros, not a crash', () {
+      final r = SubscriptionReport.fromJson(const {});
+      expect(r.contracted.mrr, 0);
+      expect(r.realized.lifetime, 0);
+      expect(r.monthly, isEmpty);
+      expect(r.stores, isEmpty);
+    });
+  });
+
   group('paymentChannelLabel', () {
     test('names both Paystack channels and offline methods', () {
       expect(paymentChannelLabel('mobile_money'), 'Mobile money');

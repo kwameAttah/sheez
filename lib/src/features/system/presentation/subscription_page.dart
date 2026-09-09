@@ -11,6 +11,7 @@ import 'grace_reminders_view.dart';
 import 'store_picker_list.dart';
 import 'subscription_admin_view.dart';
 import 'subscription_payments_view.dart';
+import 'subscription_reports_view.dart';
 
 /// Subscriptions — a master-detail: every store with its plan at a glance
 /// (trial/subscription, end date, days left, renewal amount, state), then tap
@@ -119,6 +120,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
         0 => 'Every store and its plan. Pick one to set its billing line.',
         1 => 'Every subscription payment, from every store — with the proof '
             'behind it and the subscription it extended.',
+        2 => 'MRR, ARR, what is at risk, and what was actually collected — by '
+            'month, by store, by method.',
         _ => 'Chase the stores whose plan has ended, before their access pauses.',
       },
       child: Column(
@@ -139,6 +142,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
                       icon: Icon(Icons.payments_outlined, size: 16)),
                   ButtonSegment(
                       value: 2,
+                      label: Text('Reports'),
+                      icon: Icon(Icons.insights_outlined, size: 16)),
+                  ButtonSegment(
+                      value: 3,
                       label: Text('Reminders'),
                       icon: Icon(Icons.sms_outlined, size: 16)),
                 ],
@@ -151,7 +158,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
             ),
           ),
           if (_tab == 1) const Expanded(child: SubscriptionPaymentsView()),
-          if (_tab == 2) const Expanded(child: GraceRemindersView()),
+          if (_tab == 2) const Expanded(child: SubscriptionReportsView()),
+          if (_tab == 3) const Expanded(child: GraceRemindersView()),
           if (_tab == 0) ...
           [
           if (stats != null)
