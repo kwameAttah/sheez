@@ -44,6 +44,10 @@ const PRECACHE_SKIP_DIRS = new Set(['order', 'canvaskit']);
 function skipFile(rel) {
   return (
     rel === 'flutter_service_worker.js' ||
+    // The version floor is read from the NETWORK on every install (it is the
+    // remote escape hatch for a device pinned to a build that cannot boot); a
+    // precached copy would pin the floor to the snapshot too, defeating it.
+    rel === 'force-update.json' ||
     // The unhashed main.dart.js is a cross-deploy compatibility COPY of the
     // hashed entry point (see build-web.sh); a pinned snapshot references the
     // hashed name only, so precaching the copy would download the app twice.

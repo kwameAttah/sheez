@@ -17,6 +17,11 @@
  *  - Version pinning still holds for HEALTHY devices: no self-promotion there.
  *  - The `**` SPA rewrite answers 200 text/html for any unknown path, so a
  *    MISSING asset looks like a success. It must never enter the cache.
+ *  - A published version FLOOR (force-update.json, network-only) is the ONLY
+ *    way to rescue a device pinned to a build that cannot finish booting: it
+ *    can never reach "Update now", so it is invisible to every deploy. A floor
+ *    may only ADD a reason to promote — never block one, and never reach past
+ *    a snapshot that already meets it.
  *
  * Pure node, no emulator and no browser: run with
  *   node foodbase-mobile/scripts/test-offline-sw.cjs
@@ -76,12 +81,19 @@ class FakeResponse {
   async text() {
     return this.body;
   }
+  async json() {
+    return JSON.parse(this.body);
+  }
 }
 
 const html = (body) =>
   new FakeResponse(body, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 const js = (body) =>
   new FakeResponse(body, { headers: { 'content-type': 'text/javascript' } });
+const json = (obj) =>
+  new FakeResponse(JSON.stringify(obj), {
+    headers: { 'content-type': 'application/json' },
+  });
 
 /** An index.html that names `entry` as its bundle, like Flutter's buildConfig. */
 const shellHtml = (entry) =>
@@ -382,6 +394,73 @@ async function main() {
     );
     const post = { url: `${ORIGIN}/index.html`, method: 'POST', mode: 'navigate' };
     eq('a non-GET is never intercepted', (await runFetch(env, post)).handled, false);
+  }
+
+  console.log('\n▶ the published version floor rescues a device no deploy can reach');
+  {
+    const withVersion = (v, entry) => ({
+      'index.html': html(shellHtml(entry)),
+      [entry]: js('app'),
+      'version.json': json({ version: v }),
+    });
+
+    // Pinned to an OLD build that boots fine but hangs later (the tablet).
+    // Structurally healthy, so only the floor can free it.
+    const stale = load({
+      manifest: MANIFEST,
+      critical: CRITICAL,
+      origin: { ...GOOD_ORIGIN, 'force-update.json': json({ minVersion: '1.0.111' }) },
+      existingCaches: { 'gofoodbase-shell-OLD': withVersion('1.0.108', 'main.OLD.dart.js') },
+    });
+    const r1 = await runLifecycle(stale.listeners.install);
+    ok('it installs', r1.ok);
+    eq('a snapshot BELOW the floor is promoted past', stale.skipWaitingCalls, 1);
+
+    // Already at the floor: pinning must be untouched.
+    const current = load({
+      manifest: MANIFEST,
+      critical: CRITICAL,
+      origin: { ...GOOD_ORIGIN, 'force-update.json': json({ minVersion: '1.0.111' }) },
+      existingCaches: { 'gofoodbase-shell-OK': withVersion('1.0.111', 'main.OK.dart.js') },
+    });
+    await runLifecycle(current.listeners.install);
+    eq('a snapshot AT the floor is left pinned', current.skipWaitingCalls, 0);
+
+    const ahead = load({
+      manifest: MANIFEST,
+      critical: CRITICAL,
+      origin: { ...GOOD_ORIGIN, 'force-update.json': json({ minVersion: '1.0.111' }) },
+      existingCaches: { 'gofoodbase-shell-NEWER': withVersion('1.0.120', 'main.N.dart.js') },
+    });
+    await runLifecycle(ahead.listeners.install);
+    eq('  ...and so is one ahead of it', ahead.skipWaitingCalls, 0);
+
+    // No floor published: the catch-all answers HTML, which must not be
+    // mistaken for a floor of any kind.
+    const noFloor = load({
+      manifest: MANIFEST,
+      critical: CRITICAL,
+      origin: GOOD_ORIGIN,
+      existingCaches: { 'gofoodbase-shell-OLD': withVersion('1.0.108', 'main.OLD.dart.js') },
+    });
+    await runLifecycle(noFloor.listeners.install);
+    eq('an absent floor (HTML from the catch-all) promotes nothing', noFloor.skipWaitingCalls, 0);
+
+    // A snapshot too old to carry version.json at all: unknown reads as older,
+    // because the bias is towards rescuing a device that cannot ask.
+    const noVersion = load({
+      manifest: MANIFEST,
+      critical: CRITICAL,
+      origin: { ...GOOD_ORIGIN, 'force-update.json': json({ minVersion: '1.0.111' }) },
+      existingCaches: {
+        'gofoodbase-shell-ANCIENT': {
+          'index.html': html(shellHtml('main.A.dart.js')),
+          'main.A.dart.js': js('app'),
+        },
+      },
+    });
+    await runLifecycle(noVersion.listeners.install);
+    eq('an unversioned snapshot is treated as below the floor', noVersion.skipWaitingCalls, 1);
   }
 
   console.log(`\n${fail === 0 ? '✅' : '❌'} ${pass} passed, ${fail} failed`);

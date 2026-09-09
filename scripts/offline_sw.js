@@ -56,6 +56,65 @@ async function shellOf(cache) {
   return (await cache.match('index.html')) || (await cache.match('/'));
 }
 
+/// The app version a snapshot was built from, per its own cached version.json.
+async function snapshotVersion(cache) {
+  const r = await cache.match('version.json');
+  if (!r) return null;
+  try {
+    const v = JSON.parse(await r.clone().text());
+    return (v && v.version) || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// x.y.z compare, digits only. Anything unparseable sorts as older, which keeps
+// the bias below: an unknown version is treated as needing rescue.
+function versionBelow(a, b) {
+  const parts = (v) => String(v || '').split('.').map((n) => parseInt(n, 10) || 0);
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d !== 0) return d < 0;
+  }
+  return false;
+}
+
+// The operator's remote escape hatch. A device pinned to a build that cannot
+// finish booting can never reach "Update now", so it is invisible to every
+// deploy — the tablet reported on 2026-09-09 sat on an old snapshot while two
+// fixes shipped past it. A version FLOOR published on the origin (no-store)
+// gives a newly-installed worker permission to promote itself past any older
+// snapshot, without needing the app to ask.
+//
+// Read from the NETWORK, never the snapshot, and failure means "do nothing":
+// the floor may only ever ADD a reason to update, never block one.
+async function outgoingBelowFloor() {
+  let floor = null;
+  try {
+    const resp = await fetch('force-update.json', { cache: 'no-store' });
+    if (!resp || resp.status !== 200) return false;
+    // The `**` SPA rewrite answers 200 text/html for a file that is not there,
+    // so confirm this is really JSON before trusting it.
+    if (isHtml(resp)) return false;
+    floor = (await resp.json()).minVersion;
+  } catch (_) {
+    return false;
+  }
+  if (!floor) return false;
+
+  const keys = (await caches.keys()).filter(
+    (k) => k.startsWith('gofoodbase-shell-') && k !== CACHE
+  );
+  for (const k of keys) {
+    const cache = await caches.open(k);
+    if (!(await shellOf(cache))) continue;
+    const version = await snapshotVersion(cache);
+    if (version === null || versionBelow(version, floor)) return true;
+  }
+  return false;
+}
+
 // Can this snapshot actually paint? Serving a shell that names a bundle the
 // snapshot does not hold hangs the app on the splash forever: the page's
 // self-heal reload is answered by this same cached shell, and its retry guard
@@ -196,7 +255,12 @@ self.addEventListener('install', (event) => {
           'offline-sw: critical precache failed (' + criticalFailures.join(', ') + ')'
         );
       }
-      if (await outgoingSnapshotIsBroken()) await self.skipWaiting();
+      // Two independent reasons to promote past the outgoing snapshot: it is
+      // structurally unbootable, or the operator has published a floor above
+      // it. Either way the device cannot rescue itself.
+      if ((await outgoingSnapshotIsBroken()) || (await outgoingBelowFloor())) {
+        await self.skipWaiting();
+      }
     })()
   );
 });

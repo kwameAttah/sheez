@@ -86,6 +86,13 @@ fi
 # no-store in firebase.json, while the hashed name is immutable-cached.
 cp "build/web/$MAIN_JS" build/web/main.dart.js
 
+# The version floor for pinned devices (see scripts/force_update.json). Copied
+# rather than generated so an operator can raise it in one tracked file. It is
+# fetched from the NETWORK by the service worker, never from the snapshot, so it
+# is deliberately kept OUT of the precache manifest.
+echo "→ installing scripts/force_update.json -> force-update.json"
+cp scripts/force_update.json build/web/force-update.json
+
 echo "→ node scripts/install-offline-sw.cjs"
 node scripts/install-offline-sw.cjs
 
