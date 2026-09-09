@@ -207,9 +207,28 @@ void main() {
             {'method': 'cash', 'amount': 200, 'payments': 1},
           ],
         },
+        'streams': {
+          'subscriptions': {'lifetime': 1200, 'inWindow': 1100, 'ytd': 1100, 'thisMonth': 200, 'last30Days': 200, 'count': 3},
+          'orderFees': {
+            'platformFee': {'lifetime': 40, 'inWindow': 40, 'ytd': 40, 'thisMonth': 10, 'last30Days': 10, 'count': 4},
+            'processingFee': {'lifetime': 6, 'inWindow': 6, 'ytd': 6, 'thisMonth': 2, 'last30Days': 2, 'count': 3},
+            'total': {'lifetime': 46, 'inWindow': 46, 'ytd': 46, 'thisMonth': 12, 'last30Days': 12},
+            'orderGross': {'lifetime': 2000, 'inWindow': 2000, 'ytd': 2000, 'thisMonth': 500, 'last30Days': 500, 'count': 4},
+            'storesWithFees': 1,
+          },
+          'wallets': {
+            'topUps': {'lifetime': 300, 'inWindow': 300, 'ytd': 300, 'thisMonth': 100, 'last30Days': 100, 'count': 2},
+            'usage': {'lifetime': 120, 'inWindow': 120, 'ytd': 120, 'thisMonth': 30, 'last30Days': 30, 'count': 6},
+            'balance': 180,
+            'storesWithTopUps': 2,
+          },
+          'total': {'lifetime': 1546, 'inWindow': 1446, 'ytd': 1446, 'thisMonth': 312, 'last30Days': 312, 'count': 9},
+        },
         'monthly': [
-          {'month': '2026-08', 'collected': 0, 'recognized': 150, 'payments': 0, 'paystack': 0, 'manual': 0},
-          {'month': '2026-09', 'collected': 200, 'recognized': 350, 'payments': 1, 'paystack': 0, 'manual': 200},
+          {'month': '2026-08', 'collected': 0, 'recognized': 150, 'payments': 0, 'paystack': 0, 'manual': 0,
+            'orderFees': 34, 'orderPlatformFee': 30, 'orderProcessingFee': 4, 'walletTopUps': 200, 'walletUsage': 90, 'total': 234},
+          {'month': '2026-09', 'collected': 200, 'recognized': 350, 'payments': 1, 'paystack': 0, 'manual': 200,
+            'orderFees': 12, 'orderPlatformFee': 10, 'orderProcessingFee': 2, 'walletTopUps': 100, 'walletUsage': 30, 'total': 312},
         ],
         'stores': [
           {
@@ -226,9 +245,24 @@ void main() {
             'daysLeft': -3,
             'expiresAt': '2026-09-12T00:00:00.000Z',
             'lastPaidAt': '2026-09-03T09:00:00.000Z',
+            'orderFeesInWindow': 46,
+            'walletTopUpsInWindow': 300,
+            'walletBalance': 180,
+            'revenueInWindow': 546,
+            'revenueLifetime': 546,
           },
         ],
       });
+      // Every stream, summed, is the platform's revenue.
+      expect(r.streams.total.thisMonth, 312);
+      expect(r.streams.orderFees.inWindow, 46);
+      expect(r.streams.orderPlatformFee.lifetime, 40);
+      expect(r.streams.walletTopUps.count, 2);
+      expect(r.streams.walletBalance, 180);
+      expect(r.monthly.first.total, 234);
+      expect(r.monthly.first.walletTopUps, 200);
+      expect(r.stores.single.revenueInWindow, 546);
+      expect(r.stores.single.orderFeesInWindow, 46);
       expect(r.contracted.mrr, 520);
       expect(r.contracted.arr, 6240);
       expect(r.contracted.mrrAtRisk, 200);
@@ -248,8 +282,25 @@ void main() {
       final r = SubscriptionReport.fromJson(const {});
       expect(r.contracted.mrr, 0);
       expect(r.realized.lifetime, 0);
+      expect(r.streams.total.lifetime, 0);
       expect(r.monthly, isEmpty);
       expect(r.stores, isEmpty);
+    });
+
+    // A server that predates the streams (or a month row without `total`)
+    // still adds up: the month total falls back to the streams it does carry.
+    test('a month without a server total derives one from its streams', () {
+      final m = RevenueMonth.fromJson({
+        'month': '2026-09',
+        'collected': 200,
+        'recognized': 200,
+        'payments': 1,
+        'paystack': 200,
+        'manual': 0,
+        'orderFees': 12,
+        'walletTopUps': 100,
+      });
+      expect(m.total, 312);
     });
   });
 

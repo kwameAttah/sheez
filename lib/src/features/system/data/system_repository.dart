@@ -3716,8 +3716,96 @@ class RealizedRevenue {
   }
 }
 
-/// One month of the revenue series. [collected] is cash by paid month;
-/// [recognized] spreads each payment across the months its term covers.
+/// One revenue stream's cash, bucketed the same five ways every stream is —
+/// so the totals card is a plain sum of like with like.
+class RevenueBucket {
+  const RevenueBucket({
+    this.lifetime = 0,
+    this.inWindow = 0,
+    this.ytd = 0,
+    this.thisMonth = 0,
+    this.last30Days = 0,
+    this.count = 0,
+  });
+
+  final double lifetime;
+  final double inWindow;
+  final double ytd;
+  final double thisMonth;
+  final double last30Days;
+  final int count;
+
+  factory RevenueBucket.fromJson(Map<String, dynamic>? j) => j == null
+      ? const RevenueBucket()
+      : RevenueBucket(
+          lifetime: asDouble(j['lifetime']),
+          inWindow: asDouble(j['inWindow']),
+          ytd: asDouble(j['ytd']),
+          thisMonth: asDouble(j['thisMonth']),
+          last30Days: asDouble(j['last30Days']),
+          count: asInt(j['count']),
+        );
+}
+
+/// Every stream of platform revenue: subscriptions, the two online-order fees,
+/// and wallet top-ups. [total] is their plain sum. Wallet USAGE is not revenue
+/// (the top-up already was) — it shows how fast prepaid money is consumed; the
+/// [walletBalance] is prepaid-but-unspent, money held rather than earned.
+class RevenueStreams {
+  const RevenueStreams({
+    required this.subscriptions,
+    required this.orderPlatformFee,
+    required this.orderProcessingFee,
+    required this.orderFees,
+    required this.orderGross,
+    required this.storesWithOrderFees,
+    required this.walletTopUps,
+    required this.walletUsage,
+    required this.walletBalance,
+    required this.storesWithTopUps,
+    required this.total,
+  });
+
+  final RevenueBucket subscriptions;
+  final RevenueBucket orderPlatformFee;
+  final RevenueBucket orderProcessingFee;
+  final RevenueBucket orderFees;
+
+  /// Goods value the platform fee was taken from — what stores sold online.
+  final RevenueBucket orderGross;
+  final int storesWithOrderFees;
+  final RevenueBucket walletTopUps;
+  final RevenueBucket walletUsage;
+  final double walletBalance;
+  final int storesWithTopUps;
+  final RevenueBucket total;
+
+  factory RevenueStreams.fromJson(Map<String, dynamic>? j) {
+    final m = j ?? const <String, dynamic>{};
+    final of = (m['orderFees'] as Map<String, dynamic>?) ?? const {};
+    final w = (m['wallets'] as Map<String, dynamic>?) ?? const {};
+    return RevenueStreams(
+      subscriptions:
+          RevenueBucket.fromJson(m['subscriptions'] as Map<String, dynamic>?),
+      orderPlatformFee:
+          RevenueBucket.fromJson(of['platformFee'] as Map<String, dynamic>?),
+      orderProcessingFee:
+          RevenueBucket.fromJson(of['processingFee'] as Map<String, dynamic>?),
+      orderFees: RevenueBucket.fromJson(of['total'] as Map<String, dynamic>?),
+      orderGross: RevenueBucket.fromJson(of['orderGross'] as Map<String, dynamic>?),
+      storesWithOrderFees: asInt(of['storesWithFees']),
+      walletTopUps: RevenueBucket.fromJson(w['topUps'] as Map<String, dynamic>?),
+      walletUsage: RevenueBucket.fromJson(w['usage'] as Map<String, dynamic>?),
+      walletBalance: asDouble(w['balance']),
+      storesWithTopUps: asInt(w['storesWithTopUps']),
+      total: RevenueBucket.fromJson(m['total'] as Map<String, dynamic>?),
+    );
+  }
+}
+
+/// One month of the revenue series. [collected] is subscription cash by paid
+/// month; [recognized] spreads each subscription payment across the months its
+/// term covers. The other streams and the all-in [total] sit alongside.
 class RevenueMonth {
   const RevenueMonth({
     required this.month,
@@ -3726,7 +3814,13 @@ class RevenueMonth {
     required this.payments,
     required this.paystack,
     required this.manual,
-  });
+    this.orderPlatformFee = 0,
+    this.orderProcessingFee = 0,
+    this.orderFees = 0,
+    this.walletTopUps = 0,
+    this.walletUsage = 0,
+    double? total,
+  }) : total = total ?? collected + orderFees + walletTopUps;
 
   /// `yyyy-MM`.
   final String month;
@@ -3735,6 +3829,12 @@ class RevenueMonth {
   final int payments;
   final double paystack;
   final double manual;
+  final double orderPlatformFee;
+  final double orderProcessingFee;
+  final double orderFees;
+  final double walletTopUps;
+  final double walletUsage;
+  final double total;
 
   /// "Sep 2026".
   String get label {
@@ -3752,6 +3852,12 @@ class RevenueMonth {
         payments: asInt(j['payments']),
         paystack: asDouble(j['paystack']),
         manual: asDouble(j['manual']),
+        orderPlatformFee: asDouble(j['orderPlatformFee']),
+        orderProcessingFee: asDouble(j['orderProcessingFee']),
+        orderFees: asDouble(j['orderFees']),
+        walletTopUps: asDouble(j['walletTopUps']),
+        walletUsage: asDouble(j['walletUsage']),
+        total: asDoubleOrNull(j['total']),
       );
 }
 
@@ -3774,6 +3880,13 @@ class StoreRevenue {
     required this.paidInWindow,
     required this.payments,
     this.lastPaidAt,
+    this.orderFeesInWindow = 0,
+    this.orderFeesLifetime = 0,
+    this.walletTopUpsInWindow = 0,
+    this.walletTopUpsLifetime = 0,
+    this.walletBalance = 0,
+    this.revenueInWindow = 0,
+    this.revenueLifetime = 0,
   });
 
   final String tenantId;
@@ -3783,6 +3896,15 @@ class StoreRevenue {
   final DateTime? createdAt;
   final int lines;
   final String? mode;
+
+  /// The other streams, and the all-in revenue this store has produced.
+  final double orderFeesInWindow;
+  final double orderFeesLifetime;
+  final double walletTopUpsInWindow;
+  final double walletTopUpsLifetime;
+  final double walletBalance;
+  final double revenueInWindow;
+  final double revenueLifetime;
 
   /// Unconfigured | Active | Renewal due | In grace | Blocked (worst line).
   final String state;
@@ -3814,6 +3936,13 @@ class StoreRevenue {
         paidInWindow: asDouble(j['paidInWindow']),
         payments: asInt(j['payments']),
         lastPaidAt: asDateOrNull(j['lastPaidAt']),
+        orderFeesInWindow: asDouble(j['orderFeesInWindow']),
+        orderFeesLifetime: asDouble(j['orderFeesLifetime']),
+        walletTopUpsInWindow: asDouble(j['walletTopUpsInWindow']),
+        walletTopUpsLifetime: asDouble(j['walletTopUpsLifetime']),
+        walletBalance: asDouble(j['walletBalance']),
+        revenueInWindow: asDouble(j['revenueInWindow']),
+        revenueLifetime: asDouble(j['revenueLifetime']),
       );
 }
 
@@ -3823,6 +3952,7 @@ class SubscriptionReport {
     required this.months,
     required this.contracted,
     required this.realized,
+    required this.streams,
     required this.monthly,
     required this.stores,
   });
@@ -3831,6 +3961,7 @@ class SubscriptionReport {
   final int months;
   final ContractedRevenue contracted;
   final RealizedRevenue realized;
+  final RevenueStreams streams;
   final List<RevenueMonth> monthly;
   final List<StoreRevenue> stores;
 
@@ -3842,6 +3973,7 @@ class SubscriptionReport {
             (j['contracted'] as Map<String, dynamic>?) ?? const {}),
         realized: RealizedRevenue.fromJson(
             (j['realized'] as Map<String, dynamic>?) ?? const {}),
+        streams: RevenueStreams.fromJson(j['streams'] as Map<String, dynamic>?),
         monthly: asMapList(j['monthly']).map(RevenueMonth.fromJson).toList(),
         stores: asMapList(j['stores']).map(StoreRevenue.fromJson).toList(),
       );

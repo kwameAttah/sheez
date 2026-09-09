@@ -39,11 +39,15 @@ class _SubscriptionReportsViewState
   }
 
   Future<void> _copyMonthly(SubscriptionReport r) async {
-    final b = StringBuffer('month,collected,recognized,payments,paystack,offline\n');
+    final b = StringBuffer(
+        'month,total,subscriptions,subscriptions_recognized,subscription_payments,'
+        'order_platform_fee,order_processing_fee,wallet_topups,wallet_usage\n');
     for (final m in r.monthly) {
-      b.writeln('${m.month},${m.collected.toStringAsFixed(2)},'
-          '${m.recognized.toStringAsFixed(2)},${m.payments},'
-          '${m.paystack.toStringAsFixed(2)},${m.manual.toStringAsFixed(2)}');
+      b.writeln('${m.month},${m.total.toStringAsFixed(2)},'
+          '${m.collected.toStringAsFixed(2)},${m.recognized.toStringAsFixed(2)},'
+          '${m.payments},${m.orderPlatformFee.toStringAsFixed(2)},'
+          '${m.orderProcessingFee.toStringAsFixed(2)},'
+          '${m.walletTopUps.toStringAsFixed(2)},${m.walletUsage.toStringAsFixed(2)}');
     }
     await Clipboard.setData(ClipboardData(text: b.toString()));
     _snack('Monthly table copied as CSV');
@@ -51,7 +55,10 @@ class _SubscriptionReportsViewState
 
   Future<void> _copyStores(SubscriptionReport r) async {
     final b = StringBuffer(
-        'store,slug,state,mode,monthly_price,mrr,expires,days_left,lifetime_paid,paid_in_window,payments,last_paid\n');
+        'store,slug,state,mode,monthly_price,mrr,expires,days_left,'
+        'revenue_in_window,revenue_lifetime,subscriptions_in_window,subscriptions_lifetime,'
+        'subscription_payments,last_subscription_payment,order_fees_in_window,'
+        'order_fees_lifetime,wallet_topups_in_window,wallet_topups_lifetime,wallet_balance\n');
     String q(String? s) => '"${(s ?? '').replaceAll('"', '""')}"';
     for (final s in r.stores) {
       b.writeln([
@@ -63,10 +70,17 @@ class _SubscriptionReportsViewState
         s.mrr.toStringAsFixed(2),
         s.expiresAt?.toIso8601String().substring(0, 10) ?? '',
         s.daysLeft?.toString() ?? '',
-        s.lifetimePaid.toStringAsFixed(2),
+        s.revenueInWindow.toStringAsFixed(2),
+        s.revenueLifetime.toStringAsFixed(2),
         s.paidInWindow.toStringAsFixed(2),
+        s.lifetimePaid.toStringAsFixed(2),
         s.payments.toString(),
         s.lastPaidAt?.toIso8601String().substring(0, 10) ?? '',
+        s.orderFeesInWindow.toStringAsFixed(2),
+        s.orderFeesLifetime.toStringAsFixed(2),
+        s.walletTopUpsInWindow.toStringAsFixed(2),
+        s.walletTopUpsLifetime.toStringAsFixed(2),
+        s.walletBalance.toStringAsFixed(2),
       ].join(','));
     }
     await Clipboard.setData(ClipboardData(text: b.toString()));
@@ -82,9 +96,30 @@ class _SubscriptionReportsViewState
       data: (r) {
         final c = r.contracted;
         final z = r.realized;
+        final t = r.streams.total;
         return ListView(
           padding: const EdgeInsets.only(bottom: 32),
           children: [
+            // All platform revenue — every stream, summed.
+            ConsoleStatRow([
+              ConsoleStat(
+                  label: 'Revenue this month',
+                  value: Formatters.money(t.thisMonth),
+                  accent: AppColors.success),
+              ConsoleStat(
+                  label: 'Revenue last 30 days',
+                  value: Formatters.money(t.last30Days),
+                  accent: AppColors.success),
+              ConsoleStat(
+                  label: 'Revenue this year',
+                  value: Formatters.money(t.ytd),
+                  accent: AppColors.info),
+              ConsoleStat(
+                  label: 'Lifetime revenue',
+                  value: Formatters.money(t.lifetime),
+                  accent: AppColors.charcoal500),
+            ]),
+            // The subscription book.
             ConsoleStatRow([
               ConsoleStat(
                   label: 'MRR',
@@ -103,32 +138,16 @@ class _SubscriptionReportsViewState
                   value: Formatters.money(c.lostMrr),
                   accent: c.lostMrr > 0 ? AppColors.danger : AppColors.charcoal500),
             ]),
-            ConsoleStatRow([
-              ConsoleStat(
-                  label: 'Collected this month',
-                  value: Formatters.money(z.thisMonth),
-                  accent: AppColors.success),
-              ConsoleStat(
-                  label: 'Collected last 30 days',
-                  value: Formatters.money(z.last30Days),
-                  accent: AppColors.success),
-              ConsoleStat(
-                  label: 'Collected this year',
-                  value: Formatters.money(z.ytd),
-                  accent: AppColors.info),
-              ConsoleStat(
-                  label: 'Lifetime collected',
-                  value: Formatters.money(z.lifetime),
-                  accent: AppColors.charcoal500),
-            ]),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _bookCard(c),
+                  _streamsCard(r),
                   const SizedBox(height: 12),
                   _monthlyCard(r),
+                  const SizedBox(height: 12),
+                  _bookCard(c),
                   const SizedBox(height: 12),
                   _mixCard(z),
                   const SizedBox(height: 12),
@@ -136,7 +155,7 @@ class _SubscriptionReportsViewState
                   const SizedBox(height: 10),
                   Text(
                     'Generated ${r.generatedAt != null ? Formatters.dateTime(r.generatedAt!) : 'now'}. '
-                    'Test-mode payments are excluded everywhere.',
+                    'Test-mode payments and test top-ups are excluded everywhere.',
                     style: const TextStyle(
                         fontSize: 11.5, color: AppColors.charcoal500),
                   ),
@@ -200,6 +219,127 @@ class _SubscriptionReportsViewState
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: color ?? AppColors.charcoal800)),
+        ],
+      ),
+    );
+  }
+
+  /// Where the money comes from: each stream's window and lifetime figures,
+  /// its share of the window total, and the details that explain it.
+  Widget _streamsCard(SubscriptionReport r) {
+    final s = r.streams;
+    final total = s.total.inWindow;
+    Widget stream({
+      required Color color,
+      required String name,
+      required String explain,
+      required RevenueBucket bucket,
+      required List<Widget> details,
+    }) {
+      final share = total > 0 ? (bucket.inWindow / total).clamp(0.0, 1.0) : 0.0;
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                        color: color, borderRadius: BorderRadius.circular(2))),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(name,
+                      style: const TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w700)),
+                ),
+                Text(Formatters.money(bucket.inWindow),
+                    style: AppTypography.display(size: 16)),
+                const SizedBox(width: 6),
+                Text('${(share * 100).toStringAsFixed(0)}%',
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.charcoal500)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: share,
+                minHeight: 5,
+                backgroundColor: AppColors.charcoal100,
+                color: color,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(explain,
+                style: const TextStyle(
+                    fontSize: 11.5, height: 1.35, color: AppColors.charcoal500)),
+            ...details,
+          ],
+        ),
+      );
+    }
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _title('Where the money comes from',
+              subtitle: 'Every stream of platform revenue over the last '
+                  '${r.months} months, and its share. Total '
+                  '${Formatters.money(total)} in the window, '
+                  '${Formatters.money(s.total.lifetime)} lifetime.'),
+          stream(
+            color: AppColors.brand600,
+            name: 'Subscriptions',
+            explain: 'What stores pay for the till — Paystack checkouts and '
+                'payments recorded offline.',
+            bucket: s.subscriptions,
+            details: [
+              _kv('This month', Formatters.money(s.subscriptions.thisMonth)),
+              _kv('Lifetime', Formatters.money(s.subscriptions.lifetime),
+                  hint: '${s.subscriptions.count} payment${s.subscriptions.count == 1 ? '' : 's'}'),
+            ],
+          ),
+          stream(
+            color: AppColors.sage500,
+            name: 'Online order fees',
+            explain: 'Kept from orders paid through the central gateway: the '
+                'platform fee deducted from the store\'s payout, plus the '
+                'processing fee the customer paid on top. Fees collected on a '
+                'store\'s OWN Paystack account are theirs and are not counted.',
+            bucket: s.orderFees,
+            details: [
+              _kv('Platform fee (from payouts)', Formatters.money(s.orderPlatformFee.inWindow),
+                  hint: 'Lifetime ${Formatters.money(s.orderPlatformFee.lifetime)} · '
+                      'from ${Formatters.money(s.orderGross.inWindow)} of goods sold online in the window'),
+              _kv('Processing fee (from customers)', Formatters.money(s.orderProcessingFee.inWindow),
+                  hint: 'Lifetime ${Formatters.money(s.orderProcessingFee.lifetime)} · '
+                      '${s.orderProcessingFee.count} paid order${s.orderProcessingFee.count == 1 ? '' : 's'}'),
+              _kv('Stores producing fees', '${s.storesWithOrderFees}'),
+            ],
+          ),
+          stream(
+            color: AppColors.warning,
+            name: 'Wallet top-ups',
+            explain: 'Prepaid credit stores buy for SMS, email and AI. Counted '
+                'when the top-up is collected; usage is shown so you can see how '
+                'fast it is being spent, and the balance is what stores have '
+                'paid for but not yet used.',
+            bucket: s.walletTopUps,
+            details: [
+              _kv('Used in window', Formatters.money(s.walletUsage.inWindow),
+                  hint: 'Lifetime used ${Formatters.money(s.walletUsage.lifetime)} of '
+                      '${Formatters.money(s.walletTopUps.lifetime)} topped up'),
+              _kv('Balance held (unspent)', Formatters.money(s.walletBalance),
+                  color: AppColors.charcoal600,
+                  hint: 'Prepaid, not yet earned — ${s.storesWithTopUps} '
+                      'store${s.storesWithTopUps == 1 ? ' has' : 's have'} ever topped up'),
+            ],
+          ),
         ],
       ),
     );
@@ -276,15 +416,17 @@ class _SubscriptionReportsViewState
   Widget _monthlyCard(SubscriptionReport r) {
     final months = r.monthly;
     final maxV = months.fold<double>(
-        0, (m, x) => [m, x.collected, x.recognized].reduce((a, b) => a > b ? a : b));
+        0, (m, x) => [m, x.total, x.recognized].reduce((a, b) => a > b ? a : b));
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _title(
             'Revenue by month',
-            subtitle: 'Collected is cash by the month it was paid. Recognized '
-                'spreads each payment evenly across the months its term covers.',
+            subtitle: 'Each bar is the month\'s cash, stacked by stream. '
+                'Subscription cash is by the month it was paid; the table also '
+                'shows it recognized — spread evenly across the months each '
+                'term covers.',
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -308,14 +450,16 @@ class _SubscriptionReportsViewState
             ),
           ),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _legend(AppColors.brand600, 'Collected'),
-              const SizedBox(width: 14),
-              _legend(AppColors.sage400, 'Recognized'),
-              const Spacer(),
+              _legend(AppColors.brand600, 'Subscriptions'),
+              _legend(AppColors.sage500, 'Order fees'),
+              _legend(AppColors.warning, 'Wallet top-ups'),
               Text(
-                'Window total ${Formatters.money(r.realized.inWindow)}',
+                'Window total ${Formatters.money(r.streams.total.inWindow)}',
                 style: const TextStyle(
                     fontSize: 12, fontWeight: FontWeight.w600,
                     color: AppColors.charcoal600),
@@ -331,21 +475,24 @@ class _SubscriptionReportsViewState
                 for (final m in months)
                   Expanded(
                     child: Tooltip(
-                      message: '${m.label}\nCollected ${Formatters.money(m.collected)} '
-                          '(${m.payments} payment${m.payments == 1 ? '' : 's'})\n'
-                          'Recognized ${Formatters.money(m.recognized)}',
+                      message: '${m.label} — ${Formatters.money(m.total)}\n'
+                          'Subscriptions ${Formatters.money(m.collected)} '
+                          '(${m.payments} payment${m.payments == 1 ? '' : 's'}; '
+                          'recognized ${Formatters.money(m.recognized)})\n'
+                          'Order fees ${Formatters.money(m.orderFees)}\n'
+                          'Wallet top-ups ${Formatters.money(m.walletTopUps)}',
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             Expanded(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Expanded(child: _bar(m.collected, maxV, AppColors.brand600)),
-                                  const SizedBox(width: 2),
-                                  Expanded(child: _bar(m.recognized, maxV, AppColors.sage400)),
+                              child: _stackedBar(
+                                maxV,
+                                [
+                                  (m.collected, AppColors.brand600),
+                                  (m.orderFees, AppColors.sage500),
+                                  (m.walletTopUps, AppColors.warning),
                                 ],
                               ),
                             ),
@@ -367,16 +514,27 @@ class _SubscriptionReportsViewState
           ),
           const SizedBox(height: 12),
           _table(
-            header: const ['Month', 'Collected', 'Recognized', 'Payments', 'Paystack', 'Offline'],
+            header: const [
+              'Month',
+              'Total',
+              'Subscriptions',
+              'Recognized',
+              'Payments',
+              'Order fees',
+              'Top-ups',
+              'Wallet used',
+            ],
             rows: [
               for (final m in months.reversed)
                 [
                   m.label,
+                  Formatters.money(m.total),
                   Formatters.money(m.collected),
                   Formatters.money(m.recognized),
                   '${m.payments}',
-                  Formatters.money(m.paystack),
-                  Formatters.money(m.manual),
+                  Formatters.money(m.orderFees),
+                  Formatters.money(m.walletTopUps),
+                  Formatters.money(m.walletUsage),
                 ],
             ],
           ),
@@ -385,15 +543,32 @@ class _SubscriptionReportsViewState
     );
   }
 
-  Widget _bar(double v, double max, Color color) {
-    final h = max <= 0 ? 0.0 : (v / max).clamp(0.0, 1.0);
+  /// One month's bar: the streams stacked bottom-up, scaled to [max]. An empty
+  /// month draws a hairline so the axis still reads.
+  Widget _stackedBar(double max, List<(double, Color)> parts) {
+    final total = parts.fold<double>(0, (s, p) => s + (p.$1 > 0 ? p.$1 : 0));
+    if (max <= 0 || total <= 0) {
+      return FractionallySizedBox(
+        heightFactor: 0.02,
+        alignment: Alignment.bottomCenter,
+        child: Container(color: AppColors.charcoal200),
+      );
+    }
     return FractionallySizedBox(
-      heightFactor: h == 0 ? 0.02 : h,
+      heightFactor: (total / max).clamp(0.0, 1.0),
       alignment: Alignment.bottomCenter,
-      child: Container(
-        decoration: BoxDecoration(
-          color: h == 0 ? AppColors.charcoal200 : color,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+        child: Column(
+          children: [
+            // Top of the stack first, so the first stream sits at the bottom.
+            for (final p in parts.reversed)
+              if (p.$1 > 0)
+                Expanded(
+                  flex: (p.$1 / total * 1000).round().clamp(1, 1000),
+                  child: Container(color: p.$2),
+                ),
+          ],
         ),
       ),
     );
@@ -456,8 +631,9 @@ class _SubscriptionReportsViewState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _title('By store',
-              subtitle: 'Highest MRR first. "Paid in window" is the last '
-                  '${r.months} months.',
+              subtitle: 'Highest MRR first. "In window" is the last '
+                  '${r.months} months; Revenue is subscriptions + order fees '
+                  '+ wallet top-ups.',
               trailing: IconButton(
                 tooltip: 'Copy as CSV',
                 icon: const Icon(Icons.copy_rounded, size: 18),
@@ -490,10 +666,13 @@ class _SubscriptionReportsViewState
                   DataColumn(label: Text('MRR'), numeric: true),
                   DataColumn(label: Text('Price/mo'), numeric: true),
                   DataColumn(label: Text('Expires')),
-                  DataColumn(label: Text('Paid in window'), numeric: true),
-                  DataColumn(label: Text('Lifetime'), numeric: true),
-                  DataColumn(label: Text('Payments'), numeric: true),
-                  DataColumn(label: Text('Last paid')),
+                  DataColumn(label: Text('Revenue in window'), numeric: true),
+                  DataColumn(label: Text('Subscriptions'), numeric: true),
+                  DataColumn(label: Text('Order fees'), numeric: true),
+                  DataColumn(label: Text('Top-ups'), numeric: true),
+                  DataColumn(label: Text('Lifetime revenue'), numeric: true),
+                  DataColumn(label: Text('Wallet held'), numeric: true),
+                  DataColumn(label: Text('Last sub. payment')),
                 ],
                 rows: [
                   for (final s in r.stores)
@@ -508,9 +687,13 @@ class _SubscriptionReportsViewState
                           ? '${Formatters.date(s.expiresAt!)}'
                               '${s.daysLeft != null ? ' (${s.daysLeft}d)' : ''}'
                           : '—')),
+                      DataCell(Text(Formatters.money(s.revenueInWindow),
+                          style: const TextStyle(fontWeight: FontWeight.w600))),
                       DataCell(Text(Formatters.money(s.paidInWindow))),
-                      DataCell(Text(Formatters.money(s.lifetimePaid))),
-                      DataCell(Text('${s.payments}')),
+                      DataCell(Text(Formatters.money(s.orderFeesInWindow))),
+                      DataCell(Text(Formatters.money(s.walletTopUpsInWindow))),
+                      DataCell(Text(Formatters.money(s.revenueLifetime))),
+                      DataCell(Text(Formatters.money(s.walletBalance))),
                       DataCell(Text(s.lastPaidAt != null
                           ? Formatters.date(s.lastPaidAt!)
                           : 'never')),
