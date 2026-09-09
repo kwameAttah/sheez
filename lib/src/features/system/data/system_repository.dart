@@ -1074,6 +1074,153 @@ class SystemRepository {
         parse: (d) => ((d as Map<String, dynamic>)['url'] ?? '').toString(),
       );
 
+  // ---- subscription payments (platform-wide ledger) -----------------------
+  // Every store's subscription payments in one place. Explicit tenantId, never
+  // the acting store — same reasoning as the reminders above.
+
+  Future<SubscriptionPaymentsPage> subscriptionPayments({
+    String? tenantId,
+    String? status,
+    String? provider,
+    String? search,
+    bool includeTest = false,
+    int limit = 200,
+  }) =>
+      _api.get(
+        '/system/subscription/payments',
+        query: {
+          if (tenantId != null && tenantId.isNotEmpty) 'tenantId': tenantId,
+          if (status != null && status.isNotEmpty) 'status': status,
+          if (provider != null && provider.isNotEmpty) 'provider': provider,
+          if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+          if (includeTest) 'includeTest': 'true',
+          'limit': '$limit',
+        },
+        parse: (d) =>
+            SubscriptionPaymentsPage.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Before recording a payment for a store: does it bill per branch (and
+  /// which branches), and what does it pay to renew itself (form defaults).
+  Future<PaymentBillingTargets> subscriptionPaymentTargets(String tenantId) =>
+      _api.get(
+        '/system/subscription/payments/targets',
+        query: {'tenantId': tenantId},
+        parse: (d) => PaymentBillingTargets.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<SubscriptionPaymentRecord> subscriptionPayment(String id) => _api.get(
+        '/system/subscription/payments/$id',
+        parse: (d) =>
+            SubscriptionPaymentRecord.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Record an OFFLINE payment (momo sent direct, bank transfer, cash). The
+  /// server applies it through the same transaction a Paystack payment uses,
+  /// so the store's period moves exactly as it would for a card payment.
+  /// [paidAt] is a `yyyy-MM-dd` day.
+  Future<({SubscriptionPaymentRecord payment, bool? receiptSent, String? receiptReason})>
+      recordSubscriptionPayment({
+    required String tenantId,
+    String? branchId,
+    required double amount,
+    required int termMonths,
+    required String channel,
+    String? paidAt,
+    String? reference,
+    String? payerName,
+    String? payerEmail,
+    String? note,
+    bool sendReceipt = false,
+  }) =>
+          _api.post(
+            '/system/subscription/payments',
+            body: {
+              'tenantId': tenantId,
+              if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
+              'amount': amount,
+              'termMonths': termMonths,
+              'channel': channel,
+              if (paidAt != null && paidAt.isNotEmpty) 'paidAt': paidAt,
+              if (reference != null && reference.trim().isNotEmpty)
+                'reference': reference.trim(),
+              if (payerName != null && payerName.trim().isNotEmpty)
+                'payerName': payerName.trim(),
+              if (payerEmail != null && payerEmail.trim().isNotEmpty)
+                'payerEmail': payerEmail.trim(),
+              if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+              'sendReceipt': sendReceipt,
+            },
+            parse: (d) {
+              final m = d as Map<String, dynamic>;
+              final receipt = m['receipt'] as Map<String, dynamic>?;
+              return (
+                payment: SubscriptionPaymentRecord.fromJson(
+                    m['payment'] as Map<String, dynamic>),
+                receiptSent: receipt == null ? null : receipt['sent'] == true,
+                receiptReason: asStringOrNull(receipt?['reason']),
+              );
+            },
+          );
+
+  Future<SubscriptionPaymentRecord> setSubscriptionPaymentNote(
+    String id,
+    String? note,
+  ) =>
+      _api.put(
+        '/system/subscription/payments/$id/note',
+        body: {'note': note},
+        parse: (d) =>
+            SubscriptionPaymentRecord.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Attach one proof-of-payment file (image or PDF, ≤10MB). Lands on a
+  /// platform-owned path — never the store's media library.
+  Future<SubscriptionPaymentRecord> uploadSubscriptionPaymentEvidence(
+    String id,
+    Uint8List bytes,
+    String filename, {
+    String? mimeType,
+  }) {
+    final form = FormData.fromMap({
+      'file': MultipartFile.fromBytes(
+        bytes,
+        filename: filename,
+        contentType: mimeType != null ? DioMediaType.parse(mimeType) : null,
+      ),
+    });
+    return _api.post(
+      '/system/subscription/payments/$id/evidence',
+      body: form,
+      parse: (d) =>
+          SubscriptionPaymentRecord.fromJson(d as Map<String, dynamic>),
+    );
+  }
+
+  Future<void> removeSubscriptionPaymentEvidence(
+    String id,
+    String evidenceId,
+  ) =>
+      _api.delete('/system/subscription/payments/$id/evidence/$evidenceId');
+
+  /// "Check with Paystack": stamp what the gateway says (method, status, its
+  /// paid time) on the row. A PENDING payment the customer actually completed
+  /// is APPLIED by this — the manual retry for a missed webhook.
+  Future<({SubscriptionPaymentRecord payment, bool applied, String? gatewayStatus})>
+      checkSubscriptionPaymentGateway(String id) => _api.post(
+            '/system/subscription/payments/$id/gateway',
+            body: const {},
+            parse: (d) {
+              final m = d as Map<String, dynamic>;
+              return (
+                payment: SubscriptionPaymentRecord.fromJson(
+                    m['payment'] as Map<String, dynamic>),
+                applied: m['applied'] == true,
+                gatewayStatus: asStringOrNull(m['gatewayStatus']),
+              );
+            },
+          );
+
   /// Set the entitlement (TRIAL with an end date, or SUBSCRIPTION with a period)
   /// plus renewal price and the warn/grace enforcement config. Dates are
   /// date-only `yyyy-MM-dd`; the server treats end dates as covering the whole
@@ -3034,6 +3181,405 @@ class MarketplaceDetail {
       );
 }
 
+// ---- Subscription payments (the platform-wide ledger) ----------------------
+
+/// One proof-of-payment file attached to a subscription payment.
+class PaymentEvidence {
+  const PaymentEvidence({
+    required this.id,
+    required this.url,
+    required this.name,
+    required this.mimeType,
+    required this.sizeBytes,
+    this.uploadedAt,
+    this.uploadedBy,
+  });
+
+  final String id;
+  final String url;
+  final String name;
+  final String mimeType;
+  final int sizeBytes;
+  final DateTime? uploadedAt;
+  final String? uploadedBy;
+
+  bool get isImage => mimeType.toLowerCase().startsWith('image/');
+  bool get isPdf => mimeType.toLowerCase() == 'application/pdf';
+
+  factory PaymentEvidence.fromJson(Map<String, dynamic> j) => PaymentEvidence(
+        id: (j['id'] ?? '').toString(),
+        url: (j['url'] ?? '').toString(),
+        name: (j['name'] ?? 'file').toString(),
+        mimeType: (j['mimeType'] ?? '').toString(),
+        sizeBytes: asInt(j['sizeBytes']),
+        uploadedAt: asDateOrNull(j['uploadedAt']),
+        uploadedBy: asStringOrNull(j['uploadedBy']),
+      );
+}
+
+/// What Paystack itself said about a payment the last time we asked.
+class PaymentGatewayInfo {
+  const PaymentGatewayInfo({
+    this.status,
+    this.channel,
+    this.paidAt,
+    this.amount,
+    this.checkedAt,
+  });
+
+  final String? status;
+  final String? channel;
+  final DateTime? paidAt;
+  final double? amount;
+  final DateTime? checkedAt;
+
+  factory PaymentGatewayInfo.fromJson(Map<String, dynamic> j) =>
+      PaymentGatewayInfo(
+        status: asStringOrNull(j['status']),
+        channel: asStringOrNull(j['channel']),
+        paidAt: asDateOrNull(j['paidAt']),
+        amount: asDoubleOrNull(j['amount']),
+        checkedAt: asDateOrNull(j['checkedAt']),
+      );
+}
+
+/// The subscription a payment extended, and where that store's entitlement
+/// stands TODAY (derived server-side by the same function enforcement uses).
+class PaymentSubscriptionLink {
+  const PaymentSubscriptionLink({
+    this.id,
+    required this.found,
+    this.status,
+    this.planName,
+    this.billingCycle,
+    this.currentPeriodStart,
+    this.currentPeriodEnd,
+    this.mode,
+    this.expiresAt,
+    required this.configured,
+    this.daysLeft,
+    required this.warningActive,
+    required this.inGrace,
+    required this.blocked,
+    this.monthlyPrice,
+    this.minMonths = 1,
+  });
+
+  final String? id;
+
+  /// False when the payment names no subscription doc (or it was deleted).
+  final bool found;
+  final String? status; // ACTIVE | PAST_DUE | CANCELLED | EXPIRED
+  final String? planName;
+  final String? billingCycle;
+  final DateTime? currentPeriodStart;
+  final DateTime? currentPeriodEnd;
+  final String? mode; // TRIAL | SUBSCRIPTION
+  final DateTime? expiresAt;
+  final bool configured;
+  final int? daysLeft;
+  final bool warningActive;
+  final bool inGrace;
+  final bool blocked;
+  final double? monthlyPrice;
+  final int minMonths;
+
+  /// Same labels the Stores list uses, worst state first.
+  String get stateLabel {
+    if (!configured) return 'Unconfigured';
+    if (blocked) return 'Blocked';
+    if (inGrace) return 'In grace';
+    if (warningActive) return 'Renewal due';
+    return 'Active';
+  }
+
+  factory PaymentSubscriptionLink.fromJson(Map<String, dynamic> j) =>
+      PaymentSubscriptionLink(
+        id: asStringOrNull(j['id']),
+        found: j['found'] == true,
+        status: asStringOrNull(j['status']),
+        planName: asStringOrNull(j['planName']),
+        billingCycle: asStringOrNull(j['billingCycle']),
+        currentPeriodStart: asDateOrNull(j['currentPeriodStart']),
+        currentPeriodEnd: asDateOrNull(j['currentPeriodEnd']),
+        mode: asStringOrNull(j['mode']),
+        expiresAt: asDateOrNull(j['expiresAt']),
+        configured: j['configured'] == true,
+        daysLeft: asIntOrNull(j['daysLeft']),
+        warningActive: j['warningActive'] == true,
+        inGrace: j['inGrace'] == true,
+        blocked: j['blocked'] == true,
+        monthlyPrice: asDoubleOrNull(j['monthlyPrice']),
+        minMonths: asInt(j['minMonths'], 1),
+      );
+}
+
+/// One subscription payment as the console ledger shows it: the money, the
+/// store it came from, how it was paid, the proof attached, and the
+/// subscription it extended.
+class SubscriptionPaymentRecord {
+  const SubscriptionPaymentRecord({
+    required this.id,
+    required this.tenantId,
+    required this.tenantName,
+    this.tenantSlug,
+    this.tenantStatus,
+    required this.billingMode,
+    required this.branchId,
+    this.branchName,
+    required this.provider,
+    this.channel,
+    required this.reference,
+    required this.amount,
+    required this.currency,
+    required this.status,
+    required this.termMonths,
+    required this.description,
+    required this.isTest,
+    this.payerEmail,
+    this.payerName,
+    this.userId,
+    this.recordedById,
+    this.recordedByEmail,
+    this.staffNote,
+    this.createdAt,
+    this.paidAt,
+    this.periodStart,
+    this.periodEnd,
+    this.receiptSentAt,
+    this.evidence = const [],
+    this.gateway,
+    required this.subscription,
+  });
+
+  final String id;
+  final String tenantId;
+  final String tenantName;
+  final String? tenantSlug;
+  final String? tenantStatus;
+  final String billingMode; // CENTRAL | PER_BRANCH
+  final String branchId;
+  final String? branchName;
+
+  /// PAYSTACK (checkout on the central gateway) | MANUAL (recorded offline by
+  /// platform staff, with evidence).
+  final String provider;
+
+  /// How the money moved: Paystack's `mobile_money`/`card`/…, or the staff-
+  /// picked MOBILE_MONEY/BANK_TRANSFER/CASH/CHEQUE/OTHER. Null when unknown.
+  final String? channel;
+  final String reference;
+  final double amount;
+  final String currency;
+  final String status; // PENDING | SUCCESS | FAILED
+  final int termMonths;
+  final String description;
+  final bool isTest;
+  final String? payerEmail;
+  final String? payerName;
+  final String? userId;
+  final String? recordedById;
+  final String? recordedByEmail;
+  final String? staffNote;
+  final DateTime? createdAt;
+  final DateTime? paidAt;
+  final DateTime? periodStart;
+  final DateTime? periodEnd;
+  final DateTime? receiptSentAt;
+  final List<PaymentEvidence> evidence;
+  final PaymentGatewayInfo? gateway;
+  final PaymentSubscriptionLink subscription;
+
+  bool get isManual => provider == 'MANUAL';
+  bool get isSuccess => status == 'SUCCESS';
+
+  /// Human label for [channel] — "Mobile money", "Card", "Bank transfer"…
+  String get channelLabel => paymentChannelLabel(channel, provider: provider);
+
+  /// The date the ledger sorts and shows: when it was paid, else when it began.
+  DateTime? get moneyDate => paidAt ?? createdAt;
+
+  factory SubscriptionPaymentRecord.fromJson(Map<String, dynamic> j) {
+    final recordedBy = j['recordedBy'] as Map<String, dynamic>?;
+    return SubscriptionPaymentRecord(
+      id: (j['id'] ?? '').toString(),
+      tenantId: (j['tenantId'] ?? '').toString(),
+      tenantName: (j['tenantName'] ?? j['tenantId'] ?? '').toString(),
+      tenantSlug: asStringOrNull(j['tenantSlug']),
+      tenantStatus: asStringOrNull(j['tenantStatus']),
+      billingMode: (j['billingMode'] ?? 'CENTRAL').toString(),
+      branchId: (j['branchId'] ?? 'main').toString(),
+      branchName: asStringOrNull(j['branchName']),
+      provider: (j['provider'] ?? 'PAYSTACK').toString(),
+      channel: asStringOrNull(j['channel']),
+      reference: (j['reference'] ?? '').toString(),
+      amount: asDouble(j['amount']),
+      currency: (j['currency'] ?? 'GHS').toString(),
+      status: (j['status'] ?? 'PENDING').toString(),
+      termMonths: asInt(j['termMonths'], 1),
+      description: (j['description'] ?? '').toString(),
+      isTest: j['isTest'] == true,
+      payerEmail: asStringOrNull(j['payerEmail']),
+      payerName: asStringOrNull(j['payerName']),
+      userId: asStringOrNull(j['userId']),
+      recordedById: asStringOrNull(recordedBy?['id']),
+      recordedByEmail: asStringOrNull(recordedBy?['email']),
+      staffNote: asStringOrNull(j['staffNote']),
+      createdAt: asDateOrNull(j['createdAt']),
+      paidAt: asDateOrNull(j['paidAt']),
+      periodStart: asDateOrNull(j['periodStart']),
+      periodEnd: asDateOrNull(j['periodEnd']),
+      receiptSentAt: asDateOrNull(j['receiptSentAt']),
+      evidence: asMapList(j['evidence']).map(PaymentEvidence.fromJson).toList(),
+      gateway: j['gateway'] is Map<String, dynamic>
+          ? PaymentGatewayInfo.fromJson(j['gateway'] as Map<String, dynamic>)
+          : null,
+      subscription: PaymentSubscriptionLink.fromJson(
+          (j['subscription'] as Map<String, dynamic>?) ?? const {}),
+    );
+  }
+}
+
+/// "Mobile money", "Card", "Bank transfer"… from either Paystack's channel
+/// code or the console's offline method code. Unknown → "Not recorded".
+String paymentChannelLabel(String? channel, {String provider = 'PAYSTACK'}) {
+  final c = (channel ?? '').trim().toLowerCase();
+  if (c.isEmpty) return provider == 'MANUAL' ? 'Offline' : 'Not recorded';
+  return switch (c) {
+    'mobile_money' || 'momo' => 'Mobile money',
+    'card' => 'Card',
+    'bank' || 'bank_transfer' => 'Bank transfer',
+    'ussd' => 'USSD',
+    'qr' => 'QR',
+    'cash' => 'Cash',
+    'cheque' => 'Cheque',
+    'other' => 'Other',
+    _ => c.replaceAll('_', ' ').replaceFirstMapped(
+        RegExp(r'^\w'), (m) => m.group(0)!.toUpperCase()),
+  };
+}
+
+/// Totals for whatever the ledger filters left — the cards always agree with
+/// the rows beneath them.
+class SubscriptionPaymentTotals {
+  const SubscriptionPaymentTotals({
+    required this.count,
+    required this.successCount,
+    required this.pendingCount,
+    required this.failedCount,
+    required this.manualCount,
+    required this.withEvidence,
+    required this.amountCollected,
+    required this.amountThisMonth,
+  });
+
+  final int count;
+  final int successCount;
+  final int pendingCount;
+  final int failedCount;
+  final int manualCount;
+  final int withEvidence;
+  final double amountCollected;
+  final double amountThisMonth;
+
+  factory SubscriptionPaymentTotals.fromJson(Map<String, dynamic> j) =>
+      SubscriptionPaymentTotals(
+        count: asInt(j['count']),
+        successCount: asInt(j['successCount']),
+        pendingCount: asInt(j['pendingCount']),
+        failedCount: asInt(j['failedCount']),
+        manualCount: asInt(j['manualCount']),
+        withEvidence: asInt(j['withEvidence']),
+        amountCollected: asDouble(j['amountCollected']),
+        amountThisMonth: asDouble(j['amountThisMonth']),
+      );
+}
+
+class SubscriptionPaymentsPage {
+  const SubscriptionPaymentsPage({
+    required this.rows,
+    required this.truncated,
+    required this.totals,
+    required this.stores,
+  });
+
+  final List<SubscriptionPaymentRecord> rows;
+  final bool truncated;
+  final SubscriptionPaymentTotals totals;
+
+  /// Every store that has ever paid (unfiltered), for the store filter.
+  final List<({String id, String name})> stores;
+
+  factory SubscriptionPaymentsPage.fromJson(Map<String, dynamic> j) =>
+      SubscriptionPaymentsPage(
+        rows: asMapList(j['rows'])
+            .map(SubscriptionPaymentRecord.fromJson)
+            .toList(),
+        truncated: j['truncated'] == true,
+        totals: SubscriptionPaymentTotals.fromJson(
+            (j['totals'] as Map<String, dynamic>?) ?? const {}),
+        stores: asMapList(j['stores'])
+            .map((m) => (
+                  id: (m['id'] ?? '').toString(),
+                  name: (m['name'] ?? m['id'] ?? '').toString()
+                ))
+            .toList(),
+      );
+}
+
+/// Filter for the ledger. Empty strings mean "no filter".
+typedef SubscriptionPaymentsFilter = ({
+  String tenantId,
+  String status,
+  String provider,
+  String search,
+  bool includeTest,
+});
+
+/// What the record-payment form needs to know about the chosen store.
+class PaymentBillingTargets {
+  const PaymentBillingTargets({
+    required this.tenantId,
+    required this.tenantName,
+    required this.perBranch,
+    this.branches = const [],
+    this.monthlyPrice,
+    this.minMonths = 1,
+  });
+
+  final String tenantId;
+  final String tenantName;
+  final bool perBranch;
+  final List<({String id, String name})> branches;
+  final double? monthlyPrice;
+  final int minMonths;
+
+  factory PaymentBillingTargets.fromJson(Map<String, dynamic> j) =>
+      PaymentBillingTargets(
+        tenantId: (j['tenantId'] ?? '').toString(),
+        tenantName: (j['tenantName'] ?? '').toString(),
+        perBranch: j['perBranch'] == true,
+        branches: asMapList(j['branches'])
+            .map((m) => (
+                  id: (m['id'] ?? '').toString(),
+                  name: (m['name'] ?? m['id'] ?? '').toString()
+                ))
+            .toList(),
+        monthlyPrice: asDoubleOrNull(j['monthlyPrice']),
+        minMonths: asInt(j['minMonths'], 1),
+      );
+}
+
+const kManualPaymentChannels = <({String code, String label})>[
+  (code: 'MOBILE_MONEY', label: 'Mobile money'),
+  (code: 'BANK_TRANSFER', label: 'Bank transfer'),
+  (code: 'CASH', label: 'Cash'),
+  (code: 'CHEQUE', label: 'Cheque'),
+  (code: 'OTHER', label: 'Other'),
+];
+
+const kMaxPaymentEvidence = 8;
+
 final systemRepositoryProvider = Provider<SystemRepository>(
     (ref) => SystemRepository(ref.watch(apiClientProvider)));
 
@@ -3190,4 +3736,24 @@ final platformAuditProvider = FutureProvider.autoDispose.family<
         tenantId: f.tenantId.isEmpty ? null : f.tenantId,
         page: f.page,
       ),
+);
+
+/// The subscription-payments ledger (Console → Subscription → Payments), keyed
+/// by its filter. Platform-wide: never follows the acting store.
+final subscriptionPaymentsProvider = FutureProvider.autoDispose
+    .family<SubscriptionPaymentsPage, SubscriptionPaymentsFilter>(
+  (ref, f) => ref.watch(systemRepositoryProvider).subscriptionPayments(
+        tenantId: f.tenantId.isEmpty ? null : f.tenantId,
+        status: f.status.isEmpty ? null : f.status,
+        provider: f.provider.isEmpty ? null : f.provider,
+        search: f.search.isEmpty ? null : f.search,
+        includeTest: f.includeTest,
+      ),
+);
+
+/// One payment in full, keyed by id — the detail sheet re-reads it after every
+/// edit (note, evidence, gateway check) so what it shows is what was saved.
+final subscriptionPaymentProvider = FutureProvider.autoDispose
+    .family<SubscriptionPaymentRecord, String>(
+  (ref, id) => ref.watch(systemRepositoryProvider).subscriptionPayment(id),
 );
