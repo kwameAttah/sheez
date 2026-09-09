@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -41,13 +43,42 @@ class AuthState {
 class AuthController extends AsyncNotifier<AuthState> {
   AuthRepository get _repo => ref.read(authRepositoryProvider);
 
+  /// How long to wait for Firebase's FIRST auth emission before concluding that
+  /// no session can be restored on this device.
+  ///
+  /// `ApiClient._resolvedUser()` already guards "the pathological case where
+  /// Firebase never reports at all" with this same shape. The wait that gates
+  /// the ENTIRE UI did not, and that was much worse: the router holds every
+  /// route on `/splash` while auth is `isLoading && !hasValue`
+  /// (`app_router.dart`), and `SplashPage` awaits this very future — so a
+  /// stream that never emits pins the app on the brand splash permanently, with
+  /// no error, no retry, and nothing the person holding the device can do.
+  /// Reported 2026-09-09: fine on the operator's laptop, hung forever on a
+  /// tablet, in a normal tab as well as the installed PWA.
+  ///
+  /// On web that first emission needs Firebase Auth's own persistence
+  /// (IndexedDB) and its gstatic-hosted helper frame; a locked-down or
+  /// storage-restricted browser satisfies neither and the stream simply stays
+  /// silent. It is a LOCAL read, so this budget is generous — it is not waiting
+  /// on a slow connection.
+  static const firstAuthEmissionTimeout = Duration(seconds: 8);
+
   @override
   Future<AuthState> build() async {
     // Re-run whenever Firebase auth state flips (sign-in / sign-out / token).
     // Await the first emission rather than peeking valueOrNull: mid-restore the
     // stream hasn't emitted yet and valueOrNull is null, which would look
     // "logged out" and flash /login on refresh before the session resolves.
-    final fbUser = await ref.watch(authStateChangesProvider.future);
+    //
+    // Timing out RESOLVES to signed-out instead of leaving the state
+    // value-less, and that distinction IS the fix: a value-less state is what
+    // sends the router back to `/splash`, so bounding the wait anywhere else
+    // (in `SplashPage`, say) would only produce a loop. Resolved means the
+    // guard routes to `/login` — recoverable, and self-correcting, because a
+    // late emission re-runs this build and hydrates the session properly.
+    final fbUser = await ref
+        .watch(authStateChangesProvider.future)
+        .timeout(firstAuthEmissionTimeout, onTimeout: () => null);
     if (fbUser == null) return AuthState.empty;
     return _hydrate(fbUser);
   }
