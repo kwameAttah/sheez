@@ -91,10 +91,36 @@ const files = collectManifest(webDir, webDir, []);
 const shell = ['/', 'index.html'];
 const manifest = shell.concat(files.filter((f) => f !== 'index.html'));
 
+// The files the shell cannot boot without. Only this script knows the hashed
+// entry point's name (build-web.sh renames it per build and rewrites
+// buildConfig.mainJsPath), so the SW gets the list injected rather than
+// guessing it. A snapshot missing any of these is unbootable, and the SW fails
+// its install rather than serving it — see CRITICAL in offline_sw.js.
+const mainJsPath = (() => {
+  const m = bootstrap.match(/"mainJsPath"\s*:\s*"([^"]+)"/);
+  return m ? m[1] : 'main.dart.js';
+})();
+const critical = ['/', 'index.html', 'flutter.js', 'flutter_bootstrap.js', mainJsPath];
+// Every critical file except '/' must be a real entry in the manifest we are
+// about to install; otherwise the SW would fail every install and the app
+// would silently lose offline support on every device.
+const missingCritical = critical.filter((f) => f !== '/' && !manifest.includes(f));
+if (missingCritical.length) {
+  console.error(
+    `[install-offline-sw] critical files missing from the precache manifest: ` +
+      `${missingCritical.join(', ')}\n` +
+      `  The service worker would refuse to install on every device. ` +
+      `Check build-web.sh's hashing step and skipFile() above.`
+  );
+  process.exit(1);
+}
+
 const sw = fs
   .readFileSync(templatePath, 'utf8')
   .split('__CACHE_VERSION__')
   .join(version)
+  .split('__CRITICAL_MANIFEST__')
+  .join(JSON.stringify(critical))
   // split/join (not String.replace) so ALL occurrences are swapped and `$` in
   // the JSON is never treated as a replacement pattern.
   .split('__PRECACHE_MANIFEST__')
@@ -102,6 +128,7 @@ const sw = fs
 fs.writeFileSync(outPath, sw);
 console.log(
   `[install-offline-sw] installed offline-first service worker ` +
-    `(cache version ${version}, ${manifest.length} precached files) ` +
+    `(cache version ${version}, ${manifest.length} precached files, ` +
+    `entry point ${mainJsPath}) ` +
     `-> build/web/flutter_service_worker.js`
 );

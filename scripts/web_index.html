@@ -104,11 +104,39 @@
   </div>
   <noscript>This app needs JavaScript enabled.</noscript>
   <script>
+    // Discard this device's pinned snapshot: unregister the worker and delete
+    // its caches, then hand back to the caller to reload. Used by the boot
+    // self-heal and by the splash's "Reset and retry".
+    //
+    // Deliberately unconditional about OUR caches only, and always calls back
+    // (even on failure) so a reload is never lost to a rejected promise.
+    function fbResetSnapshot(done) {
+      var finish = function () { try { done(); } catch (_) {} };
+      var guard = setTimeout(finish, 4000); // never hang on a wedged SW
+      var settle = function () { clearTimeout(guard); finish(); };
+      try {
+        if (!('serviceWorker' in navigator) || !window.caches) return settle();
+        navigator.serviceWorker.getRegistrations()
+          .then(function (rs) {
+            return Promise.all(rs.map(function (r) { return r.unregister(); }));
+          })
+          .then(function () { return caches.keys(); })
+          .then(function (keys) {
+            return Promise.all(keys
+              .filter(function (k) { return k.indexOf('gofoodbase-shell-') === 0; })
+              .map(function (k) { return caches.delete(k); }));
+          })
+          .then(settle, settle);
+      } catch (_) { settle(); }
+    }
+  </script>
+  <script>
     (function () {
       var l = document.getElementById('fb-splash-label');
       if (l && window.__fbSplashLabel) l.textContent = window.__fbSplashLabel;
       function hide() {
         try { sessionStorage.removeItem('fb_boot_retry'); } catch (_) {}
+        if (window.__fbSplashTimer) clearTimeout(window.__fbSplashTimer);
         var s = document.getElementById('fb-splash');
         if (!s) return;
         var f = document.getElementById('fb-splash-fill');
@@ -117,6 +145,29 @@
         setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 300);
       }
       window.addEventListener('flutter-first-frame', hide, { once: true });
+
+      // Last resort, and the reason it exists: a first frame that never arrives
+      // leaves this splash on screen forever with nothing the person holding
+      // the device can do about it — which is exactly how an installed PWA
+      // "just stopped working". Anything can strand it (a snapshot missing its
+      // bundle, the cross-origin renderer unreachable on bad data), so this
+      // does not try to diagnose: it offers the one action that always helps,
+      // discarding the cached snapshot and reloading from the network.
+      window.__fbSplashTimer = setTimeout(function () {
+        var sub = document.getElementById('fb-splash-sub');
+        if (!sub || !document.getElementById('fb-splash')) return;
+        sub.innerHTML =
+          'Still loading. <a href="#" id="fb-splash-reset" ' +
+          'style="color:#E04818;font-weight:600;text-decoration:underline">Reset and retry</a>';
+        var a = document.getElementById('fb-splash-reset');
+        if (!a) return;
+        a.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          sub.textContent = 'Resetting…';
+          try { sessionStorage.removeItem('fb_boot_retry'); } catch (_) {}
+          fbResetSnapshot(function () { location.reload(); });
+        });
+      }, 20000);
     })();
   </script>
 
@@ -157,7 +208,14 @@
           if (sessionStorage.getItem('fb_boot_retry')) return;
           sessionStorage.setItem('fb_boot_retry', '1');
         } catch (_) { return; }
-        location.reload();
+        // A plain reload is NOT enough once a service worker controls the page:
+        // it answers navigations from its own snapshot, so the retry is handed
+        // back the very shell that just failed — and the guard above means that
+        // is the only retry we get. Drop the snapshot first. The app
+        // re-registers the worker after its next successful first frame, so
+        // offline support comes back on its own; a shell that cannot boot is
+        // worth nothing to pin to.
+        fbResetSnapshot(function () { location.reload(); });
       }, true);
 
       _flutter.loader.load({});
