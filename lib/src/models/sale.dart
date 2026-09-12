@@ -111,6 +111,7 @@ class Sale {
     this.session,
     this.customer,
     this.notes,
+    this.customerNotes,
     this.payments = const [],
     this.pendingSync = false,
   });
@@ -139,6 +140,11 @@ class Sale {
   final NamedRef? session;
   final SaleCustomerRef? customer;
   final String? notes;
+
+  /// What the customer typed at checkout ("Add a note for the kitchen"), carried
+  /// across from the online order this sale settled. Null on a walk-in sale, and
+  /// on any online sale settled before the server started copying it.
+  final String? customerNotes;
   final List<SalePayment> payments;
 
   /// Transient (not from the server): true for an offline-created sale or an
@@ -175,6 +181,7 @@ class Sale {
             ? SaleCustomerRef.fromJson(json['customer'] as Map<String, dynamic>)
             : null,
         notes: asStringOrNull(json['notes']),
+        customerNotes: asStringOrNull(json['customerNotes']),
         payments: asMapList(json['payments']).map(SalePayment.fromJson).toList(),
         pendingSync:
             asBool(json['_pending']) || asBool(json['_voidPending']),

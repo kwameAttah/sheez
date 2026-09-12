@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/customer_note_card.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/delivery.dart';
@@ -353,7 +354,7 @@ class _OrderSheet extends ConsumerWidget {
           ),
           if (note.isNotEmpty) ...[
             const SizedBox(height: 12),
-            _CustomerNoteCard(note: note),
+            CustomerNoteCard(note: note),
           ],
           const Divider(height: 28),
           for (final item in order.items)
@@ -479,65 +480,6 @@ class _OrderSheet extends ConsumerWidget {
         ).showSnackBar(SnackBar(content: Text(e.message)));
       }
     }
-  }
-}
-
-/// The note the customer left at checkout ("Add a note for the kitchen" on the
-/// storefront, the Notes box on a staff-created order). Styled like the POS
-/// Online Orders settle sheet so the same instruction reads the same wherever
-/// staff meet it. [SelectableText] because the usual next step is copying it
-/// into a message to the kitchen or the rider.
-class _CustomerNoteCard extends StatelessWidget {
-  const _CustomerNoteCard({required this.note});
-
-  final String note;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            Icons.sticky_note_2_outlined,
-            size: 18,
-            color: AppColors.warning,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Customer note',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.3,
-                    color: AppColors.charcoal500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                SelectableText(
-                  note,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    height: 1.3,
-                    color: AppColors.charcoal800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 

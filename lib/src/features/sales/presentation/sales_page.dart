@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/customer_note_card.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/skeletons.dart';
 import '../../../core/widgets/stat_card.dart';
@@ -382,6 +383,9 @@ class _SaleDetailSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Carried across from the online order this sale settled — the only place a
+    // storefront customer's own words survive once the order has been closed.
+    final note = sale.customerNotes?.trim() ?? '';
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.6,
@@ -417,6 +421,10 @@ class _SaleDetailSheet extends ConsumerWidget {
           ),
           Text(Formatters.dateTime(sale.createdAt),
               style: const TextStyle(color: AppColors.charcoal500)),
+          if (note.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            CustomerNoteCard(note: note),
+          ],
           const Divider(height: 28),
           for (final item in sale.items) _itemRow(item),
           const Divider(height: 28),
