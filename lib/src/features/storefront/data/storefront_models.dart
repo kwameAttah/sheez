@@ -90,6 +90,7 @@ class MenuCategory {
     required this.name,
     required this.sortOrder,
     this.color,
+    this.group,
     this.isBuckets = false,
     this.products = const [],
   });
@@ -98,6 +99,10 @@ class MenuCategory {
   final String name;
   final int sortOrder;
   final String? color;
+
+  /// The POS "main menu" this category sits under (`category.group`), or null
+  /// when ungrouped. The "Menu sections" layout mirrors the till with it.
+  final String? group;
 
   /// Marks the tenant's "Soups & Stew Buckets" category. Buckets are shown as
   /// their own storefront section (welcome-screen action), not in the regular
@@ -110,16 +115,30 @@ class MenuCategory {
         name: (json['name'] ?? '').toString(),
         sortOrder: asInt(json['sortOrder']),
         color: asStringOrNull(json['color']),
+        group: asStringOrNull(json['group']),
         isBuckets: asBool(json['isBuckets']),
         products: asMapList(json['products']).map(MenuProduct.fromJson).toList(),
       );
 }
 
 class MenuResponse {
-  const MenuResponse({required this.categories, required this.uncategorized});
+  const MenuResponse({
+    required this.categories,
+    required this.uncategorized,
+    this.featuredIds = const [],
+    this.customMenu = const [],
+  });
 
   final List<MenuCategory> categories;
   final List<MenuProduct> uncategorized;
+
+  /// Showcase featured row, in the shop's order. Already filtered server-side to
+  /// products on sale; empty unless the store uses the Showcase layout.
+  final List<String> featuredIds;
+
+  /// The shop's own "Menu sections" tree. Empty unless the store uses the Menu
+  /// sections layout with a custom menu (the layout then falls back to the POS).
+  final List<CustomMainMenu> customMenu;
 
   /// Flat list of every product (used for search across all categories).
   List<MenuProduct> get allProducts =>
@@ -130,6 +149,131 @@ class MenuResponse {
           ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder))),
         uncategorized:
             asMapList(json['uncategorized']).map(MenuProduct.fromJson).toList(),
+        featuredIds: asStringList(json['featuredIds']),
+        customMenu:
+            asMapList(json['customMenu']).map(CustomMainMenu.fromJson).toList(),
+      );
+}
+
+/// One sub-menu of a [CustomMainMenu]: a name and product ids in display order.
+class CustomSubMenu {
+  const CustomSubMenu({required this.id, required this.name, this.productIds = const []});
+
+  final String id;
+  final String name;
+  final List<String> productIds;
+
+  CustomSubMenu copyWith({String? name, List<String>? productIds}) => CustomSubMenu(
+        id: id,
+        name: name ?? this.name,
+        productIds: productIds ?? this.productIds,
+      );
+
+  factory CustomSubMenu.fromJson(Map<String, dynamic> json) => CustomSubMenu(
+        id: (json['id'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        productIds: asStringList(json['productIds']),
+      );
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'productIds': productIds};
+}
+
+/// A main menu the shop built itself (Online store › Custom menu). Product ids
+/// only — prices, photos and stock always come from the products.
+class CustomMainMenu {
+  const CustomMainMenu({
+    required this.id,
+    required this.name,
+    this.imageUrl,
+    this.productIds = const [],
+    this.subs = const [],
+  });
+
+  final String id;
+  final String name;
+  final String? imageUrl;
+
+  /// Items shown ABOVE the sub-menus, with no heading.
+  final List<String> productIds;
+  final List<CustomSubMenu> subs;
+
+  int get itemCount =>
+      productIds.length + subs.fold(0, (n, s) => n + s.productIds.length);
+
+  CustomMainMenu copyWith({
+    String? name,
+    String? Function()? imageUrl,
+    List<String>? productIds,
+    List<CustomSubMenu>? subs,
+  }) =>
+      CustomMainMenu(
+        id: id,
+        name: name ?? this.name,
+        imageUrl: imageUrl != null ? imageUrl() : this.imageUrl,
+        productIds: productIds ?? this.productIds,
+        subs: subs ?? this.subs,
+      );
+
+  factory CustomMainMenu.fromJson(Map<String, dynamic> json) => CustomMainMenu(
+        id: (json['id'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        imageUrl: asStringOrNull(json['imageUrl']),
+        productIds: asStringList(json['productIds']),
+        subs: asMapList(json['subs']).map(CustomSubMenu.fromJson).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'imageUrl': imageUrl,
+        'productIds': productIds,
+        'subs': subs.map((s) => s.toJson()).toList(),
+      };
+}
+
+/// How the public store looks. Wire values match the server. Anything unknown
+/// reads as [classic], so a store that never chose looks exactly as it did.
+enum StorefrontLayout {
+  classic('CLASSIC', 'Classic'),
+  menu('MENU', 'Menu sections'),
+  showcase('SHOWCASE', 'Showcase');
+
+  const StorefrontLayout(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static StorefrontLayout fromWire(Object? v) {
+    final s = v?.toString().toUpperCase();
+    return StorefrontLayout.values
+        .firstWhere((l) => l.wire == s, orElse: () => StorefrontLayout.classic);
+  }
+}
+
+/// Where the "Menu sections" layout gets its menus.
+enum StoreMenuSource {
+  pos('POS'),
+  custom('CUSTOM');
+
+  const StoreMenuSource(this.wire);
+  final String wire;
+
+  static StoreMenuSource fromWire(Object? v) =>
+      v?.toString().toUpperCase() == 'CUSTOM' ? StoreMenuSource.custom : StoreMenuSource.pos;
+}
+
+/// The Showcase layout's banner. Every field optional: no banner draws a
+/// placeholder, no headline shows the store name.
+class StoreShowcase {
+  const StoreShowcase({this.bannerUrl, this.headline, this.subline});
+
+  final String? bannerUrl;
+  final String? headline;
+  final String? subline;
+
+  factory StoreShowcase.fromJson(Map<String, dynamic>? json) => StoreShowcase(
+        bannerUrl: asStringOrNull(json?['bannerUrl']),
+        headline: asStringOrNull(json?['headline']),
+        subline: asStringOrNull(json?['subline']),
       );
 }
 
@@ -172,9 +316,26 @@ class StoreBranding {
     this.termsEnabled = false,
     this.termsText,
     this.termsVersion = 0,
+    this.address,
+    this.layout = StorefrontLayout.classic,
+    this.takeOrders = true,
+    this.menuSource = StoreMenuSource.pos,
+    this.showcase = const StoreShowcase(),
   });
 
   final String name;
+
+  /// Store address (shown as a chip by the Showcase layout). Null when unset.
+  final String? address;
+
+  /// Which storefront design the shop picked. Classic when never chosen.
+  final StorefrontLayout layout;
+
+  /// false = browse-only: no cart or checkout, a "Call to order" bar instead.
+  /// The server refuses orders too (403 STORE_BROWSE_ONLY).
+  final bool takeOrders;
+  final StoreMenuSource menuSource;
+  final StoreShowcase showcase;
   final String currencySymbol;
   final String? phone;
   final String? logo;
@@ -279,6 +440,44 @@ class StoreBranding {
         termsEnabled: asBool(json['termsEnabled']),
         termsText: asStringOrNull(json['termsText']),
         termsVersion: (json['termsVersion'] as num?)?.toInt() ?? 0,
+        address: asStringOrNull(json['address']),
+        layout: StorefrontLayout.fromWire(json['layout']),
+        // `!= false` on purpose: an older server sends no key and must mean "takes orders".
+        takeOrders: json['takeOrders'] != false,
+        menuSource: StoreMenuSource.fromWire(json['menuSource']),
+        showcase: StoreShowcase.fromJson(json['showcase'] as Map<String, dynamic>?),
+      );
+
+  /// A copy with the design fields replaced — how the admin preview shows the
+  /// store with unsaved choices.
+  StoreBranding withDesign({
+    StorefrontLayout? layout,
+    bool? takeOrders,
+    StoreMenuSource? menuSource,
+    StoreShowcase? showcase,
+  }) =>
+      StoreBranding(
+        name: name,
+        currencySymbol: currencySymbol,
+        phone: phone,
+        logo: logo,
+        primaryColor: primaryColor,
+        storefrontBackgroundUrl: storefrontBackgroundUrl,
+        onlinePayEnabled: onlinePayEnabled,
+        paystackGatewayEnabled: paystackGatewayEnabled,
+        paystackPublicKey: paystackPublicKey,
+        onlineProcessingFeePercent: onlineProcessingFeePercent,
+        payOnDeliveryEnabled: payOnDeliveryEnabled,
+        storefrontPayments: storefrontPayments,
+        storefrontOrderTypes: storefrontOrderTypes,
+        termsEnabled: termsEnabled,
+        termsText: termsText,
+        termsVersion: termsVersion,
+        address: address,
+        layout: layout ?? this.layout,
+        takeOrders: takeOrders ?? this.takeOrders,
+        menuSource: menuSource ?? this.menuSource,
+        showcase: showcase ?? this.showcase,
       );
 }
 

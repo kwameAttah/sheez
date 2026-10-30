@@ -10,6 +10,7 @@ import 'confirmation_view.dart';
 import 'feedback_view.dart';
 import 'gift/gift_flow.dart';
 import 'menu_view.dart';
+import 'storefront_menu_stage.dart';
 import 'storefront_theme.dart';
 import 'tracking_view.dart';
 
@@ -159,7 +160,8 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
           onBuckets: () => _go(_View.buckets),
         );
       case _View.menu:
-        return MenuView(
+        // The shop's chosen design (Classic when it never chose).
+        return StorefrontMenuStage(
           slug: widget.slug,
           onViewCart: () => _go(_View.checkout),
           // Back arrow in the menu header → return to the welcome/landing screen
@@ -312,6 +314,8 @@ class _WelcomeView extends ConsumerWidget {
     final brand = BrandScope.of(context);
 
     final showOrder = features?.ordering ?? true;
+    // A browse-only store still shows its menu; the card just says so.
+    final browseOnly = branding != null && !branding.takeOrders;
     final showGift = features?.giftPackages ?? false;
     final showFeedback = features?.feedback ?? false;
     final showBuckets = features?.buckets ?? false;
@@ -352,7 +356,7 @@ class _WelcomeView extends ConsumerWidget {
                         color: Sf.sage500, shape: BoxShape.circle),
                   ),
                   const SizedBox(width: 8),
-                  Text('Open for orders',
+                  Text(browseOnly ? 'Open · Call to order' : 'Open for orders',
                       style: Sf.body(13, weight: FontWeight.w600, color: Sf.sage700)),
                 ],
               ),
@@ -368,6 +372,7 @@ class _WelcomeView extends ConsumerWidget {
               _actionGrid(
                 brand,
                 showOrder: showOrder,
+                browseOnly: browseOnly,
                 showGift: showGift,
                 showFeedback: showFeedback,
                 showBuckets: showBuckets,
@@ -387,6 +392,7 @@ class _WelcomeView extends ConsumerWidget {
   Widget _actionGrid(
     BrandPalette brand, {
     required bool showOrder,
+    bool browseOnly = false,
     required bool showGift,
     required bool showFeedback,
     required bool showBuckets,
@@ -395,9 +401,9 @@ class _WelcomeView extends ConsumerWidget {
     final cards = <Widget>[
       if (showOrder)
         _actionCard(
-          icon: Icons.shopping_bag_outlined,
-          title: 'Place an order',
-          subtitle: 'Browse the menu',
+          icon: browseOnly ? Icons.menu_book_rounded : Icons.shopping_bag_outlined,
+          title: browseOnly ? 'See the menu' : 'Place an order',
+          subtitle: browseOnly ? 'Call us to order' : 'Browse the menu',
           onTap: onPlaceOrder,
           gradient: brand.gradient,
           shadow: brand.ctaShadow,

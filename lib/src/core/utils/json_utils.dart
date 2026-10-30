@@ -58,3 +58,9 @@ List<Map<String, dynamic>> asMapList(dynamic v) {
   }
   return const [];
 }
+
+/// A list of non-empty strings from a JSON array; anything else becomes `[]`.
+List<String> asStringList(dynamic v) {
+  if (v is! List) return const [];
+  return v.whereType<Object>().map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+}
