@@ -43,6 +43,7 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
   String? _trackingNumber;
   bool _payRefHandled = false;
   bool _paidJustNow = false;
+  bool _landingTracked = false;
 
   @override
   void initState() {
@@ -53,6 +54,20 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
     ref
         .read(storefrontRepositoryProvider)
         .trackEvent(widget.slug, 'PAGE_VIEW', ref.read(storeSessionIdProvider));
+    // A store with its welcome screen off lands on the menu without a tap, so
+    // the menu view _go() would have recorded is recorded here instead — once.
+    ref.listenManual<AsyncValue<PublicFeatures>>(
+      storeFeaturesProvider(widget.slug),
+      (_, next) {
+        if (_landingTracked || _view != _View.welcome) return;
+        if (!(next.valueOrNull?.opensOnMenu ?? false)) return;
+        _landingTracked = true;
+        ref
+            .read(storefrontRepositoryProvider)
+            .trackEvent(widget.slug, 'MENU_VIEW', ref.read(storeSessionIdProvider));
+      },
+      fireImmediately: true,
+    );
     // Returning from a Paystack web checkout (`?payref=`): verify + open tracking.
     final payRef = widget.payRef;
     if (payRef != null && payRef.isNotEmpty) {
@@ -149,9 +164,22 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
     );
   }
 
+  // The shop's chosen design (Classic when it never chose).
+  Widget _menu({required VoidCallback? onBack}) => StorefrontMenuStage(
+        slug: widget.slug,
+        onViewCart: () => _go(_View.checkout),
+        onBack: onBack,
+      );
+
   Widget _current() {
+    // A store that switched its welcome screen off opens on — and comes home
+    // to — its menu, with no back arrow: there is nowhere to go back to.
+    final opensOnMenu =
+        ref.watch(storeFeaturesProvider(widget.slug)).valueOrNull?.opensOnMenu ??
+            false;
     switch (_view) {
       case _View.welcome:
+        if (opensOnMenu) return _menu(onBack: null);
         return _WelcomeView(
           slug: widget.slug,
           onPlaceOrder: () => _go(_View.menu),
@@ -160,14 +188,9 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
           onBuckets: () => _go(_View.buckets),
         );
       case _View.menu:
-        // The shop's chosen design (Classic when it never chose).
-        return StorefrontMenuStage(
-          slug: widget.slug,
-          onViewCart: () => _go(_View.checkout),
-          // Back arrow in the menu header → return to the welcome/landing screen
-          // (mirrors the buckets section). Cart state persists across the hop.
-          onBack: () => _go(_View.welcome),
-        );
+        // Back arrow in the menu header → return to the welcome/landing screen
+        // (mirrors the buckets section). Cart state persists across the hop.
+        return _menu(onBack: opensOnMenu ? null : () => _go(_View.welcome));
       case _View.buckets:
         return MenuView(
           slug: widget.slug,

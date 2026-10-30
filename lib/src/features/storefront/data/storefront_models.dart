@@ -487,6 +487,7 @@ class PublicFeatures {
     required this.giftPackages,
     required this.feedback,
     required this.buckets,
+    this.welcome = true,
   });
 
   final bool ordering;
@@ -496,12 +497,21 @@ class PublicFeatures {
   /// Soups & Stew Buckets storefront section (own welcome-screen action).
   final bool buckets;
 
+  /// false = the store opens straight on its menu, and the welcome screen (with
+  /// the actions only it offers) is gone. Missing → shown, as before the toggle.
+  final bool welcome;
+
+  /// Whether a visitor lands on the menu. A store that also switched Place Order
+  /// off has no menu to land on, so it keeps its welcome screen (which says so).
+  bool get opensOnMenu => !welcome && ordering;
+
   factory PublicFeatures.fromJson(Map<String, dynamic> json) => PublicFeatures(
         // ordering defaults to true (store can take orders unless told otherwise)
         ordering: asBool(json['ordering'], true),
         giftPackages: asBool(json['giftPackages']),
         feedback: asBool(json['feedback']),
         buckets: asBool(json['buckets']),
+        welcome: asBool(json['welcome'], true),
       );
 }
 

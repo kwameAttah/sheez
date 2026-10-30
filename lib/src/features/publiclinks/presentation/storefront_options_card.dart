@@ -63,13 +63,15 @@ class _OptionsEditorState extends ConsumerState<_OptionsEditor> {
   late bool _feedback = widget.options.feedback.show;
   late bool _gift = widget.options.gift.show;
   late bool _buckets = widget.options.buckets.show;
+  late bool _welcome = widget.options.welcome.show;
   bool _saving = false;
 
   bool get _dirty =>
       _ordering != widget.options.ordering.show ||
       _feedback != widget.options.feedback.show ||
       _gift != widget.options.gift.show ||
-      _buckets != widget.options.buckets.show;
+      _buckets != widget.options.buckets.show ||
+      _welcome != widget.options.welcome.show;
 
   Future<void> _save() async {
     setState(() => _saving = true);
@@ -79,6 +81,7 @@ class _OptionsEditorState extends ConsumerState<_OptionsEditor> {
         'publicShowFeedback': _feedback,
         'publicShowGift': _gift,
         'publicShowBuckets': _buckets,
+        'publicShowWelcome': _welcome,
       });
       ref.invalidate(storefrontOptionsProvider);
       ref.invalidate(storeSettingsProvider);
@@ -109,6 +112,11 @@ class _OptionsEditorState extends ConsumerState<_OptionsEditor> {
     final showFeedback = _feedback && widget.options.feedback.entitled;
     final showGift = _gift && widget.options.gift.entitled;
     final showBuckets = _buckets && widget.options.buckets.entitled;
+    // Same rule as the storefront (PublicFeatures.opensOnMenu): with Place Order
+    // off there is no menu to open on, so the welcome screen stays.
+    final opensOnMenu = !_welcome && _ordering;
+    // Feedback / gifts / buckets exist only as cards on the welcome screen.
+    const onlyOnWelcome = 'Only offered on the welcome screen, which is off.';
 
     return AppCard(
       child: Column(
@@ -133,7 +141,7 @@ class _OptionsEditorState extends ConsumerState<_OptionsEditor> {
                     Text('What customers see',
                         style: AppTypography.display(size: 18)),
                     const Text(
-                      'Choose which actions appear on your storefront welcome screen.',
+                      'Choose your storefront welcome screen and the actions on it.',
                       style:
                           TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
                     ),
@@ -150,10 +158,21 @@ class _OptionsEditorState extends ConsumerState<_OptionsEditor> {
             showFeedback: showFeedback,
             showGift: showGift,
             showBuckets: showBuckets,
+            opensOnMenu: opensOnMenu,
           ),
           const SizedBox(height: 16),
 
           // Toggles.
+          _OptionSwitch(
+            title: 'Welcome screen',
+            subtitle: _welcome
+                ? 'Customers start here, then tap Place Order for your menu.'
+                : 'Customers open straight on your menu. This screen and its '
+                    'actions are not shown.',
+            value: _welcome,
+            enabled: canEdit,
+            onChanged: (v) => setState(() => _welcome = v),
+          ),
           _OptionSwitch(
             title: 'Place Order',
             subtitle: 'Customers browse the menu and place an order.',
@@ -163,29 +182,35 @@ class _OptionsEditorState extends ConsumerState<_OptionsEditor> {
           ),
           _OptionSwitch(
             title: 'Give Feedback',
-            subtitle: widget.options.feedback.entitled
-                ? 'Customers can share their experience.'
-                : 'Not available on your plan — contact support.',
+            subtitle: !widget.options.feedback.entitled
+                ? 'Not available on your plan — contact support.'
+                : opensOnMenu
+                    ? onlyOnWelcome
+                    : 'Customers can share their experience.',
             value: widget.options.feedback.entitled && _feedback,
-            enabled: canEdit && widget.options.feedback.entitled,
+            enabled: canEdit && widget.options.feedback.entitled && !opensOnMenu,
             onChanged: (v) => setState(() => _feedback = v),
           ),
           _OptionSwitch(
             title: 'Gift Packages',
-            subtitle: widget.options.gift.entitled
-                ? 'Customers can send curated gift packages.'
-                : 'Not available on your plan — contact support.',
+            subtitle: !widget.options.gift.entitled
+                ? 'Not available on your plan — contact support.'
+                : opensOnMenu
+                    ? onlyOnWelcome
+                    : 'Customers can send curated gift packages.',
             value: widget.options.gift.entitled && _gift,
-            enabled: canEdit && widget.options.gift.entitled,
+            enabled: canEdit && widget.options.gift.entitled && !opensOnMenu,
             onChanged: (v) => setState(() => _gift = v),
           ),
           _OptionSwitch(
             title: 'Soups & Stew Buckets',
-            subtitle: widget.options.buckets.entitled
-                ? 'Show your Soups & Stew Buckets on your storefront.'
-                : 'Not available on your plan — contact support.',
+            subtitle: !widget.options.buckets.entitled
+                ? 'Not available on your plan — contact support.'
+                : opensOnMenu
+                    ? onlyOnWelcome
+                    : 'Show your Soups & Stew Buckets on your storefront.',
             value: widget.options.buckets.entitled && _buckets,
-            enabled: canEdit && widget.options.buckets.entitled,
+            enabled: canEdit && widget.options.buckets.entitled && !opensOnMenu,
             onChanged: (v) => setState(() => _buckets = v),
           ),
 
@@ -260,12 +285,16 @@ class _PreviewFrame extends StatelessWidget {
     required this.showFeedback,
     required this.showGift,
     required this.showBuckets,
+    this.opensOnMenu = false,
   });
 
   final bool showOrder;
   final bool showFeedback;
   final bool showGift;
   final bool showBuckets;
+
+  /// The welcome screen is off: customers skip it and land on the menu.
+  final bool opensOnMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -326,27 +355,40 @@ class _PreviewFrame extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Text('Welcome!', style: AppTypography.display(size: 22)),
-          const SizedBox(height: 2),
-          const Text('What would you like to do?',
-              style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500)),
-          const SizedBox(height: 16),
-          if (tiles.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                "This store isn't taking online actions right now.",
+          if (opensOnMenu) ...[
+            const Icon(Icons.restaurant_menu_rounded,
+                size: 30, color: AppColors.brand500),
+            const SizedBox(height: 8),
+            Text('Opens straight on your menu',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: AppColors.charcoal400),
+                style: AppTypography.display(size: 20)),
+            const SizedBox(height: 4),
+            const Text('Customers skip the welcome screen.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500)),
+          ] else ...[
+            Text('Welcome!', style: AppTypography.display(size: 22)),
+            const SizedBox(height: 2),
+            const Text('What would you like to do?',
+                style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500)),
+            const SizedBox(height: 16),
+            if (tiles.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  "This store isn't taking online actions right now.",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: AppColors.charcoal400),
+                ),
+              )
+            else
+              Wrap(
+                spacing: 14,
+                runSpacing: 14,
+                alignment: WrapAlignment.center,
+                children: tiles,
               ),
-            )
-          else
-            Wrap(
-              spacing: 14,
-              runSpacing: 14,
-              alignment: WrapAlignment.center,
-              children: tiles,
-            ),
+          ],
         ],
       ),
     );

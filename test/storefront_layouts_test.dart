@@ -18,8 +18,76 @@ import 'package:foodbase_mobile/src/features/storefront/data/storefront_models.d
 import 'package:foodbase_mobile/src/features/storefront/presentation/menu_sections_view.dart';
 import 'package:foodbase_mobile/src/features/storefront/presentation/menu_view.dart';
 import 'package:foodbase_mobile/src/features/storefront/presentation/showcase_view.dart';
+import 'package:foodbase_mobile/src/features/storefront/data/storefront_repository.dart';
 import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_menu_stage.dart';
+import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_page.dart';
 import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_theme.dart';
+
+/// Records the analytics a visit sends; nothing else is reached in these tests.
+class _Repo implements StorefrontRepository {
+  final events = <String>[];
+
+  @override
+  void trackEvent(String slug, String eventType, String sessionId) =>
+      events.add(eventType);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Two debug-only reports that the welcome screen raised before the welcome
+/// switch existed (reproduced on the unmodified page, 2026-10-30): the test
+/// font draws every glyph a full em wide, so "Place an order" wraps and its
+/// card overflows; and tapping it logs a deactivated-ancestor lookup during the
+/// welcome → menu transition. Neither is what these tests are about.
+void _ignorePreexistingWelcomeNoise() {
+  final binding = FlutterError.onError;
+  FlutterError.onError = (details) {
+    final message = details.exceptionAsString();
+    if (message.contains('overflowed by') ||
+        message.contains("Looking up a deactivated widget's ancestor")) {
+      return;
+    }
+    binding?.call(details);
+  };
+  addTearDown(() => FlutterError.onError = binding);
+}
+
+/// The whole storefront (welcome → menu …), as a visitor opens `/order/demo`.
+Future<_Repo> _pumpStore(WidgetTester tester, PublicFeatures features) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  _ignoreMissingFonts();
+  _ignorePreexistingWelcomeNoise();
+  final repo = _Repo();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        storefrontRepositoryProvider.overrideWithValue(repo),
+        storeSessionIdProvider.overrideWithValue('session-1'),
+        storeFeaturesProvider.overrideWith((ref, _) async => features),
+        storeBrandingProvider.overrideWith(
+          (ref, _) async => _branding(StorefrontLayout.classic),
+        ),
+        storeMenuProvider.overrideWith((ref, _) async => _menu),
+      ],
+      child: const MaterialApp(home: StorefrontPage(slug: 'demo')),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  return repo;
+}
+
+PublicFeatures _features({bool welcome = true, bool ordering = true}) =>
+    PublicFeatures(
+      ordering: ordering,
+      giftPackages: false,
+      feedback: true,
+      buckets: false,
+      welcome: welcome,
+    );
 
 MenuProduct _p(String id, String name) => MenuProduct(
   id: id,
@@ -175,6 +243,44 @@ void main() {
         expect(find.text('024 555 0193'), findsWidgets);
       });
     }
+  });
+
+  group('welcome screen', () {
+    testWidgets('on (every store until it chooses): welcome, then the menu '
+        'with a way back', (tester) async {
+      final repo = await _pumpStore(tester, _features());
+      expect(find.text('Place an order'), findsOneWidget);
+      expect(find.text('Feedback'), findsOneWidget);
+      expect(find.text('Jollof with chicken'), findsNothing);
+      expect(repo.events, ['PAGE_VIEW']);
+
+      await tester.tap(find.text('Place an order'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Jollof with chicken'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+      expect(repo.events, ['PAGE_VIEW', 'MENU_VIEW']);
+    });
+
+    testWidgets('off: opens straight on the menu, with nowhere to go back to', (
+      tester,
+    ) async {
+      final repo = await _pumpStore(tester, _features(welcome: false));
+      expect(find.text('Jollof with chicken'), findsOneWidget);
+      expect(find.text('Place an order'), findsNothing);
+      // Feedback lived on the welcome screen; the shop chose to lose it.
+      expect(find.text('Feedback'), findsNothing);
+      expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
+      // The landing still counts as a menu view in the funnel — exactly once.
+      expect(repo.events, ['PAGE_VIEW', 'MENU_VIEW']);
+    });
+
+    testWidgets('off, but Place Order is off too: there is no menu to open on, '
+        'so the welcome screen says so', (tester) async {
+      await _pumpStore(tester, _features(welcome: false, ordering: false));
+      expect(find.text('Jollof with chicken'), findsNothing);
+      expect(find.text('Feedback'), findsOneWidget);
+    });
   });
 
   group('no overflow', () {

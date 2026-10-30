@@ -77,11 +77,15 @@ class StorefrontOptions {
     required this.feedback,
     required this.gift,
     required this.buckets,
+    this.welcome = const StorefrontOption(show: true, entitled: true),
   });
   final StorefrontOption ordering;
   final StorefrontOption feedback;
   final StorefrontOption gift;
   final StorefrontOption buckets;
+
+  /// The welcome screen itself. No platform gate; missing → shown.
+  final StorefrontOption welcome;
   factory StorefrontOptions.fromJson(Map<String, dynamic> json) =>
       StorefrontOptions(
         ordering:
@@ -91,6 +95,10 @@ class StorefrontOptions {
         gift: StorefrontOption.fromJson(json['gift'] as Map<String, dynamic>?),
         buckets:
             StorefrontOption.fromJson(json['buckets'] as Map<String, dynamic>?),
+        welcome: StorefrontOption(
+          show: asBool((json['welcome'] as Map<String, dynamic>?)?['show'], true),
+          entitled: true,
+        ),
       );
 }
 
