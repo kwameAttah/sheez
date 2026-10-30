@@ -143,6 +143,14 @@ void main() {
       final css = buildReceiptPrintCss(cfg);
       expect(css, contains('@page { size: A4; margin: 0; }'));
     });
+
+    test('tear-off line is heavier than the section rules, in print and preview', () {
+      final css =
+          buildReceiptPrintCss(ReceiptConfig.defaultFor(ReceiptCopy.customer));
+      expect(css, contains('.tear { border-top: 2px dashed #000; margin-top: 5mm; }'));
+      expect(css, contains('hr { border: 0; border-top: 1px dashed #000;'));
+      expect(buildReceiptScreenCss(), contains('.tear { border-top: 2px dashed'));
+    });
   });
 
   group('wrapReceiptCopy', () {
@@ -179,6 +187,18 @@ void main() {
       final wrapped = wrapReceiptCopy('<div>x</div>', a4);
       expect(wrapped, contains('max-width:100%'));
       expect(wrapped, isNot(contains('mm')));
+    });
+
+    test('a thermal copy ends on the tear-off line; an A4 sheet gets none', () {
+      for (final paper in [ReceiptPaperType.thermal80, ReceiptPaperType.thermal58]) {
+        final cfg = ReceiptConfig.defaultFor(ReceiptCopy.customer)
+            .copyWith(paperType: paper);
+        expect(wrapReceiptCopy('<div>x</div>', cfg),
+            endsWith('<div>x</div><div class="tear"></div></div>'));
+      }
+      final a4 = ReceiptConfig.defaultFor(ReceiptCopy.customer)
+          .copyWith(paperType: ReceiptPaperType.a4);
+      expect(wrapReceiptCopy('<div>x</div>', a4), isNot(contains('tear')));
     });
   });
 
@@ -219,6 +239,16 @@ void main() {
       expect(html, contains('class="copy-label"'));
       expect(html, contains('Customer copy')); // first copy label
       expect(html, contains('Kitchen ticket')); // second copy label
+    });
+
+    test('each copy tears off on its own line, after its footer', () {
+      final html = buildReceiptsInnerHtml(
+          _sale(), _settings(), [ReceiptCopy.customer, ReceiptCopy.kitchen]);
+      expect('class="tear"'.allMatches(html).length, 2);
+      // Nothing of the customer copy prints below its tear line.
+      final firstTear = html.indexOf('class="tear"');
+      expect(html.indexOf('Come again!'), lessThan(firstTear));
+      expect(html.indexOf('Kitchen ticket'), greaterThan(firstTear));
     });
   });
 }

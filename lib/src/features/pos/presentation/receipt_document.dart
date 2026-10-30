@@ -209,6 +209,14 @@ Future<Uint8List> buildReceiptPdf(
     if (blocks.isNotEmpty) blocks.add(pw.SizedBox(height: fs(4)));
     blocks.add(w);
   }
+  // Thermal rolls end on a tear-off line, matching the web receipt (see
+  // wrapReceiptCopy): whatever the print service adds after it isn't the
+  // customer's. A4 sheets aren't torn.
+  if (cfg.paperType != ReceiptPaperType.a4) {
+    blocks
+      ..add(pw.SizedBox(height: 5 * PdfPageFormat.mm))
+      ..add(pw.Divider(thickness: 1, borderStyle: pw.BorderStyle.dashed));
+  }
 
   final doc = pw.Document();
   // Inset the content horizontally by the configured side margin (mm → pts) so

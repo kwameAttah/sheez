@@ -174,14 +174,11 @@ String wrapReceiptCopy(String innerHtml, ReceiptConfig config) {
   // small sizes RawBT's rasterizer renders glyphs as mostly anti-aliased gray
   // edges so text reads faint even at weight 700; larger glyphs print darker.
   final px = (13.0 * cfg.fontScale.factor).toStringAsFixed(2);
-  // Lay the copy out at the TRUE paper width (see buildReceiptPrintCss @page) and
-  // inset it, centered, by a side margin. RawBT scales the print page to fill the
-  // configured paper width, so a copy/@page NARROWER than the paper gets scaled
-  // UP, pushing the right-hand amount column past the printable head — that was
-  // the old "match @page to copy width" approach, and it clipped. Keeping @page
-  // at the real paper width means no scaling, and the centered inset leaves a
-  // real gap on both edges so the amount column always prints. The margin is
-  // tenant-tunable per copy (receipt settings) for printers that still clip.
+  // Lay the copy out at the paper width minus a side margin each side, centered
+  // on the page. The page itself comes from the print dialog, not from us (see
+  // the NOTE in buildReceiptPrintCss). The centered inset leaves a real gap on
+  // both edges so the amount column always prints; the margin is tenant-tunable
+  // per copy (receipt settings) for printers that still clip.
   final margin = clampSideMargin(cfg.sideMarginMm);
   final (paperMm, isThermal) = switch (cfg.paperType) {
     ReceiptPaperType.thermal58 => (58.0, true),
@@ -191,7 +188,11 @@ String wrapReceiptCopy(String innerHtml, ReceiptConfig config) {
   final style = isThermal
       ? 'width:${(paperMm - 2 * margin).toStringAsFixed(1)}mm;margin:0 auto;font-size:${px}px'
       : 'max-width:100%;margin:0 auto;font-size:${px}px';
-  return '<div class="copy" style="$style">$innerHtml</div>';
+  // A thermal copy ends on a tear-off line. The print service can add its own
+  // text after our page (RawBT's free version prints a licence notice), so the
+  // line marks where the customer's receipt ends. A4 sheets aren't torn.
+  final tear = isThermal ? '<div class="tear"></div>' : '';
+  return '<div class="copy" style="$style">$innerHtml$tear</div>';
 }
 
 /// Builds the print stylesheet for receipts laid out per [config] (a
@@ -209,11 +210,12 @@ String buildReceiptPrintCss(ReceiptConfig config,
       ? ReceiptConfig.defaultFor(ReceiptCopy.customer)
       : config;
 
-  // @page is the TRUE paper width so RawBT prints 1:1 (no scale-to-fit). The
-  // content is inset and centered within it by wrapReceiptCopy — that inset is
-  // what keeps the right-hand amount column off the paper edge (see the note
-  // there). Do NOT shrink @page to the content width: RawBT would scale it back
-  // up to the paper and re-clip the amounts.
+  // NOTE: Chrome DROPS the thermal `size: 80mm auto` (`auto` can't pair with a
+  // length — CSSOM reads size "" while margin "0px"), so the page is whatever
+  // the print dialog / print service hands over and the copy is centered inside
+  // THAT. A receipt printing in the left ~2/3 of an 80mm roll is RawBT set to
+  // 58mm (384 dots; its own notice wraps at ~32 chars) — fix it in RawBT, the
+  // side margin cannot. Only `margin: 0` (and A4's size) take effect here.
   final pageSize = switch (cfg.paperType) {
     ReceiptPaperType.thermal58 => '58mm auto',
     ReceiptPaperType.thermal80 => '80mm auto',
@@ -272,6 +274,9 @@ $r { display: none; }
   /* Lighter dotted rule between individual line items (the dashed hr marks the
      section boundaries). */
   $r .item-sep { border-top: 1px dotted #000; margin: 4px 0; }
+  /* Tear-off line ending a thermal copy: heavier than the section rules, with
+     room above so tearing along it never clips the last printed line. */
+  $r .tear { border-top: 2px dashed #000; margin-top: 5mm; }
   $r .item { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; page-break-inside: avoid; }
   $r .item-name { flex: 1; min-width: 0; overflow: hidden; }
   $r .item-price { white-space: nowrap; flex-shrink: 0; padding-left: 6px; }
@@ -339,6 +344,7 @@ $r .row > span:last-child { flex-shrink: 0; padding-left: 6px; }
 $r .block + .block { margin-top: 0.5em; }
 $r hr { border: 0; border-top: 1px dashed #1a1a1a; margin: 4px 0; }
 $r .item-sep { border-top: 1px dotted #1a1a1a; margin: 4px 0; }
+$r .tear { border-top: 2px dashed #1a1a1a; margin-top: 5mm; }
 $r .item { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 $r .item-name { flex: 1; min-width: 0; overflow: hidden; }
 $r .item-price { white-space: nowrap; flex-shrink: 0; padding-left: 6px; }
