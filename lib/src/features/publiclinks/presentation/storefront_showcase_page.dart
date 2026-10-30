@@ -455,53 +455,57 @@ class _EditorState extends ConsumerState<_Editor> {
               }),
               itemBuilder: (_, i) {
                 final p = _byId[_featured[i]]!;
-                return ListTile(
+                // A Material of its own inside the decorated card.
+                return Material(
                   key: ValueKey(p.id),
-                  contentPadding: EdgeInsets.zero,
-                  leading: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ReorderableDragStartListener(
-                        index: i,
-                        child: const Padding(
-                          padding: EdgeInsets.all(4),
-                          child: Icon(
-                            Icons.drag_indicator_rounded,
-                            color: AppColors.charcoal300,
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ReorderableDragStartListener(
+                          index: i,
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.drag_indicator_rounded,
+                              color: AppColors.charcoal300,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      SizedBox(
-                        width: 42,
-                        height: 42,
-                        child: SfProductImage(
-                          url: p.image,
-                          seed: p.name,
+                        const SizedBox(width: 4),
+                        SizedBox(
+                          width: 42,
                           height: 42,
-                          borderRadius: 10,
+                          child: SfProductImage(
+                            url: p.image,
+                            seed: p.name,
+                            height: 42,
+                            borderRadius: 10,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  title: Text(
-                    p.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    Formatters.money(
-                      p.sellingPrice,
-                      symbol: widget.branding.currencySymbol,
+                      ],
                     ),
-                  ),
-                  trailing: IconButton(
-                    tooltip: 'Remove from featured',
-                    onPressed: () => setState(() => _featured.removeAt(i)),
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      size: 19,
-                      color: AppColors.charcoal400,
+                    title: Text(
+                      p.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      Formatters.money(
+                        p.sellingPrice,
+                        symbol: widget.branding.currencySymbol,
+                      ),
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Remove from featured',
+                      onPressed: () => setState(() => _featured.removeAt(i)),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 19,
+                        color: AppColors.charcoal400,
+                      ),
                     ),
                   ),
                 );

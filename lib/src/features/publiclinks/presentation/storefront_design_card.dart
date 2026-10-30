@@ -182,24 +182,30 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
             ],
           ),
           const SizedBox(height: 8),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(
-              'Take orders online',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              _takeOrders
-                  ? 'Customers add to a cart and check out.'
-                  : 'Menu only. Customers browse and call you to order.',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.charcoal500,
+          // ListTiles need a Material of their own inside a decorated card.
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Take orders online',
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
+              subtitle: Text(
+                _takeOrders
+                    ? 'Customers add to a cart and check out.'
+                    : 'Menu only. Customers browse and call you to order.',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.charcoal500,
+                ),
+              ),
+              value: _takeOrders,
+              activeThumbColor: AppColors.brand500,
+              onChanged: canEdit
+                  ? (v) => setState(() => _takeOrders = v)
+                  : null,
             ),
-            value: _takeOrders,
-            activeThumbColor: AppColors.brand500,
-            onChanged: canEdit ? (v) => setState(() => _takeOrders = v) : null,
           ),
           const SizedBox(height: 4),
           _ColorRow(
@@ -597,7 +603,7 @@ class _LayoutThumb extends StatelessWidget {
               physics: const NeverScrollableScrollPhysics(),
               mainAxisSpacing: 4,
               crossAxisSpacing: 4,
-              childAspectRatio: .9,
+              childAspectRatio: 1,
               children: List.generate(4, (_) => block()),
             ),
           ),
