@@ -140,7 +140,7 @@ List<MenuSection> _posSections(MenuResponse menu) {
 }
 
 List<MenuSection> _customSections(MenuResponse menu) {
-  final byId = {for (final p in _regularProducts(menu)) p.id: p};
+  final byId = {for (final p in regularMenuProducts(menu)) p.id: p};
   List<MenuProduct> resolve(List<String> ids) => [
     for (final id in ids)
       if (byId[id] != null) byId[id]!,
@@ -168,7 +168,7 @@ List<MenuSection> _customSections(MenuResponse menu) {
 }
 
 /// Every product a regular (non-buckets) menu may show.
-List<MenuProduct> _regularProducts(MenuResponse menu) => [
+List<MenuProduct> regularMenuProducts(MenuResponse menu) => [
   ...menu.categories.where((c) => !c.isBuckets).expand((c) => c.products),
   ...menu.uncategorized,
 ];
@@ -177,7 +177,7 @@ List<MenuProduct> _regularProducts(MenuResponse menu) => [
 /// picked — the first 8 products that have a photo. Empty means hide the row:
 /// a strip of placeholder tiles is worse than no row at all.
 List<MenuProduct> resolveFeatured(MenuResponse menu, List<String> featuredIds) {
-  final all = _regularProducts(menu);
+  final all = regularMenuProducts(menu);
   if (featuredIds.isNotEmpty) {
     final byId = {for (final p in all) p.id: p};
     final picked = [

@@ -306,9 +306,15 @@ class _SfSearchFieldState extends State<SfSearchField> {
                   onChanged: widget.onChanged,
                   cursorColor: brand.brand500,
                   style: Sf.body(14.5, color: Sf.ink900),
+                  // Every border off explicitly: the app theme sets enabled/
+                  // focused borders + a fill, which drew a second box inside
+                  // this field on the live storefront.
                   decoration: InputDecoration(
                     isDense: true,
+                    filled: false,
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
                     hintText: 'Search the menu',
                     hintStyle: Sf.body(14.5, color: Sf.ink400),
                     contentPadding: const EdgeInsets.symmetric(vertical: 11),

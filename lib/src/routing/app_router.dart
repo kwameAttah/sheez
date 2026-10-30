@@ -40,7 +40,9 @@ import '../features/pre_orders/presentation/pre_orders_links_page.dart';
 import '../features/pre_orders/presentation/pre_orders_menus_page.dart';
 import '../features/pre_orders/presentation/pre_orders_dishes_page.dart';
 import '../features/pre_orders/presentation/pre_orders_settings_page.dart';
+import '../features/publiclinks/presentation/custom_menu_page.dart';
 import '../features/publiclinks/presentation/publiclinks_page.dart';
+import '../features/publiclinks/presentation/storefront_showcase_page.dart';
 import '../features/reports/presentation/customers_report_page.dart';
 import '../features/reports/presentation/kitchen_report_page.dart';
 import '../features/reports/presentation/payments_report_page.dart';
@@ -516,6 +518,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/public-links',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: PublicLinksPage())),
+          // Storefront design: the custom "Menu sections" tree, and the
+          // Showcase banner + featured row (a Marketing page by design).
+          GoRoute(
+              path: '/public-links/menu',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: CustomMenuPage())),
+          GoRoute(
+              path: '/marketing/showcase',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: StorefrontShowcasePage())),
           // Pre-Orders (link-only private ordering) — one entitlement-gated
           // section; the old /daily-menus (duplicate-week) now lives under Menus.
           GoRoute(

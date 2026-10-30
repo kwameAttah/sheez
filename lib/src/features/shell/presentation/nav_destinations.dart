@@ -192,6 +192,24 @@ const _publicLinks = NavDestination(
   icon: Icons.public_outlined,
   selectedIcon: Icons.public_rounded,
   permission: 'public_links.view',
+  children: [
+    NavDestination(
+      label: 'Custom menu',
+      path: '/public-links/menu',
+      icon: Icons.menu_book_outlined,
+      selectedIcon: Icons.menu_book_rounded,
+      permission: 'settings.edit',
+    ),
+  ],
+);
+// The Showcase design's banner + featured row — merchandising, so it sits with
+// Marketing rather than on the product form.
+const _storefrontShowcase = NavDestination(
+  label: 'Storefront showcase',
+  path: '/marketing/showcase',
+  icon: Icons.view_carousel_outlined,
+  selectedIcon: Icons.view_carousel_rounded,
+  permission: 'settings.edit',
 );
 const _poOrders = NavDestination(
   label: 'Orders',
@@ -600,6 +618,7 @@ const navGroups = <NavGroup>[
       _gifts,
       _feedback,
       _publicLinks,
+      _storefrontShowcase,
     ],
   ),
   NavGroup(

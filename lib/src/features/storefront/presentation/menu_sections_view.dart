@@ -855,7 +855,8 @@ class _MenuRow extends ConsumerWidget {
                 const Spacer(),
                 Row(
                   children: [
-                    // Price never wraps; the Options tag gives way first.
+                    // Price never wraps. (A Flexible next to the Spacer would split the
+                    // free space with it and push Add off the right edge.)
                     SfPriceText(
                       product.sellingPrice,
                       symbol: symbol,
@@ -863,17 +864,15 @@ class _MenuRow extends ConsumerWidget {
                     ),
                     if (product.hasModifiers) ...[
                       const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'Options',
-                          maxLines: 1,
-                          overflow: TextOverflow.fade,
-                          softWrap: false,
-                          style: Sf.body(
-                            11.5,
-                            weight: FontWeight.w600,
-                            color: brand.brand700,
-                          ),
+                      Text(
+                        'Options',
+                        maxLines: 1,
+                        overflow: TextOverflow.fade,
+                        softWrap: false,
+                        style: Sf.body(
+                          11.5,
+                          weight: FontWeight.w600,
+                          color: brand.brand700,
                         ),
                       ),
                     ],
