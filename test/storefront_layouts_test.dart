@@ -19,6 +19,7 @@ import 'package:foodbase_mobile/src/features/storefront/presentation/menu_sectio
 import 'package:foodbase_mobile/src/features/storefront/presentation/menu_view.dart';
 import 'package:foodbase_mobile/src/features/storefront/presentation/showcase_view.dart';
 import 'package:foodbase_mobile/src/features/storefront/data/storefront_repository.dart';
+import 'package:foodbase_mobile/src/features/storefront/presentation/menu_parts.dart';
 import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_menu_stage.dart';
 import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_page.dart';
 import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_theme.dart';
@@ -122,7 +123,11 @@ final _menu = MenuResponse(
   uncategorized: const [],
 );
 
-StoreBranding _branding(StorefrontLayout layout, {bool takeOrders = true}) =>
+StoreBranding _branding(
+  StorefrontLayout layout, {
+  bool takeOrders = true,
+  StorefrontItemStyle itemStyle = StorefrontItemStyle.tiles,
+}) =>
     StoreBranding(
       name: "Kofi's Kitchen",
       currencySymbol: '₵',
@@ -130,6 +135,7 @@ StoreBranding _branding(StorefrontLayout layout, {bool takeOrders = true}) =>
       address: 'East Legon, Accra',
       layout: layout,
       takeOrders: takeOrders,
+      itemStyle: itemStyle,
       showcase: const StoreShowcase(headline: 'Friday grills are back'),
     );
 
@@ -219,6 +225,61 @@ void main() {
       expect(find.text('1 result'), findsOneWidget);
       expect(find.text('Malt'), findsOneWidget);
     });
+
+    testWidgets('items are tiles until the shop picks cards', (tester) async {
+      await _pump(tester, _branding(StorefrontLayout.menu));
+      await tester.tap(find.text('Rice dishes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Jollof with chicken'), findsOneWidget);
+      expect(find.byType(SfProductCard), findsNothing);
+    });
+
+    testWidgets('cards: the same items, as a card grid — inside a menu and '
+        'in search', (tester) async {
+      await _pump(
+        tester,
+        _branding(StorefrontLayout.menu, itemStyle: StorefrontItemStyle.cards),
+      );
+      // The main-menu tiles you tap first are unchanged.
+      expect(find.text('Rice dishes'), findsOneWidget);
+      await tester.tap(find.text('Rice dishes'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SfProductCard), findsNWidgets(3));
+      expect(find.text('Jollof with chicken'), findsOneWidget);
+
+      await tester.tap(find.text('Menus'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'malt');
+      await tester.pumpAndSettle();
+      expect(find.byType(SfProductCard), findsOneWidget);
+    });
+
+    testWidgets('cards on a browse-only store: prices, no Add', (tester) async {
+      await _pump(
+        tester,
+        _branding(
+          StorefrontLayout.menu,
+          takeOrders: false,
+          itemStyle: StorefrontItemStyle.cards,
+        ),
+      );
+      await tester.tap(find.text('Rice dishes'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SfProductCard), findsNWidgets(3));
+      expect(find.byIcon(Icons.add_rounded), findsNothing);
+    });
+
+    test('item style reads tiles unless the server says cards', () {
+      expect(
+        StoreBranding.fromJson(const {'name': 'x'}).itemStyle,
+        StorefrontItemStyle.tiles,
+      );
+      expect(
+        StoreBranding.fromJson(const {'itemStyle': 'cards'}).itemStyle,
+        StorefrontItemStyle.cards,
+      );
+      expect(StorefrontItemStyle.fromWire('GRID'), StorefrontItemStyle.tiles);
+    });
   });
 
   group('Showcase', () {
@@ -293,6 +354,20 @@ void main() {
           expect(tester.takeException(), isNull);
         });
       }
+    }
+    for (final size in const [Size(390, 844), Size(1440, 900)]) {
+      testWidgets('Menu sections as cards, inside a menu, at '
+          '${size.width.toInt()}px', (tester) async {
+        await _pump(
+          tester,
+          _branding(StorefrontLayout.menu, itemStyle: StorefrontItemStyle.cards),
+          size: size,
+        );
+        await tester.tap(find.text('Rice dishes'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SfProductCard), findsNWidgets(3));
+        expect(tester.takeException(), isNull);
+      });
     }
   });
 }

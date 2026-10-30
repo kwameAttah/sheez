@@ -924,3 +924,85 @@ Color sfAccentFor(String id, String? hex) {
   }
   return sfAccentRotation[hash % sfAccentRotation.length];
 }
+
+// ---------------------------------------------------------------------------
+// Product card
+// ---------------------------------------------------------------------------
+
+/// A menu item as a card: photo on top, name, price and Add. Classic's grid,
+/// and Menu sections when the shop picked "Cards" — size the grid with
+/// [SfMenuGrid] so the photo stays 3:2 and the text block fits.
+class SfProductCard extends ConsumerWidget {
+  const SfProductCard({
+    super.key,
+    required this.product,
+    required this.symbol,
+    required this.imageHeight,
+    this.canAdd = true,
+  });
+
+  final MenuProduct product;
+  final String symbol;
+
+  /// false on a browse-only store: the card shows the price, no Add.
+  final bool canAdd;
+
+  /// Photo height computed by [SfMenuGrid] so it scales 3:2 with tile width.
+  final double imageHeight;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return SfMenuCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SfProductImage(
+            url: product.image,
+            seed: product.name,
+            height: imageHeight,
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 11, 12, 13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      product.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Sf.body(
+                        13.8,
+                        weight: FontWeight.w600,
+                        height: 1.25,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: SfPriceText(
+                          product.sellingPrice,
+                          symbol: symbol,
+                          size: 16,
+                        ),
+                      ),
+                      if (canAdd) ...[
+                        const SizedBox(width: 8),
+                        SfAddControl(product: product, symbol: symbol),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

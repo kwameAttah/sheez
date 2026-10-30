@@ -206,6 +206,7 @@ class _MenuSectionsViewState extends ConsumerState<MenuSectionsView> {
         SliverFillRemaining(hasScrollBody: false, child: SfMenuEmpty()),
       ];
     }
+    final cards = branding?.itemStyle == StorefrontItemStyle.cards;
 
     // Search ignores the tree: flat rows across every product.
     final q = _query.trim().toLowerCase();
@@ -229,13 +230,13 @@ class _MenuSectionsViewState extends ConsumerState<MenuSectionsView> {
         if (hits.isEmpty)
           const SliverFillRemaining(hasScrollBody: false, child: SfMenuEmpty())
         else
-          _rows(hits, symbol, browseOnly),
+          _rows(hits, symbol, browseOnly, cards: cards),
       ];
     }
 
     final open = sections.where((s) => s.id == _sectionId).firstOrNull;
     if (open == null) return _landing(sections);
-    return _inside(open, symbol, browseOnly);
+    return _inside(open, symbol, browseOnly, cards: cards);
   }
 
   // ---- landing --------------------------------------------------------------
@@ -298,7 +299,12 @@ class _MenuSectionsViewState extends ConsumerState<MenuSectionsView> {
 
   // ---- inside a main menu ------------------------------------------------------
 
-  List<Widget> _inside(MenuSection section, String symbol, bool browseOnly) {
+  List<Widget> _inside(
+    MenuSection section,
+    String symbol,
+    bool browseOnly, {
+    required bool cards,
+  }) {
     final showChips =
         section.subs.length >= 2 ||
         (section.subs.isNotEmpty && section.lead.isNotEmpty);
@@ -306,10 +312,10 @@ class _MenuSectionsViewState extends ConsumerState<MenuSectionsView> {
 
     final body = <Widget>[];
     if (sub != null) {
-      body.add(_rows(sub.products, symbol, browseOnly));
+      body.add(_rows(sub.products, symbol, browseOnly, cards: cards));
     } else {
       if (section.lead.isNotEmpty) {
-        body.add(_rows(section.lead, symbol, browseOnly));
+        body.add(_rows(section.lead, symbol, browseOnly, cards: cards));
       }
       for (final s in section.subs) {
         body.add(
@@ -317,7 +323,7 @@ class _MenuSectionsViewState extends ConsumerState<MenuSectionsView> {
             child: _GroupHeading(name: s.name, count: s.products.length),
           ),
         );
-        body.add(_rows(s.products, symbol, browseOnly));
+        body.add(_rows(s.products, symbol, browseOnly, cards: cards));
       }
     }
 
@@ -367,8 +373,39 @@ class _MenuSectionsViewState extends ConsumerState<MenuSectionsView> {
     ];
   }
 
-  /// Menu rows: one column on phones, two from 700px.
-  Widget _rows(List<MenuProduct> products, String symbol, bool browseOnly) {
+  /// Menu rows: one column on phones, two from 700px. Or, when the shop picked
+  /// "Cards", Classic's card grid: 2 across on phones, up to 4 on wide screens.
+  Widget _rows(
+    List<MenuProduct> products,
+    String symbol,
+    bool browseOnly, {
+    required bool cards,
+  }) {
+    if (cards) {
+      return SliverPadding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+        sliver: SliverLayoutBuilder(
+          builder: (context, constraints) {
+            // SfMenuGrid sizes from the width INCLUDING its 18px side padding.
+            final spec = SfMenuGrid.of(
+              constraints.crossAxisExtent + SfMenuGrid.padding.horizontal,
+            );
+            return SliverGrid(
+              gridDelegate: spec.delegate,
+              delegate: SliverChildBuilderDelegate(
+                (context, i) => SfProductCard(
+                  product: products[i],
+                  symbol: symbol,
+                  imageHeight: spec.imageHeight,
+                  canAdd: !browseOnly,
+                ),
+                childCount: products.length,
+              ),
+            );
+          },
+        ),
+      );
+    }
     return SliverPadding(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
       sliver: SliverLayoutBuilder(

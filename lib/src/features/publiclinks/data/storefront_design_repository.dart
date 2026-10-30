@@ -16,6 +16,7 @@ class StorefrontDesign {
     this.layout = StorefrontLayout.classic,
     this.takeOrders = true,
     this.menuSource = StoreMenuSource.pos,
+    this.itemStyle = StorefrontItemStyle.tiles,
     this.bannerUrl,
     this.headline,
     this.subline,
@@ -25,6 +26,7 @@ class StorefrontDesign {
   final StorefrontLayout layout;
   final bool takeOrders;
   final StoreMenuSource menuSource;
+  final StorefrontItemStyle itemStyle;
   final String? bannerUrl;
   final String? headline;
   final String? subline;
@@ -41,6 +43,7 @@ class StorefrontDesign {
       layout: StorefrontLayout.fromWire(j['layout']),
       takeOrders: j['takeOrders'] != false,
       menuSource: StoreMenuSource.fromWire(j['menuSource']),
+      itemStyle: StorefrontItemStyle.fromWire(j['itemStyle']),
       bannerUrl: asStringOrNull(sc['bannerUrl']),
       headline: asStringOrNull(sc['headline']),
       subline: asStringOrNull(sc['subline']),

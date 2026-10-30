@@ -78,6 +78,7 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
   late StorefrontLayout _layout = widget.design.layout;
   late bool _takeOrders = widget.design.takeOrders;
   late StoreMenuSource _source = widget.design.menuSource;
+  late StorefrontItemStyle _itemStyle = widget.design.itemStyle;
   late String? _color = _norm(widget.color);
   bool _saving = false;
 
@@ -89,7 +90,8 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
   bool get _designDirty =>
       _layout != widget.design.layout ||
       _takeOrders != widget.design.takeOrders ||
-      _source != widget.design.menuSource;
+      _source != widget.design.menuSource ||
+      _itemStyle != widget.design.itemStyle;
   bool get _colorDirty => _color != _norm(widget.color);
   bool get _dirty => _designDirty || _colorDirty;
 
@@ -101,6 +103,7 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
           'layout': _layout.wire,
           'takeOrders': _takeOrders,
           'menuSource': _source.wire,
+          'itemStyle': _itemStyle.wire,
         });
       }
       if (_colorDirty) {
@@ -132,6 +135,7 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
       layout: layout,
       takeOrders: _takeOrders,
       menuSource: _source,
+      itemStyle: _itemStyle,
       primaryColor: _color ?? '#EE8420',
     ),
   );
@@ -270,6 +274,44 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
                 label: const Text('Edit custom menu'),
               ),
             ],
+            const SizedBox(height: 16),
+            const Text(
+              'Show items as',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<StorefrontItemStyle>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: StorefrontItemStyle.tiles,
+                    icon: Icon(Icons.view_agenda_outlined, size: 18),
+                    label: Text('Tiles'),
+                  ),
+                  ButtonSegment(
+                    value: StorefrontItemStyle.cards,
+                    icon: Icon(Icons.grid_view_rounded, size: 18),
+                    label: Text('Cards'),
+                  ),
+                ],
+                selected: {_itemStyle},
+                onSelectionChanged: canEdit
+                    ? (s) => setState(() => _itemStyle = s.first)
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _itemStyle == StorefrontItemStyle.tiles
+                  ? 'A row per item: photo, name, description and price.'
+                  : 'A grid of cards with a big photo on top: 2 across on phones, up to 4 on wide screens.',
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.charcoal500,
+              ),
+            ),
           ],
           if (_layout == StorefrontLayout.showcase) ...[
             const SizedBox(height: 12),

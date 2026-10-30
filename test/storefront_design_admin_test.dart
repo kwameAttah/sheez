@@ -140,12 +140,36 @@ void main() {
         'layout': 'MENU',
         'takeOrders': true,
         'menuSource': 'CUSTOM',
+        'itemStyle': 'TILES', // untouched: still the rows every store had
       });
       await tester.pump(
         const Duration(seconds: 5),
       ); // let the "saved" snackbar go
     },
   );
+
+  testWidgets('design picker: Menu sections can show items as cards', (
+    tester,
+  ) async {
+    final repo = await _pump(tester, const StorefrontDesignCard());
+    // Only Menu sections lists items as rows, so only it offers the choice.
+    expect(find.text('Show items as'), findsNothing);
+
+    await tester.tap(find.text('Menu sections'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show items as'), findsOneWidget);
+    expect(find.textContaining('A row per item'), findsOneWidget);
+
+    await tester.tap(find.text('Cards'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('A grid of cards'), findsOneWidget);
+
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(repo.updates.single['layout'], 'MENU');
+    expect(repo.updates.single['itemStyle'], 'CARDS');
+    await tester.pump(const Duration(seconds: 5));
+  });
 
   testWidgets('design picker: browse-only explains itself and saves', (
     tester,

@@ -261,6 +261,23 @@ enum StoreMenuSource {
       v?.toString().toUpperCase() == 'CUSTOM' ? StoreMenuSource.custom : StoreMenuSource.pos;
 }
 
+/// How the "Menu sections" layout lists items: [tiles] (a row each — photo,
+/// name, description, price; how every store looked before) or [cards] (a grid
+/// of photo-on-top cards, like Classic). Anything else reads as [tiles].
+enum StorefrontItemStyle {
+  tiles('TILES', 'Tiles'),
+  cards('CARDS', 'Cards');
+
+  const StorefrontItemStyle(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static StorefrontItemStyle fromWire(Object? v) =>
+      v?.toString().toUpperCase() == 'CARDS'
+          ? StorefrontItemStyle.cards
+          : StorefrontItemStyle.tiles;
+}
+
 /// The Showcase layout's banner. Every field optional: no banner draws a
 /// placeholder, no headline shows the store name.
 class StoreShowcase {
@@ -320,6 +337,7 @@ class StoreBranding {
     this.layout = StorefrontLayout.classic,
     this.takeOrders = true,
     this.menuSource = StoreMenuSource.pos,
+    this.itemStyle = StorefrontItemStyle.tiles,
     this.showcase = const StoreShowcase(),
   });
 
@@ -335,6 +353,9 @@ class StoreBranding {
   /// The server refuses orders too (403 STORE_BROWSE_ONLY).
   final bool takeOrders;
   final StoreMenuSource menuSource;
+
+  /// How the Menu sections layout lists items. Tiles when never chosen.
+  final StorefrontItemStyle itemStyle;
   final StoreShowcase showcase;
   final String currencySymbol;
   final String? phone;
@@ -445,6 +466,7 @@ class StoreBranding {
         // `!= false` on purpose: an older server sends no key and must mean "takes orders".
         takeOrders: json['takeOrders'] != false,
         menuSource: StoreMenuSource.fromWire(json['menuSource']),
+        itemStyle: StorefrontItemStyle.fromWire(json['itemStyle']),
         showcase: StoreShowcase.fromJson(json['showcase'] as Map<String, dynamic>?),
       );
 
@@ -454,6 +476,7 @@ class StoreBranding {
     StorefrontLayout? layout,
     bool? takeOrders,
     StoreMenuSource? menuSource,
+    StorefrontItemStyle? itemStyle,
     StoreShowcase? showcase,
   }) =>
       StoreBranding(
@@ -477,6 +500,7 @@ class StoreBranding {
         layout: layout ?? this.layout,
         takeOrders: takeOrders ?? this.takeOrders,
         menuSource: menuSource ?? this.menuSource,
+        itemStyle: itemStyle ?? this.itemStyle,
         showcase: showcase ?? this.showcase,
       );
 }
