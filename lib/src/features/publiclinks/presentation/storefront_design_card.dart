@@ -79,6 +79,7 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
   late bool _takeOrders = widget.design.takeOrders;
   late StoreMenuSource _source = widget.design.menuSource;
   late StorefrontItemStyle _itemStyle = widget.design.itemStyle;
+  late StorefrontCategoryStyle _categoryStyle = widget.design.categoryStyle;
   late String? _color = _norm(widget.color);
   bool _saving = false;
 
@@ -91,7 +92,8 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
       _layout != widget.design.layout ||
       _takeOrders != widget.design.takeOrders ||
       _source != widget.design.menuSource ||
-      _itemStyle != widget.design.itemStyle;
+      _itemStyle != widget.design.itemStyle ||
+      _categoryStyle != widget.design.categoryStyle;
   bool get _colorDirty => _color != _norm(widget.color);
   bool get _dirty => _designDirty || _colorDirty;
 
@@ -104,6 +106,7 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
           'takeOrders': _takeOrders,
           'menuSource': _source.wire,
           'itemStyle': _itemStyle.wire,
+          'categoryStyle': _categoryStyle.wire,
         });
       }
       if (_colorDirty) {
@@ -136,6 +139,7 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
       takeOrders: _takeOrders,
       menuSource: _source,
       itemStyle: _itemStyle,
+      categoryStyle: _categoryStyle,
       primaryColor: _color ?? '#EE8420',
     ),
   );
@@ -274,6 +278,44 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
                 label: const Text('Edit custom menu'),
               ),
             ],
+            const SizedBox(height: 16),
+            const Text(
+              'Show categories as',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<StorefrontCategoryStyle>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: StorefrontCategoryStyle.chips,
+                    icon: Icon(Icons.more_horiz_rounded, size: 18),
+                    label: Text('Chips'),
+                  ),
+                  ButtonSegment(
+                    value: StorefrontCategoryStyle.cards,
+                    icon: Icon(Icons.dashboard_outlined, size: 18),
+                    label: Text('Cards'),
+                  ),
+                ],
+                selected: {_categoryStyle},
+                onSelectionChanged: canEdit
+                    ? (s) => setState(() => _categoryStyle = s.first)
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _categoryStyle == StorefrontCategoryStyle.chips
+                  ? 'Inside a menu, a row of category chips over all its items.'
+                  : 'Inside a menu, a card per category first. Customers tap one to see its items.',
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.charcoal500,
+              ),
+            ),
             const SizedBox(height: 16),
             const Text(
               'Show items as',

@@ -141,6 +141,7 @@ void main() {
         'takeOrders': true,
         'menuSource': 'CUSTOM',
         'itemStyle': 'TILES', // untouched: still the rows every store had
+        'categoryStyle': 'CHIPS', // untouched: still the chip row
       });
       await tester.pump(
         const Duration(seconds: 5),
@@ -160,7 +161,12 @@ void main() {
     expect(find.text('Show items as'), findsOneWidget);
     expect(find.textContaining('A row per item'), findsOneWidget);
 
-    await tester.tap(find.text('Cards'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<StorefrontItemStyle>),
+        matching: find.text('Cards'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('A grid of cards'), findsOneWidget);
 
@@ -168,6 +174,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.updates.single['layout'], 'MENU');
     expect(repo.updates.single['itemStyle'], 'CARDS');
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('design picker: Menu sections can show categories as cards', (
+    tester,
+  ) async {
+    final repo = await _pump(tester, const StorefrontDesignCard());
+    expect(find.text('Show categories as'), findsNothing);
+
+    await tester.tap(find.text('Menu sections'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show categories as'), findsOneWidget);
+    expect(find.textContaining('a row of category chips'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<StorefrontCategoryStyle>),
+        matching: find.text('Cards'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('a card per category first'), findsOneWidget);
+
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(repo.updates.single['categoryStyle'], 'CARDS');
+    expect(repo.updates.single['itemStyle'], 'TILES');
     await tester.pump(const Duration(seconds: 5));
   });
 

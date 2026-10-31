@@ -19,6 +19,7 @@ class StorefrontPreviewDraft {
     this.takeOrders,
     this.menuSource,
     this.itemStyle,
+    this.categoryStyle,
     this.customMenu,
     this.showcase,
     this.featuredIds,
@@ -29,6 +30,7 @@ class StorefrontPreviewDraft {
   final bool? takeOrders;
   final StoreMenuSource? menuSource;
   final StorefrontItemStyle? itemStyle;
+  final StorefrontCategoryStyle? categoryStyle;
   final List<CustomMainMenu>? customMenu;
   final StoreShowcase? showcase;
   final List<String>? featuredIds;
@@ -104,6 +106,7 @@ final _previewDataProvider = FutureProvider.autoDispose
               takeOrders: draft.takeOrders ?? saved.takeOrders,
               menuSource: source,
               itemStyle: draft.itemStyle ?? saved.itemStyle,
+              categoryStyle: draft.categoryStyle ?? saved.categoryStyle,
               showcase: draft.showcase ?? saved.showcase,
             ),
         menu: MenuResponse(

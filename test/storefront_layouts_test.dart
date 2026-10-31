@@ -127,17 +127,18 @@ StoreBranding _branding(
   StorefrontLayout layout, {
   bool takeOrders = true,
   StorefrontItemStyle itemStyle = StorefrontItemStyle.tiles,
-}) =>
-    StoreBranding(
-      name: "Kofi's Kitchen",
-      currencySymbol: '₵',
-      phone: '024 555 0193',
-      address: 'East Legon, Accra',
-      layout: layout,
-      takeOrders: takeOrders,
-      itemStyle: itemStyle,
-      showcase: const StoreShowcase(headline: 'Friday grills are back'),
-    );
+  StorefrontCategoryStyle categoryStyle = StorefrontCategoryStyle.chips,
+}) => StoreBranding(
+  name: "Kofi's Kitchen",
+  currencySymbol: '₵',
+  phone: '024 555 0193',
+  address: 'East Legon, Accra',
+  layout: layout,
+  takeOrders: takeOrders,
+  itemStyle: itemStyle,
+  categoryStyle: categoryStyle,
+  showcase: const StoreShowcase(headline: 'Friday grills are back'),
+);
 
 Future<void> _pump(
   WidgetTester tester,
@@ -282,6 +283,108 @@ void main() {
     });
   });
 
+  group('Menu sections — categories as cards', () {
+    StoreBranding cardsBranding({
+      StorefrontItemStyle itemStyle = StorefrontItemStyle.tiles,
+    }) => _branding(
+      StorefrontLayout.menu,
+      itemStyle: itemStyle,
+      categoryStyle: StorefrontCategoryStyle.cards,
+    );
+
+    testWidgets('categories are chips until the shop picks cards', (
+      tester,
+    ) async {
+      await _pump(tester, _branding(StorefrontLayout.menu));
+      await tester.tap(find.text('Rice dishes'));
+      await tester.pumpAndSettle();
+      // The "All" chip carries its count in the same text: "All  3".
+      expect(find.textContaining('All'), findsOneWidget);
+      expect(find.text('Jollof with chicken'), findsOneWidget);
+    });
+
+    testWidgets('menus → category cards → items, and Back walks up a level '
+        'at a time', (tester) async {
+      await _pump(tester, cardsBranding());
+      await tester.tap(find.text('Rice dishes'));
+      await tester.pumpAndSettle();
+      // A card per category, no chips and no items yet.
+      expect(find.text('Jollof'), findsOneWidget);
+      expect(find.text('Waakye'), findsOneWidget);
+      expect(find.textContaining('All'), findsNothing);
+      expect(find.text('Jollof with chicken'), findsNothing);
+
+      await tester.tap(find.text('Jollof'));
+      await tester.pumpAndSettle();
+      expect(find.text('Jollof with chicken'), findsOneWidget);
+      expect(find.text('Waakye special'), findsNothing);
+      // The back button names where it goes.
+      await tester.tap(find.text('Rice dishes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Waakye'), findsOneWidget);
+      expect(find.text('Jollof with chicken'), findsNothing);
+
+      // The phone's Back does the same, one level at a time.
+      await tester.tap(find.text('Waakye'));
+      await tester.pumpAndSettle();
+      expect(find.text('Waakye special'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Jollof'), findsOneWidget);
+      expect(find.text('Waakye special'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Drinks'), findsOneWidget);
+    });
+
+    testWidgets('a menu with no categories opens straight on its items', (
+      tester,
+    ) async {
+      await _pump(tester, cardsBranding());
+      await tester.tap(find.text('Drinks'));
+      await tester.pumpAndSettle();
+      expect(find.text('Malt'), findsOneWidget);
+    });
+
+    testWidgets('the item style still applies inside a category', (
+      tester,
+    ) async {
+      await _pump(tester, cardsBranding(itemStyle: StorefrontItemStyle.cards));
+      await tester.tap(find.text('Rice dishes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Jollof'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SfProductCard), findsNWidgets(2));
+    });
+
+    test('category style reads chips unless the server says cards', () {
+      expect(
+        StoreBranding.fromJson(const {'name': 'x'}).categoryStyle,
+        StorefrontCategoryStyle.chips,
+      );
+      expect(
+        StoreBranding.fromJson(const {'categoryStyle': 'cards'}).categoryStyle,
+        StorefrontCategoryStyle.cards,
+      );
+      expect(
+        StorefrontCategoryStyle.fromWire('TABS'),
+        StorefrontCategoryStyle.chips,
+      );
+    });
+
+    for (final size in const [Size(390, 844), Size(1440, 900)]) {
+      testWidgets('no overflow at ${size.width.toInt()}px', (tester) async {
+        await _pump(tester, cardsBranding(), size: size);
+        await tester.tap(find.text('Rice dishes'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('Jollof'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
   group('Showcase', () {
     testWidgets('banner headline, then a section per category', (tester) async {
       await _pump(tester, _branding(StorefrontLayout.showcase));
@@ -360,7 +463,10 @@ void main() {
           '${size.width.toInt()}px', (tester) async {
         await _pump(
           tester,
-          _branding(StorefrontLayout.menu, itemStyle: StorefrontItemStyle.cards),
+          _branding(
+            StorefrontLayout.menu,
+            itemStyle: StorefrontItemStyle.cards,
+          ),
           size: size,
         );
         await tester.tap(find.text('Rice dishes'));

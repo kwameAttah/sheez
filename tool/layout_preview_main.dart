@@ -3,6 +3,7 @@
 //   flutter build web -t tool/layout_preview_main.dart
 // Query: ?layout=classic|menu|showcase&browse=1&color=%232E6B4F&source=custom
 //        &items=cards (Menu sections: items as a card grid instead of rows)
+//        &cats=cards  (Menu sections: categories as cards before their items)
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:foodbase_mobile/src/features/storefront/application/storefront_providers.dart';
@@ -113,6 +114,7 @@ void main() {
     takeOrders: q['browse'] != '1',
     menuSource: StoreMenuSource.fromWire(q['source']),
     itemStyle: StorefrontItemStyle.fromWire(q['items']),
+    categoryStyle: StorefrontCategoryStyle.fromWire(q['cats']),
     showcase: StoreShowcase(
       bannerUrl: q['banner'] == '0' ? null : img('1555939594-58d7cb561ad1'),
       headline: q['headline'] ?? 'Friday grills are back',

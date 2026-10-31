@@ -278,6 +278,24 @@ enum StorefrontItemStyle {
           : StorefrontItemStyle.tiles;
 }
 
+/// How the "Menu sections" layout offers a main menu's categories: [chips] (a
+/// chip row over every item; how every store looked before) or [cards] (a card
+/// per category, tapped before its items — one more step). Anything else
+/// reads as [chips].
+enum StorefrontCategoryStyle {
+  chips('CHIPS', 'Chips'),
+  cards('CARDS', 'Cards');
+
+  const StorefrontCategoryStyle(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static StorefrontCategoryStyle fromWire(Object? v) =>
+      v?.toString().toUpperCase() == 'CARDS'
+          ? StorefrontCategoryStyle.cards
+          : StorefrontCategoryStyle.chips;
+}
+
 /// The Showcase layout's banner. Every field optional: no banner draws a
 /// placeholder, no headline shows the store name.
 class StoreShowcase {
@@ -338,6 +356,7 @@ class StoreBranding {
     this.takeOrders = true,
     this.menuSource = StoreMenuSource.pos,
     this.itemStyle = StorefrontItemStyle.tiles,
+    this.categoryStyle = StorefrontCategoryStyle.chips,
     this.showcase = const StoreShowcase(),
   });
 
@@ -356,6 +375,9 @@ class StoreBranding {
 
   /// How the Menu sections layout lists items. Tiles when never chosen.
   final StorefrontItemStyle itemStyle;
+
+  /// How the Menu sections layout offers categories. Chips when never chosen.
+  final StorefrontCategoryStyle categoryStyle;
   final StoreShowcase showcase;
   final String currencySymbol;
   final String? phone;
@@ -467,6 +489,7 @@ class StoreBranding {
         takeOrders: json['takeOrders'] != false,
         menuSource: StoreMenuSource.fromWire(json['menuSource']),
         itemStyle: StorefrontItemStyle.fromWire(json['itemStyle']),
+        categoryStyle: StorefrontCategoryStyle.fromWire(json['categoryStyle']),
         showcase: StoreShowcase.fromJson(json['showcase'] as Map<String, dynamic>?),
       );
 
@@ -477,6 +500,7 @@ class StoreBranding {
     bool? takeOrders,
     StoreMenuSource? menuSource,
     StorefrontItemStyle? itemStyle,
+    StorefrontCategoryStyle? categoryStyle,
     StoreShowcase? showcase,
   }) =>
       StoreBranding(
@@ -501,6 +525,7 @@ class StoreBranding {
         takeOrders: takeOrders ?? this.takeOrders,
         menuSource: menuSource ?? this.menuSource,
         itemStyle: itemStyle ?? this.itemStyle,
+        categoryStyle: categoryStyle ?? this.categoryStyle,
         showcase: showcase ?? this.showcase,
       );
 }

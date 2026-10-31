@@ -6,11 +6,16 @@ class MenuSubSection {
     required this.id,
     required this.name,
     required this.products,
+    this.colorHex,
   });
 
   final String id;
   final String name;
   final List<MenuProduct> products;
+
+  /// The POS category colour, when the shop set one — tints the category's
+  /// card when the shop shows categories as cards.
+  final String? colorHex;
 }
 
 /// One main menu (a tile on the "Menu sections" landing). Pure data, built by
@@ -121,7 +126,12 @@ List<MenuSection> _posSections(MenuResponse menu) {
         colorHex: members.first.color,
         subs: [
           for (final c in members)
-            MenuSubSection(id: c.id, name: c.name, products: c.products),
+            MenuSubSection(
+              id: c.id,
+              name: c.name,
+              products: c.products,
+              colorHex: c.color,
+            ),
         ],
       ),
     );

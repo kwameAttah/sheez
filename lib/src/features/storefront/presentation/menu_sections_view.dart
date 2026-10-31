@@ -42,8 +42,13 @@ class _MenuSectionsViewState extends ConsumerState<MenuSectionsView> {
   /// The open main menu, or null on the landing.
   String? _sectionId;
 
-  /// The selected sub-menu chip inside [_sectionId]; null = "All".
+  /// The selected sub-menu inside [_sectionId]: a chip (null = "All"), or —
+  /// when categories are cards — the category card opened (null = the cards).
   String? _subId;
+
+  /// The shop shows a main menu's categories as cards: one more step, so Back
+  /// walks items → category cards → main menus.
+  bool _categoryCards = false;
 
   @override
   void dispose() {
@@ -78,12 +83,15 @@ class _MenuSectionsViewState extends ConsumerState<MenuSectionsView> {
 
     // Device / browser Back returns to the main menus (or clears a search)
     // before it ever leaves the store.
+    _categoryCards = branding?.categoryStyle == StorefrontCategoryStyle.cards;
     return PopScope(
       canPop: _sectionId == null && !searching,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (searching) {
           _clearSearch();
+        } else if (_categoryCards && _subId != null) {
+          setState(() => _subId = null);
         } else {
           _closeSection();
         }
@@ -163,7 +171,9 @@ class _MenuSectionsViewState extends ConsumerState<MenuSectionsView> {
     return CustomScrollView(
       // A new main menu starts scrolled to the top.
       key: PageStorageKey(
-        'sections-${_sectionId ?? 'landing'}-${_query.isNotEmpty}',
+        'sections-${_sectionId ?? 'landing'}-${_query.isNotEmpty}'
+        // With category cards, opening a category is a new screen too.
+        '${_categoryCards ? '-${_subId ?? 'cards'}' : ''}',
       ),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
@@ -305,10 +315,16 @@ class _MenuSectionsViewState extends ConsumerState<MenuSectionsView> {
     bool browseOnly, {
     required bool cards,
   }) {
-    final showChips =
+    final hasCategories =
         section.subs.length >= 2 ||
         (section.subs.isNotEmpty && section.lead.isNotEmpty);
     final sub = section.subs.where((s) => s.id == _subId).firstOrNull;
+    if (hasCategories && _categoryCards) {
+      return sub == null
+          ? _categoryCardsFor(section, symbol, browseOnly, cards: cards)
+          : _categoryItems(section, sub, symbol, browseOnly, cards: cards);
+    }
+    final showChips = hasCategories;
 
     final body = <Widget>[];
     if (sub != null) {
@@ -370,6 +386,102 @@ class _MenuSectionsViewState extends ConsumerState<MenuSectionsView> {
       ),
       const SliverToBoxAdapter(child: SizedBox(height: 6)),
       ...body,
+    ];
+  }
+
+  /// Categories as cards: a tile per category (the main-menu tile design, so
+  /// the two steps read as one system), then any items the menu holds
+  /// directly, under "Other items".
+  List<Widget> _categoryCardsFor(
+    MenuSection section,
+    String symbol,
+    bool browseOnly, {
+    required bool cards,
+  }) {
+    final tiles = [
+      for (final s in section.subs)
+        MenuSection(
+          id: s.id,
+          name: s.name,
+          colorHex: s.colorHex,
+          lead: s.products,
+        ),
+    ];
+    return [
+      SliverPersistentHeader(
+        pinned: true,
+        delegate: _PinnedBar(
+          extent: 58,
+          child: _SectionBar(
+            name: section.name,
+            count: section.itemCount,
+            onBack: _closeSection,
+          ),
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 6)),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+        sliver: SliverLayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.crossAxisExtent;
+            return SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: w >= 820
+                    ? 4
+                    : w >= 520
+                    ? 3
+                    : 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                mainAxisExtent: 150,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, i) => _StaggerIn(
+                  index: i,
+                  child: _SectionTile(
+                    section: tiles[i],
+                    onTap: () => setState(() => _subId = tiles[i].id),
+                  ),
+                ),
+                childCount: tiles.length,
+              ),
+            );
+          },
+        ),
+      ),
+      if (section.lead.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: _GroupHeading(name: 'Other items', count: section.lead.length),
+        ),
+        _rows(section.lead, symbol, browseOnly, cards: cards),
+      ],
+    ];
+  }
+
+  /// One category's items, opened from its card. Back returns to the cards.
+  List<Widget> _categoryItems(
+    MenuSection section,
+    MenuSubSection sub,
+    String symbol,
+    bool browseOnly, {
+    required bool cards,
+  }) {
+    return [
+      SliverPersistentHeader(
+        pinned: true,
+        delegate: _PinnedBar(
+          extent: 58,
+          child: _SectionBar(
+            name: sub.name,
+            count: sub.products.length,
+            backLabel: section.name,
+            onBack: () => setState(() => _subId = null),
+          ),
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 6)),
+      _rows(sub.products, symbol, browseOnly, cards: cards),
     ];
   }
 
@@ -712,11 +824,15 @@ class _SectionBar extends StatelessWidget {
     required this.name,
     required this.count,
     required this.onBack,
+    this.backLabel = 'Menus',
   });
 
   final String name;
   final int count;
   final VoidCallback onBack;
+
+  /// Where Back goes: "Menus", or the main menu a category card came from.
+  final String backLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -745,12 +861,17 @@ class _SectionBar extends StatelessWidget {
                       color: Sf.ink700,
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      'Menus',
-                      style: Sf.body(
-                        13,
-                        weight: FontWeight.w600,
-                        color: Sf.ink700,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 120),
+                      child: Text(
+                        backLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Sf.body(
+                          13,
+                          weight: FontWeight.w600,
+                          color: Sf.ink700,
+                        ),
                       ),
                     ),
                   ],
