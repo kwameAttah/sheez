@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../media/presentation/media_picker.dart';
 import '../../storefront/application/storefront_menu_tree.dart';
 import '../../storefront/data/storefront_models.dart';
 import '../../storefront/presentation/storefront_widgets.dart';
 import '../data/storefront_design_repository.dart';
+import 'storefront_arrange_sheet.dart';
 import 'storefront_preview.dart';
 import 'storefront_product_picker.dart';
 import 'storefront_save_bar.dart';
@@ -226,6 +228,85 @@ class _BuilderState extends ConsumerState<_Builder> {
         symbol: widget.symbol,
       );
 
+  int _liveCount(List<String> ids) => ids.where(_byId.containsKey).length;
+
+  String _mainSummary(CustomMainMenu m) {
+    final subs = m.subs.isEmpty
+        ? 'No sub-menus'
+        : m.subs.length == 1
+        ? '1 sub-menu'
+        : '${m.subs.length} sub-menus';
+    final items =
+        _liveCount(m.productIds) +
+        m.subs.fold(0, (n, s) => n + _liveCount(s.productIds));
+    return '$subs · ${items == 1 ? '1 item' : '$items items'}';
+  }
+
+  // Order is the list order: main menus, each one's sub-menus and every list
+  // of items are saved, and shown to customers, exactly as arranged here.
+
+  Future<void> _arrangeMains() async {
+    final order = await arrangeStorefrontRows(
+      context,
+      title: 'Arrange main menus',
+      hint: 'Customers see your main menus in this order, 1 at the top.',
+      rows: [
+        for (final m in _mains)
+          ArrangeRow(id: m.id, title: m.name, subtitle: _mainSummary(m)),
+      ],
+    );
+    if (order == null) return;
+    final byId = {for (final m in _mains) m.id: m};
+    _set([for (final id in order) byId[id]!]);
+  }
+
+  Future<void> _arrangeSubs(int i) async {
+    final m = _mains[i];
+    final order = await arrangeStorefrontRows(
+      context,
+      title: 'Arrange sub-menus in ${m.name}',
+      hint: 'Customers see these sub-menus in this order, 1 at the top.',
+      rows: [
+        for (final s in m.subs)
+          ArrangeRow(
+            id: s.id,
+            title: s.name,
+            subtitle: _liveCount(s.productIds) == 1
+                ? '1 item'
+                : '${_liveCount(s.productIds)} items',
+          ),
+      ],
+    );
+    if (order == null) return;
+    final byId = {for (final s in m.subs) s.id: s};
+    _replaceMain(i, m.copyWith(subs: [for (final id in order) byId[id]!]));
+  }
+
+  /// Items not on sale right now keep their place at the end rather than being
+  /// dropped: arranging is not choosing, and they return when back on sale.
+  Future<List<String>?> _arrangeItems(String name, List<String> current) async {
+    final order = await arrangeStorefrontRows(
+      context,
+      title: 'Arrange items in $name',
+      hint: 'Customers see these items in this order, 1 at the top.',
+      rows: [
+        for (final id in current.where(_byId.containsKey))
+          ArrangeRow(
+            id: id,
+            title: _byId[id]!.name,
+            subtitle: Formatters.money(
+              _byId[id]!.sellingPrice,
+              symbol: widget.symbol,
+            ),
+            photo: _byId[id]!.image,
+            photoSeed: _byId[id]!.name,
+          ),
+      ],
+    );
+    if (order == null) return null;
+    return [...order, ...current.where((id) => !_byId.containsKey(id))];
+  }
+
   Future<void> _onMainAction(int i, String action) async {
     final m = _mains[i];
     switch (action) {
@@ -415,6 +496,15 @@ class _BuilderState extends ConsumerState<_Builder> {
               if (_mains.isEmpty)
                 _empty()
               else ...[
+                if (_mains.length > 1)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _arrangeMains,
+                      icon: const Icon(Icons.swap_vert_rounded, size: 18),
+                      label: const Text('Arrange main menus'),
+                    ),
+                  ),
                 for (var i = 0; i < _mains.length; i++) _mainCard(i),
                 const SizedBox(height: 4),
                 OutlinedButton.icon(
@@ -538,17 +628,6 @@ class _BuilderState extends ConsumerState<_Builder> {
   Widget _mainCard(int i) {
     final m = _mains[i];
     final live = m.productIds.where(_byId.containsKey).toList();
-    final subsLabel = m.subs.isEmpty
-        ? 'No sub-menus'
-        : m.subs.length == 1
-        ? '1 sub-menu'
-        : '${m.subs.length} sub-menus';
-    final items =
-        live.length +
-        m.subs.fold(
-          0,
-          (n, s) => n + s.productIds.where(_byId.containsKey).length,
-        );
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: AppCard(
@@ -576,7 +655,7 @@ class _BuilderState extends ConsumerState<_Builder> {
                     children: [
                       Text(m.name, style: AppTypography.display(size: 17)),
                       Text(
-                        '$subsLabel · ${items == 1 ? '1 item' : '$items items'}',
+                        _mainSummary(m),
                         style: const TextStyle(
                           fontSize: 12.5,
                           color: AppColors.charcoal500,
@@ -628,7 +707,34 @@ class _BuilderState extends ConsumerState<_Builder> {
                 final ids = await _pick(m.name, m.productIds);
                 if (ids != null) _replaceMain(i, m.copyWith(productIds: ids));
               },
+              onArrange: () async {
+                final ids = await _arrangeItems(m.name, m.productIds);
+                if (ids != null) _replaceMain(i, m.copyWith(productIds: ids));
+              },
             ),
+            if (m.subs.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 10, right: 8),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Sub-menus',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.charcoal700,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _arrangeSubs(i),
+                      icon: const Icon(Icons.swap_vert_rounded, size: 18),
+                      label: const Text('Arrange sub-menus'),
+                    ),
+                  ],
+                ),
+              ),
             for (var j = 0; j < m.subs.length; j++) _subBlock(i, j),
             if (m.subs.isNotEmpty || m.productIds.isNotEmpty)
               Padding(
@@ -699,6 +805,17 @@ class _BuilderState extends ConsumerState<_Builder> {
             byId: _byId,
             onPick: () async {
               final ids = await _pick(s.name, s.productIds);
+              if (ids != null) {
+                _replaceMain(
+                  i,
+                  m.copyWith(
+                    subs: [...m.subs]..[j] = s.copyWith(productIds: ids),
+                  ),
+                );
+              }
+            },
+            onArrange: () async {
+              final ids = await _arrangeItems(s.name, s.productIds);
               if (ids != null) {
                 _replaceMain(
                   i,
@@ -787,11 +904,19 @@ class _MainPhoto extends StatelessWidget {
 }
 
 class _Chips extends StatelessWidget {
-  const _Chips({required this.ids, required this.byId, required this.onPick});
+  const _Chips({
+    required this.ids,
+    required this.byId,
+    required this.onPick,
+    required this.onArrange,
+  });
 
   final List<String> ids;
   final Map<String, MenuProduct> byId;
   final VoidCallback onPick;
+
+  /// Offered once there are two or more items to put in order.
+  final VoidCallback onArrange;
 
   @override
   Widget build(BuildContext context) {
@@ -838,6 +963,24 @@ class _Chips extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             onPressed: onPick,
           ),
+          if (ids.length > 1)
+            ActionChip(
+              avatar: const Icon(
+                Icons.swap_vert_rounded,
+                size: 16,
+                color: AppColors.brand600,
+              ),
+              label: const Text('Arrange items'),
+              labelStyle: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.brand700,
+                fontWeight: FontWeight.w600,
+              ),
+              side: const BorderSide(color: AppColors.brand300),
+              backgroundColor: Colors.white,
+              visualDensity: VisualDensity.compact,
+              onPressed: onArrange,
+            ),
         ],
       ),
     );

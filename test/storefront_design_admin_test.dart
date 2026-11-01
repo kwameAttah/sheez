@@ -246,4 +246,48 @@ void main() {
       expect(find.text('Saved'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'custom menu: Arrange orders main menus, sub-menus and items; Save writes it',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1400);
+      final repo = await _pump(
+        tester,
+        const SizedBox(height: 1400, child: CustomMenuPage()),
+      );
+      await tester.tap(find.text('Copy my POS menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5)); // let the snackbar go
+      await tester.pumpAndSettle();
+
+      // Send the last row of the open sheet to the top, then confirm or close.
+      Future<void> lastToTop(String open, {bool done = true}) async {
+        await tester.tap(find.text(open));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Move to top').last);
+        await tester.pumpAndSettle();
+        await tester.tap(done ? find.text('Done') : find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+      }
+
+      // Closing without Done changes nothing: still saved.
+      await lastToTop('Arrange main menus', done: false);
+      expect(find.text('Save changes'), findsNothing);
+      expect(find.text('Saved'), findsOneWidget);
+
+      await lastToTop('Arrange main menus'); // Drinks first
+      await lastToTop('Arrange sub-menus'); // Waakye before Jollof
+      await lastToTop('Arrange items'); // Jollof's Item 2 first
+
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      final saved = repo.savedMenu!;
+      expect(saved.map((m) => m.name), ['Drinks', 'Rice dishes']);
+      expect(saved.last.subs.map((s) => s.name), ['Waakye', 'Jollof']);
+      expect(saved.last.subs.last.productIds, ['2', '1']);
+      await tester.pump(const Duration(seconds: 5));
+    },
+  );
 }
