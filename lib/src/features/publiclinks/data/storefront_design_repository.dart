@@ -95,6 +95,20 @@ class StorefrontDesignRepository {
       (d as Map<String, dynamic>)['mains'],
     ).map(CustomMainMenu.fromJson).toList(),
   );
+
+  /// Puts one product at the end of a main menu's own items ([subId] null) or
+  /// of one of its sub-menus, without replacing the rest of the tree.
+  Future<List<CustomMainMenu>> addMenuItem({
+    required String productId,
+    required String mainId,
+    String? subId,
+  }) => _api.post(
+    '/storefront-design/menu/items',
+    body: {'productId': productId, 'mainId': mainId, 'subId': subId},
+    parse: (d) => asMapList(
+      (d as Map<String, dynamic>)['mains'],
+    ).map(CustomMainMenu.fromJson).toList(),
+  );
 }
 
 final storefrontDesignRepositoryProvider = Provider<StorefrontDesignRepository>(

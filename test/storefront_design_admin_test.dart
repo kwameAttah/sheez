@@ -38,6 +38,13 @@ class _FakeRepo implements StorefrontDesignRepository {
   @override
   Future<List<CustomMainMenu>> saveMenu(List<CustomMainMenu> mains) async =>
       savedMenu = mains;
+
+  @override
+  Future<List<CustomMainMenu>> addMenuItem({
+    required String productId,
+    required String mainId,
+    String? subId,
+  }) async => savedMenu ?? const [];
 }
 
 MenuProduct _p(String id) =>

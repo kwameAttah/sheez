@@ -3,6 +3,7 @@
 //   flutter build web -t tool/layout_preview_main.dart
 // Query: ?layout=classic|menu|showcase&browse=1&color=%232E6B4F&source=custom
 //        &items=cards (Menu sections: items as a card grid instead of rows)
+//        &admin=products&source=custom (product form's "Add to my online menu")
 //        &cats=cards  (Menu sections: categories as cards before their items)
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +19,12 @@ import 'package:foodbase_mobile/src/features/publiclinks/presentation/custom_men
 import 'package:foodbase_mobile/src/features/publiclinks/presentation/storefront_showcase_page.dart';
 import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
 import 'package:foodbase_mobile/src/features/settings/data/settings_repository.dart';
+import 'package:foodbase_mobile/src/core/network/api_response.dart';
+import 'package:foodbase_mobile/src/features/categories/data/categories_repository.dart';
+import 'package:foodbase_mobile/src/features/products/data/products_repository.dart';
+import 'package:foodbase_mobile/src/features/products/presentation/products_page.dart';
+import 'package:foodbase_mobile/src/models/category.dart';
+import 'package:foodbase_mobile/src/models/product.dart';
 
 String img(String id) => '${Uri.base.origin}/img/$id.jpg';
 
@@ -141,6 +148,14 @@ void main() {
         sellableBrandingProvider.overrideWith((ref) async => branding),
         storeSettingsProvider.overrideWith((ref) async => StoreSettings.fromJson({'id': 'store', 'name': branding.name, 'primaryColor': '#2E6B4F'})),
         permissionsProvider.overrideWithValue(const Permissions(isAdmin: true, keys: {})),
+        productListProvider.overrideWith((ref) async => const Paginated<Product>(
+              items: [],
+              pagination: Pagination(page: 1, limit: 20, total: 0, totalPages: 1),
+            )),
+        categoriesListProvider.overrideWith((ref) async => [
+              for (final c in menu.categories)
+                Category(id: c.id, name: c.name, sortOrder: c.sortOrder, isActive: true),
+            ]),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -148,6 +163,7 @@ void main() {
         home: switch (admin) {
           'menu' => const CustomMenuPage(),
           'showcase' => const StorefrontShowcasePage(),
+          'products' => const Scaffold(body: ProductsPage()),
           _ => Scaffold(
               body: ListView(padding: const EdgeInsets.all(16), children: const [StorefrontDesignCard()]),
             ),

@@ -16,6 +16,8 @@ import '../../../models/category.dart';
 import '../../../models/product.dart';
 import '../../categories/data/categories_repository.dart';
 import '../../media/presentation/media_picker.dart';
+import '../../publiclinks/data/storefront_design_repository.dart';
+import '../../publiclinks/presentation/online_menu_placement_field.dart';
 import '../../roles/data/roles_repository.dart';
 import '../../settings/data/settings_repository.dart';
 import '../data/products_repository.dart';
@@ -323,6 +325,7 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
   String? _imageUrl;
   late bool _giftOnly;
   late bool _trackStock;
+  final _menuChoice = OnlineMenuChoice();
   bool _submitting = false;
   String? _error;
 
@@ -371,6 +374,15 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
       setState(() => _error = 'Enter a valid selling price.');
       return;
     }
+    // Gift-only products never reach the online menu, so the section is hidden.
+    final menuPlace = _giftOnly ? null : _menuChoice.place;
+    if (!_giftOnly && _menuChoice.missingPlace) {
+      setState(
+        () => _error =
+            'Pick where it goes on your online menu, or switch "Add to my online menu" off.',
+      );
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
@@ -395,13 +407,35 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
     };
     try {
       final repo = ref.read(productsRepositoryProvider);
-      if (_isEdit) {
-        await repo.update(widget.product!.id, input);
-      } else {
-        await repo.create(input);
-      }
+      final saved = _isEdit
+          ? await repo.update(widget.product!.id, input)
+          : await repo.create(input);
       ref.invalidate(productListProvider);
-      if (mounted) Navigator.pop(context);
+      String? menuNote;
+      if (menuPlace != null) {
+        try {
+          await ref
+              .read(storefrontDesignRepositoryProvider)
+              .addMenuItem(
+                productId: saved.id,
+                mainId: menuPlace.mainId,
+                subId: menuPlace.subId,
+              );
+          ref.invalidate(customMenuProvider);
+          menuNote = 'Added to your online menu: ${menuPlace.label}.';
+        } on ApiException catch (e) {
+          // The product IS saved: say so and close, rather than leave the sheet
+          // open offering to create it a second time.
+          menuNote = 'Saved, but not added to your online menu: ${e.message}';
+        }
+      }
+      if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.pop(context);
+        if (menuNote != null) {
+          messenger.showSnackBar(SnackBar(content: Text(menuNote)));
+        }
+      }
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } finally {
@@ -603,6 +637,12 @@ class _ProductFormSheetState extends ConsumerState<_ProductFormSheet> {
               value: _giftOnly,
               onChanged: (v) => setState(() => _giftOnly = v),
             ),
+            if (perms.can('settings.edit') && !_giftOnly)
+              OnlineMenuPlacementField(
+                choice: _menuChoice,
+                productId: widget.product?.id,
+                categoryId: _categoryId,
+              ),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: _submitting ? null : _save,
