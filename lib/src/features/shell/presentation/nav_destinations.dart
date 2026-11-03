@@ -324,6 +324,56 @@ const _reportKitchen = NavDestination(
   selectedIcon: Icons.soup_kitchen_rounded,
   permission: 'reports.view',
 );
+// ── Accounting (finance_accounting feature, OFF by default) ──
+const _accountingOverview = NavDestination(
+  label: 'Books overview',
+  path: '/accounting',
+  icon: Icons.menu_book_outlined,
+  selectedIcon: Icons.menu_book_rounded,
+  permission: 'accounting.view',
+);
+const _accountingJournals = NavDestination(
+  label: 'Journals',
+  path: '/accounting/journals',
+  icon: Icons.receipt_long_outlined,
+  selectedIcon: Icons.receipt_long_rounded,
+  permission: 'accounting.view',
+);
+const _accountingApprovals = NavDestination(
+  label: 'Approvals',
+  path: '/accounting/approvals',
+  icon: Icons.how_to_reg_outlined,
+  selectedIcon: Icons.how_to_reg_rounded,
+  permission: 'accounting.view',
+);
+const _accountingTrialBalance = NavDestination(
+  label: 'Trial balance',
+  path: '/accounting/trial-balance',
+  icon: Icons.balance_outlined,
+  selectedIcon: Icons.balance_rounded,
+  permission: 'accounting.view',
+);
+const _accountingLedger = NavDestination(
+  label: 'General ledger',
+  path: '/accounting/ledger',
+  icon: Icons.list_alt_outlined,
+  selectedIcon: Icons.list_alt_rounded,
+  permission: 'accounting.view',
+);
+const _accountingAccounts = NavDestination(
+  label: 'Chart of accounts',
+  path: '/accounting/accounts',
+  icon: Icons.account_tree_outlined,
+  selectedIcon: Icons.account_tree_rounded,
+  permission: 'accounting.view',
+);
+const _accountingSettings = NavDestination(
+  label: 'Periods & settings',
+  path: '/accounting/settings',
+  icon: Icons.tune_outlined,
+  selectedIcon: Icons.tune_rounded,
+  permission: 'accounting.view',
+);
 const _credits = NavDestination(
   label: 'Credits',
   path: '/credits',
@@ -630,6 +680,18 @@ const navGroups = <NavGroup>[
     destinations: [_expenses, _dailyCash, _budgets, _vendors, _credits],
   ),
   NavGroup(
+    label: 'Accounting',
+    destinations: [
+      _accountingOverview,
+      _accountingJournals,
+      _accountingApprovals,
+      _accountingTrialBalance,
+      _accountingLedger,
+      _accountingAccounts,
+      _accountingSettings,
+    ],
+  ),
+  NavGroup(
     label: 'Reports',
     destinations: [
       _reportPerformance,
@@ -653,6 +715,20 @@ const kFinanceModulePaths = <String>{
   '/daily-cash',
   '/budgets',
   '/vendors',
+};
+
+/// Paths of the opt-in Finance accounting module (`finance_accounting`
+/// platform feature, OFF by default). Hidden from the nav until the server says
+/// the tenant has it; `FeatureModuleGate(defaultOn: false)` covers deep links
+/// and every `/api/accounting` route 403s without it regardless.
+const kAccountingModulePaths = <String>{
+  '/accounting',
+  '/accounting/journals',
+  '/accounting/approvals',
+  '/accounting/trial-balance',
+  '/accounting/ledger',
+  '/accounting/accounts',
+  '/accounting/settings',
 };
 
 /// Paths belonging to the entitlement-gated Pre-Orders module. Passed as

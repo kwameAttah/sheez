@@ -18,6 +18,7 @@ class FeatureModuleGate extends ConsumerWidget {
     required this.title,
     required this.icon,
     required this.child,
+    this.defaultOn = true,
   });
 
   final String flagKey;
@@ -26,6 +27,11 @@ class FeatureModuleGate extends ConsumerWidget {
   final String title;
   final IconData icon;
   final Widget child;
+
+  /// `false` for an opt-in module (OFF unless the server positively says the
+  /// flag is on — e.g. `finance_accounting`); `true` for the default-ON module
+  /// flags, which only hide once the server says they are off.
+  final bool defaultOn;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,7 +47,10 @@ class FeatureModuleGate extends ConsumerWidget {
         ),
       );
     }
-    if (ref.watch(defaultOnFlagProvider(flagKey))) return child;
+    final on = defaultOn
+        ? ref.watch(defaultOnFlagProvider(flagKey))
+        : (flags.valueOrNull?[flagKey] ?? false);
+    if (on) return child;
     return Scaffold(
       body: EmptyState(
         title: "$title isn't enabled",

@@ -33,6 +33,14 @@ import '../features/finance/presentation/expenses_page.dart';
 import '../core/feature_flags/feature_module_gate.dart';
 import '../features/finance/presentation/finance_module_gate.dart';
 import '../features/finance/presentation/vendors_page.dart';
+import '../features/accounting/presentation/accounting_overview_page.dart';
+import '../features/accounting/presentation/approvals_page.dart';
+import '../features/accounting/presentation/accounting_settings_page.dart';
+import '../features/accounting/presentation/chart_of_accounts_page.dart';
+import '../features/accounting/presentation/general_ledger_page.dart';
+import '../features/accounting/presentation/journal_editor_page.dart';
+import '../features/accounting/presentation/journals_page.dart';
+import '../features/accounting/presentation/trial_balance_page.dart';
 import '../features/gifts/presentation/gifts_page.dart';
 import '../features/pre_orders/presentation/pre_orders_module_gate.dart';
 import '../features/pre_orders/presentation/pre_orders_orders_page.dart';
@@ -424,6 +432,42 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/vendors',
               pageBuilder: (_, __) => const NoTransitionPage(
                   child: FinanceModuleGate(child: VendorsPage()))),
+          // Finance accounting (double-entry ledger) — opt-in `finance_accounting`
+          // platform feature, OFF by default: the gate shows "isn't enabled"
+          // unless the server positively says the store has it.
+          GoRoute(
+              path: '/accounting',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: _AccountingGate(AccountingOverviewPage()))),
+          GoRoute(
+              path: '/accounting/journals',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: _AccountingGate(JournalsPage()))),
+          GoRoute(
+              path: '/accounting/journals/new',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: _AccountingGate(JournalEditorPage()))),
+          GoRoute(
+              path: '/accounting/approvals',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: _AccountingGate(ApprovalsPage()))),
+          GoRoute(
+              path: '/accounting/trial-balance',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: _AccountingGate(TrialBalancePage()))),
+          GoRoute(
+              path: '/accounting/ledger',
+              pageBuilder: (_, state) => NoTransitionPage(
+                  child: _AccountingGate(GeneralLedgerPage(
+                      initialAccount: state.uri.queryParameters['account'])))),
+          GoRoute(
+              path: '/accounting/accounts',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: _AccountingGate(ChartOfAccountsPage()))),
+          GoRoute(
+              path: '/accounting/settings',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: _AccountingGate(AccountingSettingsPage()))),
           // Reports are split per topic under the Reports menu group; the old
           // single-page path redirects to the Performance landing page.
           GoRoute(
@@ -636,3 +680,18 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+/// Deep-link gate for the opt-in Finance accounting module.
+class _AccountingGate extends StatelessWidget {
+  const _AccountingGate(this.child);
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => FeatureModuleGate(
+        flagKey: 'finance_accounting',
+        defaultOn: false,
+        title: 'Accounting',
+        icon: Icons.menu_book_outlined,
+        child: child,
+      );
+}

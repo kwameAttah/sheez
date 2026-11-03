@@ -69,6 +69,19 @@ final abandonedCheckoutsEntitledProvider = Provider<bool>((ref) {
       );
 });
 
+/// Whether this tenant has the Finance accounting module (double-entry ledger,
+/// periods, journals, trial balance). Mirrors the server `finance_accounting`
+/// platform feature — OFF by default, switched on per store in the System
+/// console. Defaults to `false` while flags load / on failure, so the
+/// Accounting section stays hidden until entitlement is known; the server 403s
+/// every `/api/accounting` route regardless.
+final financeAccountingEntitledProvider = Provider<bool>((ref) {
+  return ref.watch(featureFlagsProvider).maybeWhen(
+        data: (flags) => flags['finance_accounting'] ?? false,
+        orElse: () => false,
+      );
+});
+
 /// Whether this tenant is entitled to Custom Domains (white-label — running the
 /// whole app on the tenant's own host). Mirrors the server `custom_domain`
 /// platform feature (the same key `domainService` gates provisioning on).
