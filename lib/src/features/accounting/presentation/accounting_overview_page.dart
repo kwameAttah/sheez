@@ -51,7 +51,8 @@ class _AccountingOverviewPageState extends ConsumerState<AccountingOverviewPage>
     return AccountingPage(
       title: 'Accounting',
       subtitle: 'Your books, kept automatically from sales, till closes and expenses.',
-      primaryAction: perms.can('accounting.post')
+      // Nothing to bring up to date until the books exist.
+      primaryAction: perms.can('accounting.post') && (status.valueOrNull?.initialized ?? false)
           ? FilledButton.tonalIcon(
               onPressed: _syncing ? null : _sync,
               icon: _syncing

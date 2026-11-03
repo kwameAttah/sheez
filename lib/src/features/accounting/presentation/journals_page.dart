@@ -298,7 +298,13 @@ class _JournalSheetState extends ConsumerState<_JournalSheet> {
       ref.invalidate(_journalProvider(widget.id));
       invalidateLedger(ref);
       widget.onChanged?.call();
-      if (mounted) showAccountingMessage(context, done);
+      if (!mounted) return;
+      // The decision is made: close the sheet (a modal left open survives a
+      // browser back/forward and would cover whatever page comes next) and
+      // say what happened on the page underneath.
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      messenger.showSnackBar(SnackBar(content: Text(done)));
     } catch (e) {
       if (mounted) showAccountingError(context, e);
     } finally {
