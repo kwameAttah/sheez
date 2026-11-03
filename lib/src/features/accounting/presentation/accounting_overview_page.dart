@@ -334,6 +334,9 @@ class _Dashboard extends ConsumerWidget {
     'vendor_invoice' => 'Supplier bill',
     'vendor_invoice_payment' => 'Supplier payment',
     'stock_adjustment' => 'Stock movement',
+    'delivery_order' => 'Online order',
+    'payout_credit' => 'Platform fee',
+    'payout' => 'Payout',
     _ => t,
   };
 

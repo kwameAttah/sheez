@@ -126,6 +126,8 @@ class _JournalsPageState extends ConsumerState<JournalsPage> {
                       DropdownMenuItem(value: 'BILL', child: Text('Supplier bills')),
                       DropdownMenuItem(value: 'BILL_PAYMENT', child: Text('Supplier payments')),
                       DropdownMenuItem(value: 'STOCK', child: Text('Stock movements')),
+                      DropdownMenuItem(value: 'ONLINE_ORDER', child: Text('Online orders')),
+                      DropdownMenuItem(value: 'PAYOUT', child: Text('Payouts')),
                       DropdownMenuItem(value: 'REVERSAL', child: Text('Corrections')),
                       DropdownMenuItem(value: 'MANUAL', child: Text('Manual journals')),
                     ],
