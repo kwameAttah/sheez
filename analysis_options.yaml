@@ -19,3 +19,5 @@ analyzer:
     # activeColor, ReorderableListView.onReorder). Don't fail CI on them — when a
     # deprecated member is actually *removed* it becomes a fatal undefined error.
     deprecated_member_use: ignore
+  exclude:
+    - build/**
