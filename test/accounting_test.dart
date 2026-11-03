@@ -132,5 +132,12 @@ void main() {
     expect(j.lines.length, 2);
     expect(j.lines.first.debitCents, 1000);
     expect(journalSourceLabel(j.source), 'Till close');
+    // Every source the server can post has an owner-facing name.
+    for (final src in const [
+      'MANUAL', 'SALE', 'SALE_VOID', 'TILL_CLOSE', 'EXPENSE', 'INCOME', 'BILL', 'BILL_PAYMENT',
+      'STOCK', 'OPENING_STOCK', 'ONLINE_ORDER', 'ORDER_PAYMENT', 'PAYOUT', 'PLATFORM_FEE', 'REVERSAL',
+    ]) {
+      expect(journalSourceLabel(src), isNot(src), reason: src);
+    }
   });
 }

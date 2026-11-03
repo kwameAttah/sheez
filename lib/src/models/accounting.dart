@@ -453,6 +453,12 @@ String journalSourceLabel(String source) => switch (source) {
   'INCOME' => 'Other income',
   'BILL' => 'Supplier bill',
   'BILL_PAYMENT' => 'Supplier payment',
+  'STOCK' => 'Stock movement',
+  'OPENING_STOCK' => 'Opening stock',
+  'ONLINE_ORDER' => 'Online order',
+  'ORDER_PAYMENT' => 'Order payment',
+  'PAYOUT' => 'Payout',
+  'PLATFORM_FEE' => 'Platform fee',
   'REVERSAL' => 'Correction',
   _ => source,
 };
