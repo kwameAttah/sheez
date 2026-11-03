@@ -233,6 +233,14 @@ class AccountingRepository {
     parse: (d) => SupplierBill.fromJson(d as Map<String, dynamic>),
   );
 
+  Future<StockValueReport> stockReport() => _api.get(
+    '/accounting/stock',
+    parse: (d) => StockValueReport.fromJson(d as Map<String, dynamic>),
+  );
+
+  Future<Map<String, dynamic>> enableStockTracking() =>
+      _api.post('/accounting/stock/enable', parse: (d) => (d as Map<String, dynamic>? ?? const {}));
+
   static List<Map<String, dynamic>> asList(dynamic d) =>
       d is List ? d.whereType<Map<String, dynamic>>().toList() : const [];
 }
@@ -275,6 +283,7 @@ void invalidateLedger(WidgetRef ref) {
   ref.invalidate(accountingSettingsProvider);
   ref.invalidate(supplierBillsProvider);
   ref.invalidate(supplierAgingProvider);
+  ref.invalidate(stockValueProvider);
 }
 
 final supplierBillsProvider = FutureProvider.autoDispose<List<SupplierBill>>(
@@ -287,4 +296,8 @@ final supplierAgingProvider = FutureProvider.autoDispose<SupplierAging>(
 
 final billSuppliersProvider = FutureProvider.autoDispose<List<BillSupplier>>(
   (ref) => ref.watch(accountingRepositoryProvider).suppliers(),
+);
+
+final stockValueProvider = FutureProvider.autoDispose<StockValueReport>(
+  (ref) => ref.watch(accountingRepositoryProvider).stockReport(),
 );

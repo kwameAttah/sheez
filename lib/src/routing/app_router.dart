@@ -37,6 +37,7 @@ import '../features/accounting/presentation/accounting_overview_page.dart';
 import '../features/accounting/presentation/approvals_page.dart';
 import '../features/accounting/presentation/bill_editor_page.dart';
 import '../features/accounting/presentation/supplier_bills_page.dart';
+import '../features/accounting/presentation/stock_value_page.dart';
 import '../features/accounting/presentation/accounting_settings_page.dart';
 import '../features/accounting/presentation/chart_of_accounts_page.dart';
 import '../features/accounting/presentation/general_ledger_page.dart';
@@ -461,6 +462,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/accounting/bills/new',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: _AccountingGate(BillEditorPage()))),
+          GoRoute(
+              path: '/accounting/stock',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: _AccountingGate(StockValuePage()))),
           GoRoute(
               path: '/accounting/trial-balance',
               pageBuilder: (_, __) =>

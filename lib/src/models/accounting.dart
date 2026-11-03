@@ -645,3 +645,60 @@ class SupplierAging {
     );
   }
 }
+
+// ── Stock in the books (Phase 2b) — `/api/accounting/stock` ──
+
+class StockValueRow {
+  const StockValueRow({
+    required this.productId,
+    required this.name,
+    required this.qty,
+    required this.valueCents,
+    this.averageCostCents,
+    this.catalogCostCents,
+    this.tillQty,
+  });
+  final String productId;
+  final String name;
+  final num qty;
+  final int valueCents;
+  final int? averageCostCents;
+  final int? catalogCostCents;
+  final num? tillQty;
+
+  /// The books and the till disagree on how many there are.
+  bool get drifted => tillQty != null && tillQty != qty;
+
+  factory StockValueRow.fromJson(Map<String, dynamic> j) => StockValueRow(
+    productId: j['productId']?.toString() ?? '',
+    name: j['name']?.toString() ?? '',
+    qty: (j['qty'] as num?) ?? 0,
+    valueCents: asInt(j['valueCents']),
+    averageCostCents: asIntOrNull(j['averageCostCents']),
+    catalogCostCents: asIntOrNull(j['catalogCostCents']),
+    tillQty: j['tillQty'] as num?,
+  );
+}
+
+class StockValueReport {
+  const StockValueReport({
+    required this.perpetual,
+    required this.startedAt,
+    required this.rows,
+    required this.totalValueCents,
+    required this.inventoryAccountCents,
+  });
+  final bool perpetual;
+  final DateTime? startedAt;
+  final List<StockValueRow> rows;
+  final int totalValueCents;
+  final int inventoryAccountCents;
+
+  factory StockValueReport.fromJson(Map<String, dynamic> j) => StockValueReport(
+    perpetual: j['inventoryMode'] == 'PERPETUAL',
+    startedAt: asDateOrNull(j['inventoryStartAt']),
+    rows: asMapList(j['rows']).map(StockValueRow.fromJson).toList(),
+    totalValueCents: asInt(j['totalValueCents']),
+    inventoryAccountCents: asInt(j['inventoryAccountCents']),
+  );
+}

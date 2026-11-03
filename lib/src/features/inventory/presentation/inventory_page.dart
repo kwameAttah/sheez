@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/theme/app_colors.dart';
@@ -27,8 +28,7 @@ class InventoryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Stock transfer is only meaningful with per-branch stock + 2+ branches.
     final cfg = ref.watch(branchingConfigProvider).valueOrNull;
-    final canTransfer =
-        ref.watch(isMultiBranchActiveProvider) && cfg?.stockMode == 'PER_BRANCH';
+    final canTransfer = ref.watch(isMultiBranchActiveProvider) && cfg?.stockMode == 'PER_BRANCH';
     return DefaultTabController(
       length: 2,
       child: Scaffold(
@@ -39,10 +39,7 @@ class InventoryPage extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: Text('Inventory',
-                          style: AppTypography.display(size: 26)),
-                    ),
+                    Expanded(child: Text('Inventory', style: AppTypography.display(size: 26))),
                     if (canTransfer)
                       OutlinedButton.icon(
                         onPressed: () => showModalBottomSheet<void>(
@@ -50,8 +47,7 @@ class InventoryPage extends ConsumerWidget {
                           isScrollControlled: true,
                           backgroundColor: Colors.white,
                           shape: const RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.vertical(top: Radius.circular(24)),
+                            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
                           ),
                           builder: (_) => const StockTransferSheet(),
                         ),
@@ -67,13 +63,14 @@ class InventoryPage extends ConsumerWidget {
                 labelColor: AppColors.brand700,
                 indicatorColor: AppColors.brand500,
                 unselectedLabelColor: AppColors.charcoal500,
-                tabs: [Tab(text: 'Stock levels'), Tab(text: 'Adjustments')],
+                tabs: [
+                  Tab(text: 'Stock levels'),
+                  Tab(text: 'Adjustments'),
+                ],
               ),
             ),
           ],
-          body: const TabBarView(
-            children: [_StockLevelsTab(), _AdjustmentsTab()],
-          ),
+          body: const TabBarView(children: [_StockLevelsTab(), _AdjustmentsTab()]),
         ),
       ),
     );
@@ -100,27 +97,30 @@ class _StockLevelsTab extends ConsumerWidget {
             Row(
               children: [
                 Expanded(
-                    child: _SummaryCard(
-                        label: 'Products',
-                        value: Formatters.number(data.summary.totalProducts))),
+                  child: _SummaryCard(
+                    label: 'Products',
+                    value: Formatters.number(data.summary.totalProducts),
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
-                    child: _SummaryCard(
-                        label: 'Stock value',
-                        value: Formatters.money(data.summary.totalValue))),
+                  child: _SummaryCard(
+                    label: 'Stock value',
+                    value: Formatters.money(data.summary.totalValue),
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
-                    child: _SummaryCard(
-                        label: 'Low stock',
-                        value: Formatters.number(data.summary.lowStockCount),
-                        warn: data.summary.lowStockCount > 0)),
+                  child: _SummaryCard(
+                    label: 'Low stock',
+                    value: Formatters.number(data.summary.lowStockCount),
+                    warn: data.summary.lowStockCount > 0,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 20),
-            for (final p in data.products) ...[
-              _StockRow(product: p),
-              const SizedBox(height: 8),
-            ],
+            for (final p in data.products) ...[_StockRow(product: p), const SizedBox(height: 8)],
           ],
         ),
       ),
@@ -141,12 +141,15 @@ class _SummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(value,
-              style: AppTypography.display(
-                  size: 20, color: warn ? AppColors.warning : AppColors.charcoal900)),
+          Text(
+            value,
+            style: AppTypography.display(
+              size: 20,
+              color: warn ? AppColors.warning : AppColors.charcoal900,
+            ),
+          ),
           const SizedBox(height: 2),
-          Text(label,
-              style: const TextStyle(fontSize: 12, color: AppColors.charcoal500)),
+          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.charcoal500)),
         ],
       ),
     );
@@ -173,23 +176,25 @@ class _StockRow extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(product.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(product.name, style: const TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
-                Row(children: [
-                  if (!tracked)
-                    const StatusChip('Not tracked', tone: StatusTone.neutral)
-                  else ...[
-                    Text('${product.quantity.toStringAsFixed(0)} in stock',
-                        style: const TextStyle(
-                            fontSize: 13, color: AppColors.charcoal500)),
-                    const SizedBox(width: 8),
-                    if (product.isOutOfStock)
-                      const StatusChip('Out', tone: StatusTone.danger)
-                    else if (product.isLowStock)
-                      const StatusChip('Low', tone: StatusTone.warning),
+                Row(
+                  children: [
+                    if (!tracked)
+                      const StatusChip('Not tracked', tone: StatusTone.neutral)
+                    else ...[
+                      Text(
+                        '${product.quantity.toStringAsFixed(0)} in stock',
+                        style: const TextStyle(fontSize: 13, color: AppColors.charcoal500),
+                      ),
+                      const SizedBox(width: 8),
+                      if (product.isOutOfStock)
+                        const StatusChip('Out', tone: StatusTone.danger)
+                      else if (product.isLowStock)
+                        const StatusChip('Low', tone: StatusTone.warning),
+                    ],
                   ],
-                ]),
+                ),
               ],
             ),
           ),
@@ -199,8 +204,7 @@ class _StockRow extends ConsumerWidget {
             OutlinedButton(
               onPressed: () => _openAdjust(context, ref, product),
               style: OutlinedButton.styleFrom(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               ),
               child: const Text('Adjust'),
             ),
@@ -235,6 +239,7 @@ class _AdjustSheetState extends ConsumerState<_AdjustSheet> {
   StockAdjustmentType _type = StockAdjustmentType.purchase;
   final _qty = TextEditingController();
   final _reason = TextEditingController();
+  final _unitCost = TextEditingController();
   bool _submitting = false;
   String? _error;
 
@@ -242,6 +247,7 @@ class _AdjustSheetState extends ConsumerState<_AdjustSheet> {
   void dispose() {
     _qty.dispose();
     _reason.dispose();
+    _unitCost.dispose();
     super.dispose();
   }
 
@@ -256,11 +262,14 @@ class _AdjustSheetState extends ConsumerState<_AdjustSheet> {
       _error = null;
     });
     try {
-      await ref.read(inventoryRepositoryProvider).createAdjustment(
+      await ref
+          .read(inventoryRepositoryProvider)
+          .createAdjustment(
             productId: widget.product.id,
             type: _type,
             quantity: qty,
             reason: _reason.text.trim().isEmpty ? null : _reason.text.trim(),
+            unitCostCents: _showUnitCost ? _unitCostCents() : null,
           );
       ref.invalidate(stockLevelsProvider);
       ref.invalidate(stockAdjustmentsProvider);
@@ -273,8 +282,24 @@ class _AdjustSheetState extends ConsumerState<_AdjustSheet> {
     }
   }
 
+  /// Cost per unit is asked only on a purchase, and only for a store that keeps
+  /// its stock in the books — everyone else sees the sheet exactly as before.
+  bool get _showUnitCost =>
+      _type == StockAdjustmentType.purchase && ref.read(financeAccountingEntitledProvider);
+
+  int? _unitCostCents() {
+    final cleaned = _unitCost.text.replaceAll(RegExp(r'[^0-9.]'), '');
+    if (cleaned.isEmpty) return null;
+    final parts = cleaned.split('.');
+    if (parts.length > 2 || (parts.length == 2 && parts[1].length > 2)) return null;
+    final whole = int.tryParse(parts[0].isEmpty ? '0' : parts[0]);
+    if (whole == null) return null;
+    return whole * 100 + (parts.length == 2 ? int.parse(parts[1].padRight(2, '0')) : 0);
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.watch(financeAccountingEntitledProvider);
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -287,8 +312,7 @@ class _AdjustSheetState extends ConsumerState<_AdjustSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('Adjust stock', style: AppTypography.display(size: 22)),
-          Text(widget.product.name,
-              style: const TextStyle(color: AppColors.charcoal500)),
+          Text(widget.product.name, style: const TextStyle(color: AppColors.charcoal500)),
           const SizedBox(height: 20),
           if (_error != null) ...[
             Text(_error!, style: const TextStyle(color: AppColors.danger)),
@@ -317,10 +341,22 @@ class _AdjustSheetState extends ConsumerState<_AdjustSheet> {
               helperText: _type.addsStock
                   ? 'Added to stock'
                   : (_type == StockAdjustmentType.adjustment
-                      ? 'Use a negative value to subtract'
-                      : 'Subtracted from stock'),
+                        ? 'Use a negative value to subtract'
+                        : 'Subtracted from stock'),
             ),
           ),
+          if (_showUnitCost) ...[
+            const SizedBox(height: 14),
+            TextField(
+              controller: _unitCost,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Cost per unit (optional)',
+                prefixText: '₵ ',
+                helperText: 'What you paid for each. Leave blank to use the product\'s cost price.',
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           TextField(
             controller: _reason,
@@ -335,8 +371,8 @@ class _AdjustSheetState extends ConsumerState<_AdjustSheet> {
                   ? const SizedBox(
                       height: 22,
                       width: 22,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2.4, color: Colors.white))
+                      child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
+                    )
                   : const Text('Save adjustment'),
             ),
           ),
@@ -393,21 +429,25 @@ class _AdjustmentTile extends StatelessWidget {
               color: (adds ? AppColors.sage100 : const Color(0xFFF8E3E3)),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(adds ? Icons.add_rounded : Icons.remove_rounded,
-                size: 18, color: adds ? AppColors.sage600 : AppColors.danger),
+            child: Icon(
+              adds ? Icons.add_rounded : Icons.remove_rounded,
+              size: 18,
+              color: adds ? AppColors.sage600 : AppColors.danger,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(adj.product?.name ?? 'Product',
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(
+                  adj.product?.name ?? 'Product',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
                 const SizedBox(height: 2),
                 Text(
                   '${adj.type.label} · ${Formatters.smartDate(adj.createdAt)}',
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.charcoal500),
+                  style: const TextStyle(fontSize: 12, color: AppColors.charcoal500),
                 ),
               ],
             ),
@@ -418,13 +458,15 @@ class _AdjustmentTile extends StatelessWidget {
               Text(
                 '${adds ? '+' : '-'}${adj.quantity.abs().toStringAsFixed(0)}',
                 style: AppTypography.mono(
-                    size: 15,
-                    weight: FontWeight.w700,
-                    color: adds ? AppColors.sage600 : AppColors.danger),
+                  size: 15,
+                  weight: FontWeight.w700,
+                  color: adds ? AppColors.sage600 : AppColors.danger,
+                ),
               ),
-              Text('${adj.previousQty.toStringAsFixed(0)} → ${adj.newQty.toStringAsFixed(0)}',
-                  style: const TextStyle(
-                      fontSize: 11, color: AppColors.charcoal400)),
+              Text(
+                '${adj.previousQty.toStringAsFixed(0)} → ${adj.newQty.toStringAsFixed(0)}',
+                style: const TextStyle(fontSize: 11, color: AppColors.charcoal400),
+              ),
             ],
           ),
         ],

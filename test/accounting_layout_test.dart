@@ -8,6 +8,7 @@ import 'package:foodbase_mobile/src/features/accounting/presentation/accounting_
 import 'package:foodbase_mobile/src/features/accounting/presentation/approvals_page.dart';
 import 'package:foodbase_mobile/src/features/accounting/presentation/bill_editor_page.dart';
 import 'package:foodbase_mobile/src/features/accounting/presentation/supplier_bills_page.dart';
+import 'package:foodbase_mobile/src/features/accounting/presentation/stock_value_page.dart';
 import 'package:foodbase_mobile/src/features/accounting/presentation/chart_of_accounts_page.dart';
 import 'package:foodbase_mobile/src/features/accounting/presentation/general_ledger_page.dart';
 import 'package:foodbase_mobile/src/features/accounting/presentation/journal_editor_page.dart';
@@ -189,6 +190,18 @@ class _FakeRepo implements AccountingRepository {
   Future<List<BillSupplier>> suppliers() async => [const BillSupplier(id: 's1', name: 'Makola Foods', paymentTermDays: 14)];
 
   @override
+  Future<StockValueReport> stockReport() async => StockValueReport.fromJson({
+        'inventoryMode': 'PERPETUAL',
+        'inventoryStartAt': '2026-11-03T10:00:00Z',
+        'totalValueCents': 123456789,
+        'inventoryAccountCents': 123400000,
+        'rows': [
+          {'productId': 'p1', 'name': 'Jollof rice with grilled chicken and shito, family size', 'qty': 1234.5, 'valueCents': 98765432, 'averageCostCents': 80000, 'catalogCostCents': 75000, 'tillQty': 1230},
+          {'productId': 'p2', 'name': 'Sobolo', 'qty': 12, 'valueCents': 5400, 'averageCostCents': 450, 'tillQty': 12},
+        ],
+      });
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -226,6 +239,7 @@ void main() {
     'Periods & settings': () => const AccountingSettingsPage(),
     'Supplier bills': () => const SupplierBillsPage(),
     'New supplier bill': () => const BillEditorPage(),
+    'Stock value': () => const StockValuePage(),
   };
   for (final size in const [Size(360, 780), Size(1280, 900)]) {
     for (final e in pages.entries) {

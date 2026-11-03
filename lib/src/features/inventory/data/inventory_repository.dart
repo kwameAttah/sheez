@@ -30,8 +30,7 @@ class InventoryRepository {
           final m = d as Map<String, dynamic>;
           return StockLevels(
             products: asMapList(m['products']).map(Product.fromJson).toList(),
-            summary: StockSummary.fromJson(
-                (m['summary'] as Map<String, dynamic>?) ?? const {}),
+            summary: StockSummary.fromJson((m['summary'] as Map<String, dynamic>?) ?? const {}),
           );
         },
       );
@@ -51,18 +50,17 @@ class InventoryRepository {
     required String toBranchId,
     required double quantity,
     String? reason,
-  }) =>
-      _api.post<Map<String, dynamic>>(
-        '/stock/transfer',
-        body: {
-          'productId': productId,
-          'fromBranchId': fromBranchId,
-          'toBranchId': toBranchId,
-          'quantity': quantity,
-          if (reason != null && reason.isNotEmpty) 'reason': reason,
-        },
-        parse: (d) => (d as Map<String, dynamic>?) ?? const {},
-      );
+  }) => _api.post<Map<String, dynamic>>(
+    '/stock/transfer',
+    body: {
+      'productId': productId,
+      'fromBranchId': fromBranchId,
+      'toBranchId': toBranchId,
+      'quantity': quantity,
+      if (reason != null && reason.isNotEmpty) 'reason': reason,
+    },
+    parse: (d) => (d as Map<String, dynamic>?) ?? const {},
+  );
 
   Future<StockAdjustment> createAdjustment({
     required String productId,
@@ -70,18 +68,22 @@ class InventoryRepository {
     required double quantity,
     String? reason,
     String? reference,
-  }) =>
-      _api.post<StockAdjustment>(
-        '/stock/adjust',
-        body: {
-          'productId': productId,
-          'type': type.wire,
-          'quantity': quantity,
-          if (reason != null) 'reason': reason,
-          if (reference != null) 'reference': reference,
-        },
-        parse: (d) => StockAdjustment.fromJson(d as Map<String, dynamic>),
-      );
+    // Optional: what one unit cost on a purchase (pesewas). Only sent when the
+    // store keeps stock in its books (finance_accounting); the server stores it
+    // on the adjustment and nothing else reads it.
+    int? unitCostCents,
+  }) => _api.post<StockAdjustment>(
+    '/stock/adjust',
+    body: {
+      'productId': productId,
+      'type': type.wire,
+      'quantity': quantity,
+      if (reason != null) 'reason': reason,
+      if (reference != null) 'reference': reference,
+      if (unitCostCents != null) 'unitCost': unitCostCents / 100,
+    },
+    parse: (d) => StockAdjustment.fromJson(d as Map<String, dynamic>),
+  );
 }
 
 final inventoryRepositoryProvider = Provider<InventoryRepository>(
@@ -92,7 +94,6 @@ final stockLevelsProvider = FutureProvider.autoDispose<StockLevels>(
   (ref) => ref.watch(inventoryRepositoryProvider).getStockLevels(),
 );
 
-final stockAdjustmentsProvider =
-    FutureProvider.autoDispose<Paginated<StockAdjustment>>(
+final stockAdjustmentsProvider = FutureProvider.autoDispose<Paginated<StockAdjustment>>(
   (ref) => ref.watch(inventoryRepositoryProvider).getAdjustments(),
 );

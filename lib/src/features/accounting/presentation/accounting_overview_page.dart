@@ -333,6 +333,7 @@ class _Dashboard extends ConsumerWidget {
     'finance_transaction_deleted' => 'Deleted expense',
     'vendor_invoice' => 'Supplier bill',
     'vendor_invoice_payment' => 'Supplier payment',
+    'stock_adjustment' => 'Stock movement',
     _ => t,
   };
 

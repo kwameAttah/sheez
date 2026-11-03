@@ -353,6 +353,13 @@ const _accountingBills = NavDestination(
   selectedIcon: Icons.request_quote_rounded,
   permission: 'accounting.view',
 );
+const _accountingStock = NavDestination(
+  label: 'Stock value',
+  path: '/accounting/stock',
+  icon: Icons.inventory_2_outlined,
+  selectedIcon: Icons.inventory_2_rounded,
+  permission: 'accounting.view',
+);
 const _accountingTrialBalance = NavDestination(
   label: 'Trial balance',
   path: '/accounting/trial-balance',
@@ -693,6 +700,7 @@ const navGroups = <NavGroup>[
       _accountingJournals,
       _accountingApprovals,
       _accountingBills,
+      _accountingStock,
       _accountingTrialBalance,
       _accountingLedger,
       _accountingAccounts,
@@ -734,6 +742,7 @@ const kAccountingModulePaths = <String>{
   '/accounting/journals',
   '/accounting/approvals',
   '/accounting/bills',
+  '/accounting/stock',
   '/accounting/trial-balance',
   '/accounting/ledger',
   '/accounting/accounts',
