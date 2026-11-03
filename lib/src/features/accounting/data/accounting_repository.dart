@@ -149,6 +149,90 @@ class AccountingRepository {
     parse: (d) => GeneralLedger.fromJson(d as Map<String, dynamic>),
   );
 
+  // ── Supplier bills (existing vendor-invoice API; posted by the sweep) ──
+
+  Future<List<SupplierBill>> bills() async {
+    final page = await _api.getPaginated(
+      '/vendor-invoices',
+      query: {'page': 1, 'limit': 200},
+      parseItem: SupplierBill.fromJson,
+    );
+    return page.items;
+  }
+
+  Future<SupplierBill> bill(String id) => _api.get(
+    '/vendor-invoices/$id',
+    parse: (d) => SupplierBill.fromJson(d as Map<String, dynamic>),
+  );
+
+  Future<SupplierAging> supplierAging() => _api.get(
+    '/vendor-invoices/aging',
+    parse: (d) => SupplierAging.fromJson(d as Map<String, dynamic>),
+  );
+
+  Future<List<BillSupplier>> suppliers() async {
+    final page = await _api.getPaginated(
+      '/vendors',
+      query: {'page': 1, 'limit': 200},
+      parseItem: BillSupplier.fromJson,
+    );
+    return page.items;
+  }
+
+  Future<BillSupplier> createSupplier(String name, {String? phone}) => _api.post(
+    '/vendors',
+    body: {'name': name, if (phone != null && phone.isNotEmpty) 'phone': phone},
+    parse: (d) => BillSupplier.fromJson(d as Map<String, dynamic>),
+  );
+
+  /// Amounts go over the wire as decimal cedis (the vendor-invoice API's
+  /// format); the server converts them back to pesewas by string, not float.
+  Future<SupplierBill> createBill({
+    required String supplierId,
+    required String invoiceNumber,
+    required DateTime invoiceDate,
+    required DateTime dueDate,
+    required List<({String description, double quantity, int unitPriceCents, String? categoryId})>
+    lines,
+    required int taxCents,
+    String? notes,
+  }) => _api.post(
+    '/vendor-invoices',
+    body: {
+      'vendorId': supplierId,
+      'invoiceNumber': invoiceNumber,
+      'invoiceDate': dateKey(invoiceDate),
+      'dueDate': dateKey(dueDate),
+      'items': [
+        for (final l in lines)
+          {
+            'description': l.description,
+            'quantity': l.quantity,
+            'unitPrice': l.unitPriceCents / 100,
+            if (l.categoryId != null) 'categoryId': l.categoryId,
+          },
+      ],
+      'taxAmount': taxCents / 100,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    },
+    parse: (d) => SupplierBill.fromJson(d as Map<String, dynamic>),
+  );
+
+  Future<SupplierBill> payBill(
+    String id, {
+    required int amountCents,
+    required String method,
+    String? reference,
+  }) => _api.post(
+    '/vendor-invoices/$id/payments',
+    body: {
+      'amount': amountCents / 100,
+      'paymentMethod': method,
+      if (reference != null && reference.isNotEmpty) 'reference': reference,
+    },
+    parse: (d) => SupplierBill.fromJson(d as Map<String, dynamic>),
+  );
+
   static List<Map<String, dynamic>> asList(dynamic d) =>
       d is List ? d.whereType<Map<String, dynamic>>().toList() : const [];
 }
@@ -189,4 +273,18 @@ void invalidateLedger(WidgetRef ref) {
   ref.invalidate(ledgerPeriodsProvider);
   ref.invalidate(ledgerApprovalsProvider);
   ref.invalidate(accountingSettingsProvider);
+  ref.invalidate(supplierBillsProvider);
+  ref.invalidate(supplierAgingProvider);
 }
+
+final supplierBillsProvider = FutureProvider.autoDispose<List<SupplierBill>>(
+  (ref) => ref.watch(accountingRepositoryProvider).bills(),
+);
+
+final supplierAgingProvider = FutureProvider.autoDispose<SupplierAging>(
+  (ref) => ref.watch(accountingRepositoryProvider).supplierAging(),
+);
+
+final billSuppliersProvider = FutureProvider.autoDispose<List<BillSupplier>>(
+  (ref) => ref.watch(accountingRepositoryProvider).suppliers(),
+);

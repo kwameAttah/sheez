@@ -6,6 +6,8 @@ import 'package:foodbase_mobile/src/features/accounting/data/accounting_reposito
 import 'package:foodbase_mobile/src/features/accounting/presentation/accounting_overview_page.dart';
 import 'package:foodbase_mobile/src/features/accounting/presentation/accounting_settings_page.dart';
 import 'package:foodbase_mobile/src/features/accounting/presentation/approvals_page.dart';
+import 'package:foodbase_mobile/src/features/accounting/presentation/bill_editor_page.dart';
+import 'package:foodbase_mobile/src/features/accounting/presentation/supplier_bills_page.dart';
 import 'package:foodbase_mobile/src/features/accounting/presentation/chart_of_accounts_page.dart';
 import 'package:foodbase_mobile/src/features/accounting/presentation/general_ledger_page.dart';
 import 'package:foodbase_mobile/src/features/accounting/presentation/journal_editor_page.dart';
@@ -154,6 +156,39 @@ class _FakeRepo implements AccountingRepository {
       });
 
   @override
+  Future<List<SupplierBill>> bills() async => [
+        for (final st in ['PENDING', 'PARTIALLY_PAID', 'PAID'])
+          SupplierBill.fromJson({
+            'id': 'b-$st',
+            'vendor': {'name': 'Makola Wholesale Foods and Packaging Limited'},
+            'invoiceNumber': 'MWF-2026-000123',
+            'invoiceDate': '2026-10-20T00:00:00Z',
+            'dueDate': '2026-11-01T00:00:00Z',
+            'subtotal': 1234567.5, 'taxAmount': 185185.13, 'totalAmount': 1419752.63,
+            'amountPaid': st == 'PAID' ? 1419752.63 : 100, 'balanceDue': st == 'PAID' ? 0 : 1419652.63,
+            'status': st,
+            'items': [
+              {'description': 'Chicken thighs, frozen (kg) — long description', 'quantity': 2.5, 'unitPrice': 33.33, 'amount': 83.33, 'category': {'name': 'Food Purchases'}},
+            ],
+            'payments': [
+              {'amount': 100, 'paymentMethod': 'MOBILE_MONEY', 'paymentDate': '2026-10-25T00:00:00Z', 'reference': 'MP2610.1234.A55', 'paidBy': {'name': 'Ama Mensah'}},
+            ],
+          }),
+      ];
+  @override
+  Future<SupplierBill> bill(String id) async => (await bills()).first;
+  @override
+  Future<SupplierAging> supplierAging() async => SupplierAging.fromJson({
+        'current': {'amount': 0, 'count': 0},
+        'over30': {'amount': 1419652.63, 'count': 1},
+        'over60': {'amount': 0, 'count': 0},
+        'over90': {'amount': 0, 'count': 0},
+        'total': {'amount': 2839305.26, 'count': 2},
+      });
+  @override
+  Future<List<BillSupplier>> suppliers() async => [const BillSupplier(id: 's1', name: 'Makola Foods', paymentTermDays: 14)];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -189,6 +224,8 @@ void main() {
     'Chart of accounts': () => const ChartOfAccountsPage(),
     'New journal': () => const JournalEditorPage(),
     'Periods & settings': () => const AccountingSettingsPage(),
+    'Supplier bills': () => const SupplierBillsPage(),
+    'New supplier bill': () => const BillEditorPage(),
   };
   for (final size in const [Size(360, 780), Size(1280, 900)]) {
     for (final e in pages.entries) {
@@ -204,6 +241,15 @@ void main() {
     await t.tap(find.text('See lines'));
     await t.pumpAndSettle();
     expect(find.text('Total'), findsOneWidget);
+  });
+
+  testWidgets('a supplier bill sheet (lines, payments, pay button) fits a phone', (t) async {
+    await _pumpAt(t, const SupplierBillsPage(), const Size(360, 780));
+    await t.tap(find.textContaining('Makola').first);
+    await t.pumpAndSettle();
+    expect(find.text('Still owed'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Record a payment'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Record a payment'), findsOneWidget);
   });
 
   testWidgets('the overview tells the owner what to do in words', (t) async {

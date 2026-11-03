@@ -38,16 +38,16 @@ class LedgerAccount {
   String get label => '$code · $name';
 
   factory LedgerAccount.fromJson(Map<String, dynamic> j) => LedgerAccount(
-        code: j['code']?.toString() ?? '',
-        name: j['name']?.toString() ?? '',
-        type: j['type']?.toString() ?? 'ASSET',
-        group: j['group']?.toString() ?? '',
-        isContra: asBool(j['isContra']),
-        normalSide: j['normalSide']?.toString() ?? 'DEBIT',
-        systemKey: asStringOrNull(j['systemKey']),
-        isActive: asBool(j['isActive'], true),
-        hasPostings: asBool(j['hasPostings']),
-      );
+    code: j['code']?.toString() ?? '',
+    name: j['name']?.toString() ?? '',
+    type: j['type']?.toString() ?? 'ASSET',
+    group: j['group']?.toString() ?? '',
+    isContra: asBool(j['isContra']),
+    normalSide: j['normalSide']?.toString() ?? 'DEBIT',
+    systemKey: asStringOrNull(j['systemKey']),
+    isActive: asBool(j['isActive'], true),
+    hasPostings: asBool(j['hasPostings']),
+  );
 }
 
 class JournalLine {
@@ -68,13 +68,13 @@ class JournalLine {
   final String? note;
 
   factory JournalLine.fromJson(Map<String, dynamic> j) => JournalLine(
-        accountCode: j['accountCode']?.toString() ?? '',
-        accountName: j['accountName']?.toString() ?? '',
-        debitCents: asInt(j['debitCents']),
-        creditCents: asInt(j['creditCents']),
-        branchId: asStringOrNull(j['branchId']),
-        note: asStringOrNull(j['note']),
-      );
+    accountCode: j['accountCode']?.toString() ?? '',
+    accountName: j['accountName']?.toString() ?? '',
+    debitCents: asInt(j['debitCents']),
+    creditCents: asInt(j['creditCents']),
+    branchId: asStringOrNull(j['branchId']),
+    note: asStringOrNull(j['note']),
+  );
 }
 
 class Journal {
@@ -135,30 +135,28 @@ class Journal {
   bool get isManual => source == 'MANUAL';
 
   factory Journal.fromJson(Map<String, dynamic> j) => Journal(
-        id: j['id']?.toString() ?? '',
-        number: j['number']?.toString() ?? '',
-        date: j['date']?.toString() ?? '',
-        status: j['status']?.toString() ?? 'POSTED',
-        source: j['source']?.toString() ?? 'MANUAL',
-        sourceRef: asStringOrNull(j['sourceRef']),
-        memo: j['memo']?.toString() ?? '',
-        reason: asStringOrNull(j['reason']),
-        lines: asMapList(j['lines']).map(JournalLine.fromJson).toList(),
-        totalCents: asInt(j['totalCents']),
-        createdById: j['createdById']?.toString() ?? '',
-        createdByName: j['createdByName']?.toString() ?? '',
-        createdAt: asDateOrNull(j['createdAt']),
-        approvedByName: asStringOrNull(j['approvedByName']),
-        selfApproved: asBool(j['selfApproved']),
-        rejectedByName: asStringOrNull(j['rejectedByName']),
-        rejectionComment: asStringOrNull(j['rejectionComment']),
-        reversesNumber: asStringOrNull(j['reversesNumber']),
-        reversedByNumber: asStringOrNull(j['reversedByNumber']),
-        latePostingFromDate: asStringOrNull(j['latePostingFromDate']),
-        meta: j['meta'] is Map<String, dynamic>
-            ? j['meta'] as Map<String, dynamic>
-            : null,
-      );
+    id: j['id']?.toString() ?? '',
+    number: j['number']?.toString() ?? '',
+    date: j['date']?.toString() ?? '',
+    status: j['status']?.toString() ?? 'POSTED',
+    source: j['source']?.toString() ?? 'MANUAL',
+    sourceRef: asStringOrNull(j['sourceRef']),
+    memo: j['memo']?.toString() ?? '',
+    reason: asStringOrNull(j['reason']),
+    lines: asMapList(j['lines']).map(JournalLine.fromJson).toList(),
+    totalCents: asInt(j['totalCents']),
+    createdById: j['createdById']?.toString() ?? '',
+    createdByName: j['createdByName']?.toString() ?? '',
+    createdAt: asDateOrNull(j['createdAt']),
+    approvedByName: asStringOrNull(j['approvedByName']),
+    selfApproved: asBool(j['selfApproved']),
+    rejectedByName: asStringOrNull(j['rejectedByName']),
+    rejectionComment: asStringOrNull(j['rejectionComment']),
+    reversesNumber: asStringOrNull(j['reversesNumber']),
+    reversedByNumber: asStringOrNull(j['reversedByNumber']),
+    latePostingFromDate: asStringOrNull(j['latePostingFromDate']),
+    meta: j['meta'] is Map<String, dynamic> ? j['meta'] as Map<String, dynamic> : null,
+  );
 }
 
 class AccountingLimits {
@@ -173,11 +171,10 @@ class AccountingLimits {
   final int tillToleranceCents;
 
   factory AccountingLimits.fromJson(Map<String, dynamic> j) => AccountingLimits(
-        journalApprovalThresholdCents:
-            asInt(j['journalApprovalThresholdCents'], 100000),
-        backdateDays: asInt(j['backdateDays'], 31),
-        tillToleranceCents: asInt(j['tillToleranceCents'], 500),
-      );
+    journalApprovalThresholdCents: asInt(j['journalApprovalThresholdCents'], 100000),
+    backdateDays: asInt(j['backdateDays'], 31),
+    tillToleranceCents: asInt(j['tillToleranceCents'], 500),
+  );
 }
 
 class AccountingSettings {
@@ -208,8 +205,7 @@ class AccountingSettings {
     return AccountingSettings(
       initialized: asBool(j['initialized']),
       startDate: asStringOrNull(j['startDate']),
-      limits: AccountingLimits.fromJson(
-          j['limits'] as Map<String, dynamic>? ?? const {}),
+      limits: AccountingLimits.fromJson(j['limits'] as Map<String, dynamic>? ?? const {}),
       receiptAccounts: _stringMap(j['receiptAccounts']),
       paymentAccounts: _stringMap(j['paymentAccounts']),
       categoryAccounts: _stringMap(j['categoryAccounts']),
@@ -242,16 +238,15 @@ class AccountingStatus {
   final String? currentPeriodStatus;
 
   factory AccountingStatus.fromJson(Map<String, dynamic> j) => AccountingStatus(
-        initialized: asBool(j['initialized']),
-        settings: AccountingSettings.fromJson(
-            j['settings'] as Map<String, dynamic>? ?? const {}),
-        booksBalanced: asBool(j['booksBalanced'], true),
-        differenceCents: asInt(j['differenceCents']),
-        pendingApprovals: asInt(j['pendingApprovals']),
-        exceptions: asInt(j['exceptions']),
-        currentPeriod: asStringOrNull(j['currentPeriod']),
-        currentPeriodStatus: asStringOrNull(j['currentPeriodStatus']),
-      );
+    initialized: asBool(j['initialized']),
+    settings: AccountingSettings.fromJson(j['settings'] as Map<String, dynamic>? ?? const {}),
+    booksBalanced: asBool(j['booksBalanced'], true),
+    differenceCents: asInt(j['differenceCents']),
+    pendingApprovals: asInt(j['pendingApprovals']),
+    exceptions: asInt(j['exceptions']),
+    currentPeriod: asStringOrNull(j['currentPeriod']),
+    currentPeriodStatus: asStringOrNull(j['currentPeriodStatus']),
+  );
 }
 
 class LedgerException {
@@ -272,13 +267,13 @@ class LedgerException {
   final DateTime? lastSeenAt;
 
   factory LedgerException.fromJson(Map<String, dynamic> j) => LedgerException(
-        key: j['key']?.toString() ?? '',
-        sourceType: j['sourceType']?.toString() ?? '',
-        sourceRef: asStringOrNull(j['sourceRef']),
-        message: j['message']?.toString() ?? '',
-        attempts: asInt(j['attempts'], 1),
-        lastSeenAt: asDateOrNull(j['lastSeenAt']),
-      );
+    key: j['key']?.toString() ?? '',
+    sourceType: j['sourceType']?.toString() ?? '',
+    sourceRef: asStringOrNull(j['sourceRef']),
+    message: j['message']?.toString() ?? '',
+    attempts: asInt(j['attempts'], 1),
+    lastSeenAt: asDateOrNull(j['lastSeenAt']),
+  );
 }
 
 class LedgerPeriod {
@@ -303,14 +298,14 @@ class LedgerPeriod {
   final int pendingApprovals;
 
   factory LedgerPeriod.fromJson(Map<String, dynamic> j) => LedgerPeriod(
-        period: j['period']?.toString() ?? '',
-        status: j['status']?.toString() ?? 'OPEN',
-        closedByName: asStringOrNull(j['closedByName']),
-        lockedByName: asStringOrNull(j['lockedByName']),
-        reopenedByName: asStringOrNull(j['reopenedByName']),
-        reopenReason: asStringOrNull(j['reopenReason']),
-        pendingApprovals: asInt(j['pendingApprovals']),
-      );
+    period: j['period']?.toString() ?? '',
+    status: j['status']?.toString() ?? 'OPEN',
+    closedByName: asStringOrNull(j['closedByName']),
+    lockedByName: asStringOrNull(j['lockedByName']),
+    reopenedByName: asStringOrNull(j['reopenedByName']),
+    reopenReason: asStringOrNull(j['reopenReason']),
+    pendingApprovals: asInt(j['pendingApprovals']),
+  );
 }
 
 class TrialBalanceRow {
@@ -337,16 +332,16 @@ class TrialBalanceRow {
   final int closingCreditCents;
 
   factory TrialBalanceRow.fromJson(Map<String, dynamic> j) => TrialBalanceRow(
-        code: j['code']?.toString() ?? '',
-        name: j['name']?.toString() ?? '',
-        type: j['type']?.toString() ?? '',
-        openingDebitCents: asInt(j['openingDebitCents']),
-        openingCreditCents: asInt(j['openingCreditCents']),
-        debitCents: asInt(j['debitCents']),
-        creditCents: asInt(j['creditCents']),
-        closingDebitCents: asInt(j['closingDebitCents']),
-        closingCreditCents: asInt(j['closingCreditCents']),
-      );
+    code: j['code']?.toString() ?? '',
+    name: j['name']?.toString() ?? '',
+    type: j['type']?.toString() ?? '',
+    openingDebitCents: asInt(j['openingDebitCents']),
+    openingCreditCents: asInt(j['openingCreditCents']),
+    debitCents: asInt(j['debitCents']),
+    creditCents: asInt(j['creditCents']),
+    closingDebitCents: asInt(j['closingDebitCents']),
+    closingCreditCents: asInt(j['closingCreditCents']),
+  );
 }
 
 class TrialBalance {
@@ -404,15 +399,15 @@ class LedgerEntry {
   final int balanceCents;
 
   factory LedgerEntry.fromJson(Map<String, dynamic> j) => LedgerEntry(
-        journalId: j['journalId']?.toString() ?? '',
-        number: j['number']?.toString() ?? '',
-        date: j['date']?.toString() ?? '',
-        memo: j['memo']?.toString() ?? '',
-        source: j['source']?.toString() ?? '',
-        debitCents: asInt(j['debitCents']),
-        creditCents: asInt(j['creditCents']),
-        balanceCents: asInt(j['balanceCents']),
-      );
+    journalId: j['journalId']?.toString() ?? '',
+    number: j['number']?.toString() ?? '',
+    date: j['date']?.toString() ?? '',
+    memo: j['memo']?.toString() ?? '',
+    source: j['source']?.toString() ?? '',
+    debitCents: asInt(j['debitCents']),
+    creditCents: asInt(j['creditCents']),
+    balanceCents: asInt(j['balanceCents']),
+  );
 }
 
 class GeneralLedger {
@@ -437,38 +432,39 @@ class GeneralLedger {
   final List<LedgerEntry> entries;
 
   factory GeneralLedger.fromJson(Map<String, dynamic> j) => GeneralLedger(
-        account: LedgerAccount.fromJson(
-            j['account'] as Map<String, dynamic>? ?? const {}),
-        from: j['from']?.toString() ?? '',
-        to: j['to']?.toString() ?? '',
-        openingBalanceCents: asInt(j['openingBalanceCents']),
-        closingBalanceCents: asInt(j['closingBalanceCents']),
-        totalDebitCents: asInt(j['totalDebitCents']),
-        totalCreditCents: asInt(j['totalCreditCents']),
-        entries: asMapList(j['entries']).map(LedgerEntry.fromJson).toList(),
-      );
+    account: LedgerAccount.fromJson(j['account'] as Map<String, dynamic>? ?? const {}),
+    from: j['from']?.toString() ?? '',
+    to: j['to']?.toString() ?? '',
+    openingBalanceCents: asInt(j['openingBalanceCents']),
+    closingBalanceCents: asInt(j['closingBalanceCents']),
+    totalDebitCents: asInt(j['totalDebitCents']),
+    totalCreditCents: asInt(j['totalCreditCents']),
+    entries: asMapList(j['entries']).map(LedgerEntry.fromJson).toList(),
+  );
 }
 
 /// Plain-English names for journal sources (owner-facing).
 String journalSourceLabel(String source) => switch (source) {
-      'MANUAL' => 'Manual journal',
-      'SALE' => 'Sale',
-      'SALE_VOID' => 'Voided sale',
-      'TILL_CLOSE' => 'Till close',
-      'EXPENSE' => 'Expense',
-      'INCOME' => 'Other income',
-      'REVERSAL' => 'Correction',
-      _ => source,
-    };
+  'MANUAL' => 'Manual journal',
+  'SALE' => 'Sale',
+  'SALE_VOID' => 'Voided sale',
+  'TILL_CLOSE' => 'Till close',
+  'EXPENSE' => 'Expense',
+  'INCOME' => 'Other income',
+  'BILL' => 'Supplier bill',
+  'BILL_PAYMENT' => 'Supplier payment',
+  'REVERSAL' => 'Correction',
+  _ => source,
+};
 
 String accountTypeLabel(String type) => switch (type) {
-      'ASSET' => 'Assets',
-      'LIABILITY' => 'Liabilities',
-      'EQUITY' => 'Equity',
-      'REVENUE' => 'Revenue',
-      'EXPENSE' => 'Expenses',
-      _ => type,
-    };
+  'ASSET' => 'Assets',
+  'LIABILITY' => 'Liabilities',
+  'EQUITY' => 'Equity',
+  'REVENUE' => 'Revenue',
+  'EXPENSE' => 'Expenses',
+  _ => type,
+};
 
 /// Parse a typed amount ("1,250.5", "₵ 20") to integer pesewas without going
 /// through a double. Returns null for empty / invalid / more than 2 decimals.
@@ -489,10 +485,163 @@ int? parseCents(String input) {
 String formatCents(int cents, {bool brackets = true}) {
   final neg = cents < 0;
   final abs = cents.abs();
-  final whole = (abs ~/ 100)
-      .toString()
-      .replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+  final whole = (abs ~/ 100).toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
   final s = '$whole.${(abs % 100).toString().padLeft(2, '0')}';
   if (!neg) return s;
   return brackets ? '($s)' : '-$s';
+}
+
+// ── Supplier bills (Phase 2) — `/api/vendor-invoices`, `/api/vendors` ──
+// The wire format is decimal cedis; converted to pesewas once, here.
+
+int _toCents(dynamic v) => (asDouble(v) * 100).round();
+
+class BillSupplier {
+  const BillSupplier({required this.id, required this.name, this.paymentTermDays});
+  final String id;
+  final String name;
+  final int? paymentTermDays;
+
+  factory BillSupplier.fromJson(Map<String, dynamic> j) => BillSupplier(
+    id: j['id']?.toString() ?? '',
+    name: j['name']?.toString() ?? '',
+    paymentTermDays: asIntOrNull(j['paymentTermDays']),
+  );
+}
+
+class BillLine {
+  const BillLine({
+    required this.description,
+    required this.quantity,
+    required this.unitPriceCents,
+    required this.amountCents,
+    this.categoryName,
+  });
+  final String description;
+  final double quantity;
+  final int unitPriceCents;
+  final int amountCents;
+  final String? categoryName;
+
+  factory BillLine.fromJson(Map<String, dynamic> j) => BillLine(
+    description: j['description']?.toString() ?? '',
+    quantity: asDouble(j['quantity']),
+    unitPriceCents: _toCents(j['unitPrice']),
+    amountCents: _toCents(j['amount']),
+    categoryName: (j['category'] as Map<String, dynamic>?)?['name']?.toString(),
+  );
+}
+
+class BillPayment {
+  const BillPayment({
+    required this.amountCents,
+    required this.method,
+    required this.date,
+    this.reference,
+    this.paidBy,
+  });
+  final int amountCents;
+  final String method;
+  final DateTime date;
+  final String? reference;
+  final String? paidBy;
+
+  factory BillPayment.fromJson(Map<String, dynamic> j) => BillPayment(
+    amountCents: _toCents(j['amount']),
+    method: j['paymentMethod']?.toString() ?? 'CASH',
+    date: asDate(j['paymentDate']),
+    reference: asStringOrNull(j['reference']),
+    paidBy: (j['paidBy'] as Map<String, dynamic>?)?['name']?.toString(),
+  );
+}
+
+class SupplierBill {
+  const SupplierBill({
+    required this.id,
+    required this.supplierName,
+    required this.invoiceNumber,
+    required this.invoiceDate,
+    required this.dueDate,
+    required this.subtotalCents,
+    required this.taxCents,
+    required this.totalCents,
+    required this.paidCents,
+    required this.balanceCents,
+    required this.status,
+    required this.lines,
+    required this.payments,
+    this.notes,
+  });
+
+  final String id;
+  final String supplierName;
+  final String invoiceNumber;
+  final DateTime invoiceDate;
+  final DateTime dueDate;
+  final int subtotalCents;
+  final int taxCents;
+  final int totalCents;
+  final int paidCents;
+  final int balanceCents;
+
+  /// PENDING | PARTIALLY_PAID | PAID | CANCELLED
+  final String status;
+  final List<BillLine> lines;
+  final List<BillPayment> payments;
+  final String? notes;
+
+  bool get isOpen => balanceCents > 0 && status != 'CANCELLED';
+  bool isOverdue(DateTime now) =>
+      isOpen && dueDate.isBefore(DateTime(now.year, now.month, now.day));
+
+  factory SupplierBill.fromJson(Map<String, dynamic> j) => SupplierBill(
+    id: j['id']?.toString() ?? '',
+    supplierName: (j['vendor'] as Map<String, dynamic>?)?['name']?.toString() ?? '',
+    invoiceNumber: j['invoiceNumber']?.toString() ?? '',
+    invoiceDate: asDate(j['invoiceDate']),
+    dueDate: asDate(j['dueDate']),
+    subtotalCents: _toCents(j['subtotal']),
+    taxCents: _toCents(j['taxAmount']),
+    totalCents: _toCents(j['totalAmount']),
+    paidCents: _toCents(j['amountPaid']),
+    balanceCents: _toCents(j['balanceDue']),
+    status: j['status']?.toString() ?? 'PENDING',
+    lines: asMapList(j['items']).map(BillLine.fromJson).toList(),
+    payments: asMapList(j['payments']).map(BillPayment.fromJson).toList(),
+    notes: asStringOrNull(j['notes']),
+  );
+}
+
+class SupplierAging {
+  const SupplierAging({
+    required this.currentCents,
+    required this.over30Cents,
+    required this.over60Cents,
+    required this.over90Cents,
+    required this.totalCents,
+    required this.openBills,
+  });
+  final int currentCents;
+  final int over30Cents;
+  final int over60Cents;
+  final int over90Cents;
+  final int totalCents;
+  final int openBills;
+
+  int get overdueCents => totalCents - currentCents;
+
+  factory SupplierAging.fromJson(Map<String, dynamic> j) {
+    int amt(String k) => _toCents((j[k] as Map<String, dynamic>?)?['amount']);
+    return SupplierAging(
+      currentCents: amt('current'),
+      over30Cents: amt('over30'),
+      over60Cents: amt('over60'),
+      over90Cents: amt('over90'),
+      totalCents: amt('total'),
+      openBills: asInt((j['total'] as Map<String, dynamic>?)?['count']),
+    );
+  }
 }

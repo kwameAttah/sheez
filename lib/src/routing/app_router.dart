@@ -35,6 +35,8 @@ import '../features/finance/presentation/finance_module_gate.dart';
 import '../features/finance/presentation/vendors_page.dart';
 import '../features/accounting/presentation/accounting_overview_page.dart';
 import '../features/accounting/presentation/approvals_page.dart';
+import '../features/accounting/presentation/bill_editor_page.dart';
+import '../features/accounting/presentation/supplier_bills_page.dart';
 import '../features/accounting/presentation/accounting_settings_page.dart';
 import '../features/accounting/presentation/chart_of_accounts_page.dart';
 import '../features/accounting/presentation/general_ledger_page.dart';
@@ -451,6 +453,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/accounting/approvals',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: _AccountingGate(ApprovalsPage()))),
+          GoRoute(
+              path: '/accounting/bills',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: _AccountingGate(SupplierBillsPage()))),
+          GoRoute(
+              path: '/accounting/bills/new',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: _AccountingGate(BillEditorPage()))),
           GoRoute(
               path: '/accounting/trial-balance',
               pageBuilder: (_, __) =>

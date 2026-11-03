@@ -331,6 +331,8 @@ class _Dashboard extends ConsumerWidget {
     'session' => 'Till close',
     'finance_transaction' => 'Expense',
     'finance_transaction_deleted' => 'Deleted expense',
+    'vendor_invoice' => 'Supplier bill',
+    'vendor_invoice_payment' => 'Supplier payment',
     _ => t,
   };
 
