@@ -186,18 +186,27 @@ class _JournalEditorPageState extends ConsumerState<JournalEditorPage> {
                     children: [
                       const Text('Date', style: TextStyle(fontWeight: FontWeight.w600)),
                       const SizedBox(width: 12),
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.event_rounded, size: 18),
-                        label: Text(Formatters.date(_date)),
-                        onPressed: () async {
-                          final d = await showDatePicker(
-                            context: context,
-                            initialDate: _date,
-                            firstDate: DateTime(DateTime.now().year - 3),
-                            lastDate: DateTime.now(),
-                          );
-                          if (d != null) setState(() => _date = d);
-                        },
+                      // Flexible: the label's width varies with the date
+                      // ("3 Nov" vs "12 Nov"), and at 360 px a wide one
+                      // overflowed the row by a couple of pixels.
+                      Flexible(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.event_rounded, size: 18),
+                          label: Text(
+                            Formatters.date(_date),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                          onPressed: () async {
+                            final d = await showDatePicker(
+                              context: context,
+                              initialDate: _date,
+                              firstDate: DateTime(DateTime.now().year - 3),
+                              lastDate: DateTime.now(),
+                            );
+                            if (d != null) setState(() => _date = d);
+                          },
+                        ),
                       ),
                     ],
                   ),
