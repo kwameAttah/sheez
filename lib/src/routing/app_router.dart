@@ -85,6 +85,7 @@ import '../features/settings/presentation/settings_page.dart';
 import '../features/settings/presentation/billing_settings_page.dart';
 import '../features/settings/presentation/inventory_settings_page.dart';
 import '../features/settings/presentation/pos_settings_page.dart';
+import '../features/settings/presentation/pos_design_settings_page.dart';
 import '../features/settings/presentation/security_settings_page.dart';
 import '../features/settings/presentation/settings_shell.dart';
 import '../features/settings/presentation/store_info_settings_page.dart';
@@ -344,6 +345,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               onExit: confirmLeaveSettingsArea,
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: PosSettingsPage())),
+          GoRoute(
+              path: '/settings/pos/design',
+              onExit: confirmLeaveSettingsArea,
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: PosDesignSettingsPage())),
           GoRoute(
               path: '/settings/tax',
               onExit: confirmLeaveSettingsArea,

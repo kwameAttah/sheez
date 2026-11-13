@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/enums.dart';
-import '../../../models/pos_design.dart';
 import '../../../models/store_settings.dart';
 import 'customer_display_preview.dart';
 import 'customer_display_setup.dart';
-import 'pos_design_section.dart';
+import 'pos_design_settings_page.dart';
 import 'settings_fields.dart';
 import 'settings_shell.dart';
 
@@ -37,12 +36,6 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
   late PaymentMethod _defaultPayment = widget.settings.posDefaultPayment;
   late String _soundName = widget.settings.posOnlineOrderSoundName;
 
-  // POS design keys are written only once the look differs from what is
-  // stored: a shop that never touched it keeps no keys, and absent means the
-  // original look.
-  late PosDesign _savedDesign = widget.settings.posDesign;
-  late PosDesign _posDesign = widget.settings.posDesign;
-
   late final Map<String, bool> _toggles = {
     'posShowOrderType': widget.settings.posShowOrderType,
     'posShowTableSelect': widget.settings.posShowTableSelect,
@@ -72,12 +65,8 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
     'posDefaultOrderType': _defaultOrderType.wire,
     'posDefaultPayment': _defaultPayment.wire,
     'posOnlineOrderSoundName': _soundName,
-    if (_posDesign != _savedDesign) ..._posDesign.toJson(),
     ..._toggles,
   };
-
-  @override
-  void afterSave() => _savedDesign = _posDesign;
 
   Widget _switch(String key, String title, {String? subtitle}) {
     return SettingsSwitch(
@@ -133,15 +122,17 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
             const SizedBox(height: 4),
           ],
         ),
+        // The look has its own page, with a live preview beside the choices.
         SettingsSection(
           title: 'POS design',
           children: [
-            PosDesignSection(
-              value: _posDesign,
-              onChanged: (d) {
-                _posDesign = d;
-                changed();
-              },
+            SettingsLinkTile(
+              icon: Icons.palette_outlined,
+              title: posDesignSummary(s.posDesign),
+              subtitle:
+                  'Change how the selling screen looks, with a live '
+                  'preview',
+              path: '/settings/pos/design',
             ),
           ],
         ),

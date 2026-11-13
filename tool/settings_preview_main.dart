@@ -9,6 +9,7 @@ import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
 import 'package:foodbase_mobile/src/features/settings/data/settings_repository.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/billing_settings_page.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/inventory_settings_page.dart';
+import 'package:foodbase_mobile/src/features/settings/presentation/pos_design_settings_page.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/pos_settings_page.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/security_settings_page.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/settings_page.dart';
@@ -105,6 +106,7 @@ void main() {
       area('/settings/store', const StoreInfoSettingsPage()),
       area('/settings/storefront', const StorefrontSettingsPage()),
       area('/settings/pos', const PosSettingsPage()),
+      area('/settings/pos/design', const PosDesignSettingsPage()),
       area('/settings/tax', const TaxSettingsPage()),
       area('/settings/inventory', const InventorySettingsPage()),
       area('/settings/billing', const BillingSettingsPage()),

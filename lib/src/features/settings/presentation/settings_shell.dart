@@ -227,6 +227,186 @@ class SettingsAreaBody extends StatelessWidget {
   }
 }
 
+/// An area page whose settings change a picture (POS design): the settings on
+/// the left and a live preview on the right, which stays in view while the
+/// settings scroll. On a phone the preview is pinned on top, scaled to fit,
+/// with the settings scrolling underneath, so every change is visible as it
+/// is made.
+class SettingsSplitBody extends StatelessWidget {
+  const SettingsSplitBody({
+    super.key,
+    required this.intro,
+    required this.controls,
+    required this.preview,
+    this.previewTitle = 'Preview',
+    this.previewNote,
+    this.dirty = false,
+    this.saving = false,
+    this.justSaved = false,
+    this.onSave,
+    this.onDiscard,
+  });
+
+  /// Two columns from this width up.
+  static const double splitAt = 900;
+
+  final String intro;
+  final List<Widget> controls;
+
+  /// Builds the preview for the width it will be drawn at.
+  final Widget Function(double width) preview;
+  final String previewTitle;
+  final String? previewNote;
+  final bool dirty;
+  final bool saving;
+  final bool justSaved;
+  final VoidCallback? onSave;
+  final VoidCallback? onDiscard;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) =>
+                box.maxWidth >= splitAt ? _wide(box) : _narrow(box),
+          ),
+        ),
+        if (onSave != null)
+          _SaveBar(
+            visible: dirty || saving || justSaved,
+            saved: justSaved && !dirty && !saving,
+            saving: saving,
+            onSave: onSave!,
+            onDiscard: onDiscard,
+          ),
+      ],
+    );
+  }
+
+  Widget _intro() => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+    child: Text(
+      intro,
+      style: const TextStyle(
+        fontSize: 13.5,
+        height: 1.45,
+        color: AppColors.charcoal600,
+      ),
+    ),
+  );
+
+  List<Widget> _controls() => [
+    for (var i = 0; i < controls.length; i++) ...[
+      if (i > 0) const SizedBox(height: 16),
+      controls[i],
+    ],
+  ];
+
+  Widget _wide(BoxConstraints box) {
+    return Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1320),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Across both columns, so the settings and the preview start level.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: _intro(),
+              ),
+            ),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 10, 32),
+                      children: _controls(),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 6,
+                    child: LayoutBuilder(
+                      builder: (context, col) => SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(10, 0, 16, 32),
+                        child: AppCard(
+                          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                previewTitle,
+                                style: AppTypography.display(size: 18),
+                              ),
+                              if (previewNote != null) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  previewNote!,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.charcoal500,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 12),
+                              // Card padding (40) and the scroll padding (26).
+                              preview(col.maxWidth - 66),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _narrow(BoxConstraints box) {
+    final width = box.maxWidth - 32;
+    // Never more than about two fifths of the screen, so the settings below
+    // stay usable; the preview scales down to fit rather than being cut off.
+    final height = (box.maxHeight * 0.42).clamp(150.0, 340.0);
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          decoration: const BoxDecoration(
+            color: AppColors.cream50,
+            border: Border(bottom: BorderSide(color: AppColors.cream200)),
+          ),
+          child: SizedBox(
+            height: height,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.topCenter,
+              child: SizedBox(width: width, child: preview(width)),
+            ),
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            children: [_intro(), ..._controls()],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Centres nothing: a Settings form sits on the left at a readable width.
 class _Column extends StatelessWidget {
   const _Column({required this.child});

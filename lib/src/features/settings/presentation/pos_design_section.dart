@@ -10,15 +10,18 @@ import '../../pos/presentation/main_menu_landing.dart';
 import '../../pos/presentation/pos_category_cards.dart';
 import '../../pos/presentation/product_grid.dart';
 
-/// "POS design" in Settings: how the till's selling screen looks — items as
-/// cards or tiles, categories as chips or cards, how big the text is and how
-/// big the photos are — with a preview drawn by the till's own widgets, so
-/// what the shop sees here is what the cashier gets.
+/// "POS design": how the till's selling screen looks — items as cards or
+/// tiles, categories as chips or cards, how big the text is and how big the
+/// photos are — with a preview drawn by the till's own widgets, so what the
+/// shop sees here is what the cashier gets.
 ///
-/// Controlled: the settings page owns the value and saves it with everything
-/// else on the page. Only the look changes; nothing here touches the cart,
-/// checkout, prices or stock.
-class PosDesignSection extends ConsumerWidget {
+/// Settings → POS → POS design (`pos_design_settings_page.dart`) lays the
+/// [PosDesignControls] and the [PosDesignPreview] side by side. This widget
+/// stacks the two, for narrow embeds and the local preview tool.
+///
+/// Controlled: the caller owns the value and saves it. Only the look changes;
+/// nothing here touches the cart, checkout, prices or stock.
+class PosDesignSection extends StatelessWidget {
   const PosDesignSection({
     super.key,
     required this.value,
@@ -29,10 +32,43 @@ class PosDesignSection extends ConsumerWidget {
   final ValueChanged<PosDesign> onChanged;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        PosDesignControls(value: value, onChanged: onChanged),
+        const SizedBox(height: 16),
+        const Text('Preview',
+            style: TextStyle(
+                fontWeight: FontWeight.w700, color: AppColors.charcoal900)),
+        const SizedBox(height: 6),
+        PosDesignPreview(design: value),
+      ],
+    );
+  }
+}
+
+/// The four choices, plus "Back to the original look" once something differs.
+class PosDesignControls extends StatelessWidget {
+  const PosDesignControls({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.showIntro = true,
+  });
+
+  final PosDesign value;
+  final ValueChanged<PosDesign> onChanged;
+
+  /// The page around it may already say what this is for.
+  final bool showIntro;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showIntro)
         const Text(
           'Choose how the selling screen looks on every till in this shop. '
           'Only the look changes: prices, the cart and checkout stay the same.',
@@ -71,23 +107,17 @@ class PosDesignSection extends ConsumerWidget {
           (e) => e.label,
           (e) => onChanged(value.copyWith(imageSize: e)),
         ),
-        const SizedBox(height: 16),
-        const Text('PREVIEW',
-            style: TextStyle(
-                fontSize: 11,
-                letterSpacing: 0.8,
-                fontWeight: FontWeight.w700,
-                color: AppColors.charcoal500)),
-        const SizedBox(height: 6),
-        PosDesignPreview(design: value),
         if (!value.isDefault)
-          Align(
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
               onPressed: () => onChanged(const PosDesign()),
               child: const Text('Back to the original look',
                   maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
+          ),
           ),
       ],
     );
@@ -151,9 +181,13 @@ class PosDesignSection extends ConsumerWidget {
 /// shop's own first few products and categories when they are loaded, and
 /// stand-ins otherwise.
 class PosDesignPreview extends ConsumerWidget {
-  const PosDesignPreview({super.key, required this.design});
+  const PosDesignPreview({super.key, required this.design, this.maxItems = 4});
 
   final PosDesign design;
+
+  /// How many of the shop's items to draw. A wide preview shows more, so the
+  /// difference between cards and tiles (how many fit) is visible.
+  final int maxItems;
 
   static const _sampleCategories = <PosCategoryEntry>[
     (id: 's1', name: 'Rice dishes', color: '#F59E0B', group: null),
@@ -209,7 +243,7 @@ class PosDesignPreview extends ConsumerWidget {
     final scale = design.textSize.scale;
     final live = ref.watch(posCatalogProvider).valueOrNull;
     final products = (live != null && live.length >= 2)
-        ? live.take(4).toList()
+        ? live.take(maxItems).toList()
         : _sampleProducts;
     final liveCats = ref.watch(posCategoriesProvider).valueOrNull;
     final cats = (liveCats != null && liveCats.length >= 2)

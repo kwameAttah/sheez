@@ -9,6 +9,9 @@ import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
 import 'package:foodbase_mobile/src/features/settings/data/settings_repository.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/billing_settings_page.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/inventory_settings_page.dart';
+import 'package:foodbase_mobile/src/features/pos/presentation/product_grid.dart';
+import 'package:foodbase_mobile/src/features/settings/presentation/pos_design_section.dart';
+import 'package:foodbase_mobile/src/features/settings/presentation/pos_design_settings_page.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/pos_settings_page.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/security_settings_page.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/settings_page.dart';
@@ -17,6 +20,7 @@ import 'package:foodbase_mobile/src/features/settings/presentation/store_info_se
 import 'package:foodbase_mobile/src/features/settings/presentation/storefront_settings_page.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/tax_settings_page.dart';
 import 'package:foodbase_mobile/src/models/enums.dart';
+import 'package:foodbase_mobile/src/models/pos_design.dart';
 import 'package:foodbase_mobile/src/models/store_settings.dart';
 import 'package:foodbase_mobile/src/models/user.dart';
 import 'package:go_router/go_router.dart';
@@ -29,7 +33,9 @@ import 'package:google_fonts/google_fonts.dart';
 ///   * each card says what is set right now;
 ///   * nothing can be saved until something changed, and a save sends ONLY
 ///     that area's keys (so one area can never overwrite another's);
-///   * POS design keys are written only once the look changes;
+///   * POS design is its own page: choices beside a live preview on wide
+///     screens, the preview pinned on top on a phone; its keys are written
+///     only once the look changes, and the POS page never writes them;
 ///   * Discard puts every field back;
 ///   * every page has a way back to the Settings menu, and leaving with
 ///     unsaved changes asks first.
@@ -224,6 +230,7 @@ void main() {
       'Store information': const StoreInfoSettingsPage(),
       'Storefront': const StorefrontSettingsPage(),
       'POS': const PosSettingsPage(),
+      'POS design': const PosDesignSettingsPage(),
       'Tax & currency': const TaxSettingsPage(),
       'Inventory & kitchen': const InventorySettingsPage(),
       'Payments & billing': const BillingSettingsPage(),
@@ -269,27 +276,90 @@ void main() {
       expect(find.text('All changes saved'), findsNothing);
     });
 
-    testWidgets('POS design keys are written only once the look changes', (
+    testWidgets('the POS page links to POS design and writes none of it', (
       t,
     ) async {
       final repo = _FakeRepo();
       await _pump(t, const PosSettingsPage(), repo: repo, height: 3200);
+      // The look is summarised and opened from here, not edited here.
+      expect(find.byType(PosDesignControls), findsNothing);
+      expect(
+        find.text(
+          'Items as cards, categories as chips. Normal text, normal photos.',
+        ),
+        findsOneWidget,
+      );
 
-      // A change elsewhere on the page writes no design keys.
       await t.tap(find.text('Offline mode'));
       await t.pumpAndSettle();
       await t.tap(find.text('Save changes'));
       await t.pumpAndSettle();
       expect(repo.patches.single.containsKey('posItemStyle'), isFalse);
       expect(repo.patches.single['offlineModeEnabled'], isFalse);
+    });
 
-      // Choosing a look does.
+    testWidgets('POS design: choices beside the preview on a wide screen', (
+      t,
+    ) async {
+      await _pump(t, const PosDesignSettingsPage(), width: 1280);
+      final controls = t.getTopLeft(find.byType(PosDesignControls));
+      final preview = t.getTopLeft(find.byType(PosDesignPreview));
+      expect(preview.dx, greaterThan(controls.dx + 300));
+    });
+
+    testWidgets('POS design: the preview is pinned on top on a phone', (
+      t,
+    ) async {
+      await _pump(t, const PosDesignSettingsPage(), width: 360, height: 760);
+      expect(t.takeException(), isNull);
+      final controls = t.getTopLeft(find.byType(PosDesignControls));
+      final preview = t.getTopLeft(find.byType(PosDesignPreview));
+      expect(preview.dy, lessThan(controls.dy));
+
+      // Scrolling the choices leaves the preview where it is.
+      await t.drag(find.byType(ListView), const Offset(0, -300));
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(find.byType(PosDesignPreview)), preview);
+    });
+
+    testWidgets('POS design: the preview follows each choice, and only a '
+        'changed look is written', (t) async {
+      final repo = _FakeRepo();
+      await _pump(t, const PosDesignSettingsPage(), repo: repo, width: 1280);
+      expect(find.text('Save changes'), findsNothing);
+
+      await t.tap(find.widgetWithText(ChoiceChip, 'Tiles'));
+      await t.pumpAndSettle();
+      // Redrawn at once, before anything is saved.
+      expect(
+        t.widget<ProductGrid>(find.byType(ProductGrid)).design.itemStyle,
+        PosItemStyle.tiles,
+      );
+      // Choosing the original again is no change at all.
+      await t.tap(find.widgetWithText(ChoiceChip, 'Cards').first);
+      await t.pumpAndSettle();
+      expect(find.text('Save changes'), findsNothing);
+
       await t.tap(find.widgetWithText(ChoiceChip, 'Tiles'));
       await t.pumpAndSettle();
       await t.tap(find.text('Save changes'));
       await t.pumpAndSettle();
-      expect(repo.patches.last['posItemStyle'], 'TILES');
-      // …and the page is clean again straight after.
+      expect(repo.patches, [
+        {
+          'posItemStyle': 'TILES',
+          'posCategoryStyle': 'CHIPS',
+          'posTextSize': 'NORMAL',
+          'posImageSize': 'NORMAL',
+        },
+      ]);
+      expect(find.text('Unsaved changes'), findsNothing);
+
+      // Back to the original after saving tiles IS a change, and is written.
+      await t.tap(find.text('Back to the original look'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Save changes'));
+      await t.pumpAndSettle();
+      expect(repo.patches.last['posItemStyle'], 'CARDS');
       expect(find.text('Unsaved changes'), findsNothing);
     });
 
@@ -337,6 +407,16 @@ void main() {
             onExit: confirmLeaveSettingsArea,
             builder: (_, __) => const TaxSettingsPage(),
           ),
+          GoRoute(
+            path: '/settings/pos',
+            onExit: confirmLeaveSettingsArea,
+            builder: (_, __) => const PosSettingsPage(),
+          ),
+          GoRoute(
+            path: '/settings/pos/design',
+            onExit: confirmLeaveSettingsArea,
+            builder: (_, __) => const PosDesignSettingsPage(),
+          ),
         ],
       );
       addTearDown(router.dispose);
@@ -356,6 +436,19 @@ void main() {
       await t.tap(find.text('Tax & currency'));
       await t.pumpAndSettle();
       expect(find.byType(TaxSettingsPage), findsOneWidget);
+
+      await t.tap(find.byType(SettingsBackButton));
+      await t.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsOneWidget);
+    });
+
+    testWidgets('POS opens POS design, and Settings brings you back', (
+      t,
+    ) async {
+      await pumpRouter(t, '/settings/pos');
+      await t.tap(find.textContaining('Items as cards'));
+      await t.pumpAndSettle();
+      expect(find.byType(PosDesignSettingsPage), findsOneWidget);
 
       await t.tap(find.byType(SettingsBackButton));
       await t.pumpAndSettle();
