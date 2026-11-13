@@ -276,6 +276,17 @@ class _ReceiptEditorState extends ConsumerState<_ReceiptEditor> {
                 (t) => t.label,
                 (t) => _update(cfg.copyWith(fontScale: t)),
               ),
+              if (cfg.paperType != ReceiptPaperType.a4)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6, left: 4),
+                  child: Text(
+                    'On thermal paper, Extra large or Largest is easiest for '
+                    'customers to read. Long item names wrap; prices are '
+                    'never cut off.',
+                    style: TextStyle(
+                        fontSize: 12, color: AppColors.charcoal500),
+                  ),
+                ),
               // Side margin — pulls the printout in from the paper edges so the
               // right-hand price column isn't clipped by the printer. Thermal
               // only (A4 has its own margins).

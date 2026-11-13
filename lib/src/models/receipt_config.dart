@@ -14,10 +14,19 @@ enum ReceiptPaperType {
       .firstWhere((e) => e.wire == v, orElse: () => ReceiptPaperType.thermal80);
 }
 
+/// How big a receipt prints. Large used to be the ceiling and is only 20% over
+/// Medium, which customers still found too small on thermal paper, so there
+/// are two bigger steps. Prices never wrap at any size (the item name wraps
+/// instead), so a big size costs line count, never a cut-off amount.
+///
+/// An app version that predates a value reads it as Medium (see [fromWire]),
+/// so a till prints the new sizes only once it has updated.
 enum ReceiptFontScale {
   small('SMALL', 'Small', 0.85),
   medium('MEDIUM', 'Medium', 1.0),
-  large('LARGE', 'Large', 1.2);
+  large('LARGE', 'Large', 1.2),
+  xlarge('XLARGE', 'Extra large', 1.45),
+  largest('XXLARGE', 'Largest', 1.75);
 
   const ReceiptFontScale(this.wire, this.label, this.factor);
   final String wire;

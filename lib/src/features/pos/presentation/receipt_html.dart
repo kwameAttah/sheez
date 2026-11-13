@@ -192,7 +192,14 @@ String wrapReceiptCopy(String innerHtml, ReceiptConfig config) {
   // text after our page (RawBT's free version prints a licence notice), so the
   // line marks where the customer's receipt ends. A4 sheets aren't torn.
   final tear = isThermal ? '<div class="tear"></div>' : '';
-  return '<div class="copy" style="$style">$innerHtml$tear</div>';
+  // At the two biggest sizes a name beside its price gets about half a line,
+  // which broke names one word per line on 80mm and clipped them to a letter
+  // or two on 58mm. Those copies stack instead (see the `.big` rules): the name
+  // takes the whole line and the price sits under it on the right. Large and
+  // below keep the side-by-side layout exactly.
+  final big = cfg.fontScale.factor >= ReceiptFontScale.xlarge.factor;
+  return '<div class="copy${big ? ' big' : ''}" style="$style">'
+      '$innerHtml$tear</div>';
 }
 
 /// Builds the print stylesheet for receipts laid out per [config] (a
@@ -261,8 +268,10 @@ $r { display: none; }
     padding-bottom: 2mm;
   }
   $r .center { text-align: center; }
-  $r .muted { font-size: 0.85em; }
-  $r .sub { font-size: 0.78em; }
+  /* Secondary lines (date, served by, customer, options, SKU) stay close to
+     the body size: at 78-85% they were the lines customers could not read. */
+  $r .muted { font-size: 0.92em; }
+  $r .sub { font-size: 0.9em; }
   $r .indent { padding-left: 8px; }
   $r .biz { font-weight: 700; font-size: 1.55em; line-height: 1.15; }
   $r .row { display: flex; justify-content: space-between; gap: 8px; }
@@ -278,10 +287,19 @@ $r { display: none; }
      room above so tearing along it never clips the last printed line. */
   $r .tear { border-top: 2px dashed #000; margin-top: 5mm; }
   $r .item { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; page-break-inside: avoid; }
-  $r .item-name { flex: 1; min-width: 0; overflow: hidden; }
+  /* A word longer than the name column breaks onto the next line instead of
+     being clipped (58mm at Large printed "grille" for "grilled"). */
+  $r .item-name { flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
   $r .item-price { white-space: nowrap; flex-shrink: 0; padding-left: 6px; }
   $r .logo { max-height: 46px; max-width: 100%; }
   $r .qr svg { width: 58px; height: 58px; }
+  /* Extra large / Largest: stack instead of squeezing (see wrapReceiptCopy). */
+  $r .big .item { display: block; }
+  $r .big .item-name { overflow: visible; overflow-wrap: anywhere; }
+  $r .big .item-price { text-align: right; padding-left: 0; }
+  $r .big .row { flex-wrap: wrap; }
+  $r .big .row > span:first-child { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  $r .big .row > span:last-child { margin-left: auto; }
   $r img { display: inline-block; }
 }''';
 }
@@ -334,8 +352,8 @@ $r .copy-label {
   padding-bottom: 8px;
 }
 $r .center { text-align: center; }
-$r .muted { font-size: 0.85em; color: #555; }
-$r .sub { font-size: 0.78em; color: #666; }
+$r .muted { font-size: 0.92em; color: #555; }
+$r .sub { font-size: 0.9em; color: #666; }
 $r .indent { padding-left: 8px; }
 $r .biz { font-weight: 700; font-size: 1.55em; line-height: 1.15; }
 $r .row { display: flex; justify-content: space-between; gap: 8px; }
@@ -346,10 +364,16 @@ $r hr { border: 0; border-top: 1px dashed #1a1a1a; margin: 4px 0; }
 $r .item-sep { border-top: 1px dotted #1a1a1a; margin: 4px 0; }
 $r .tear { border-top: 2px dashed #1a1a1a; margin-top: 5mm; }
 $r .item { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-$r .item-name { flex: 1; min-width: 0; overflow: hidden; }
+$r .item-name { flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
 $r .item-price { white-space: nowrap; flex-shrink: 0; padding-left: 6px; }
 $r .logo { max-height: 46px; max-width: 100%; }
 $r .qr svg { width: 58px; height: 58px; }
+$r .big .item { display: block; }
+$r .big .item-name { overflow: visible; overflow-wrap: anywhere; }
+$r .big .item-price { text-align: right; padding-left: 0; }
+$r .big .row { flex-wrap: wrap; }
+$r .big .row > span:first-child { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+$r .big .row > span:last-child { margin-left: auto; }
 $r img { display: inline-block; }
 ''';
 }

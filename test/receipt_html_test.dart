@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:foodbase_mobile/src/features/pos/presentation/receipt_document.dart';
 import 'package:foodbase_mobile/src/features/pos/presentation/receipt_html.dart';
 import 'package:foodbase_mobile/src/models/models.dart';
 import 'package:foodbase_mobile/src/models/receipt_config.dart';
@@ -249,6 +250,97 @@ void main() {
       final firstTear = html.indexOf('class="tear"');
       expect(html.indexOf('Come again!'), lessThan(firstTear));
       expect(html.indexOf('Kitchen ticket'), greaterThan(firstTear));
+    });
+  });
+
+  // Customers could not read receipts even on Large (×1.2): there are now two
+  // bigger sizes, and secondary lines no longer shrink to 78-85% of the body.
+  group('receipt text size', () {
+    test('the bigger sizes round-trip; an unknown value is Medium', () {
+      expect(ReceiptFontScale.fromWire('XLARGE'), ReceiptFontScale.xlarge);
+      expect(ReceiptFontScale.fromWire('XXLARGE'), ReceiptFontScale.largest);
+      expect(ReceiptFontScale.fromWire('HUGE'), ReceiptFontScale.medium);
+      expect(ReceiptFontScale.fromWire(null), ReceiptFontScale.medium);
+
+      final cfg = ReceiptConfig.defaultFor(ReceiptCopy.customer)
+          .copyWith(fontScale: ReceiptFontScale.largest);
+      final back = ReceiptConfig.fromJson(cfg.toJson(), ReceiptCopy.customer);
+      expect(back.fontScale, ReceiptFontScale.largest);
+    });
+
+    test('each step is bigger than the last, Largest well past Large', () {
+      final f = [for (final s in ReceiptFontScale.values) s.factor];
+      for (var i = 1; i < f.length; i++) {
+        expect(f[i], greaterThan(f[i - 1]));
+      }
+      expect(ReceiptFontScale.largest.factor,
+          greaterThanOrEqualTo(ReceiptFontScale.large.factor * 1.4));
+    });
+
+    test('Extra large and Largest reach the printed copy', () {
+      String px(ReceiptFontScale s) => wrapReceiptCopy(
+          '<div>x</div>',
+          ReceiptConfig.defaultFor(ReceiptCopy.customer).copyWith(fontScale: s));
+      expect(px(ReceiptFontScale.xlarge), contains('font-size:18.85px'));
+      expect(px(ReceiptFontScale.largest), contains('font-size:22.75px'));
+    });
+
+    test('secondary lines stay close to the body size, print and preview', () {
+      final css = buildReceiptPrintCss(
+          ReceiptConfig.defaultFor(ReceiptCopy.customer));
+      expect(css, contains('.muted { font-size: 0.92em; }'));
+      expect(css, contains('.sub { font-size: 0.9em; }'));
+      expect(css, isNot(contains('0.78em')));
+      expect(css, isNot(contains('0.85em')));
+    });
+
+    test('the PDF receipt builds at every size on the narrowest roll', () async {
+      for (final s in ReceiptFontScale.values) {
+        final cfg = ReceiptConfig.defaultFor(ReceiptCopy.customer).copyWith(
+            paperType: ReceiptPaperType.thermal58, fontScale: s);
+        final bytes = await buildReceiptPdf(_sale(), _settings(), cfg);
+        expect(bytes, isNotEmpty, reason: s.wire);
+      }
+    });
+  });
+
+  group('big sizes stack, and nothing is clipped', () {
+    ReceiptConfig cfg(ReceiptFontScale s) =>
+        ReceiptConfig.defaultFor(ReceiptCopy.customer).copyWith(fontScale: s);
+
+    test('Extra large and Largest stack; Large and below keep their layout', () {
+      for (final s in ReceiptFontScale.values) {
+        final big = s == ReceiptFontScale.xlarge || s == ReceiptFontScale.largest;
+        expect(wrapReceiptCopy('<div>x</div>', cfg(s)),
+            startsWith(big ? '<div class="copy big"' : '<div class="copy"'),
+            reason: s.wire);
+        if (!big) {
+          expect(wrapReceiptCopy('<div>x</div>', cfg(s)), isNot(contains('big')));
+        }
+      }
+    });
+
+    test('a stacked copy puts the price under the name and lets totals wrap', () {
+      for (final css in [
+        buildReceiptPrintCss(cfg(ReceiptFontScale.largest)),
+        buildReceiptScreenCss(),
+      ]) {
+        expect(css, contains('.big .item { display: block; }'));
+        expect(css, contains('.big .item-price { text-align: right;'));
+        expect(css, contains('.big .row { flex-wrap: wrap; }'));
+        expect(css, contains('.big .row > span:last-child { margin-left: auto; }'));
+      }
+    });
+
+    test('a long word in an item name wraps instead of being clipped', () {
+      for (final css in [
+        buildReceiptPrintCss(cfg(ReceiptFontScale.large)),
+        buildReceiptScreenCss(),
+      ]) {
+        expect(
+            RegExp(r'\.item-name \{[^}]*overflow-wrap: anywhere').hasMatch(css),
+            isTrue);
+      }
     });
   });
 }

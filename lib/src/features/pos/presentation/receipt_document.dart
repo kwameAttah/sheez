@@ -44,14 +44,19 @@ Future<Uint8List> buildReceiptPdf(
     logo = await _loadLogo(settings.logo);
   }
 
+  // The amount always prints whole; at the biggest sizes on a narrow roll the
+  // label wraps instead (same rule as the web receipt).
   pw.Widget line(String label, String value, {bool bold = false}) => pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text(label,
-              style: pw.TextStyle(
-                  fontSize: fs(9),
-                  fontWeight:
-                      bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+          pw.Expanded(
+            child: pw.Text(label,
+                style: pw.TextStyle(
+                    fontSize: fs(9),
+                    fontWeight:
+                        bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+          ),
+          pw.SizedBox(width: 4),
           pw.Text(value,
               style: pw.TextStyle(
                   fontSize: fs(9),
@@ -129,11 +134,11 @@ Future<Uint8List> buildReceiptPdf(
                           if (cfg.showItemSku && (it.productSku ?? '').isNotEmpty)
                             pw.Text(it.productSku!,
                                 style: pw.TextStyle(
-                                    fontSize: fs(7), color: PdfColors.grey700)),
+                                    fontSize: fs(8), color: PdfColors.grey700)),
                           for (final m in it.modifiers)
                             pw.Text('  + ${m.modifierName}',
                                 style: pw.TextStyle(
-                                    fontSize: fs(7), color: PdfColors.grey700)),
+                                    fontSize: fs(8), color: PdfColors.grey700)),
                         ],
                       ),
                     ),
