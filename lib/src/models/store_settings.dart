@@ -1,5 +1,6 @@
 import '../core/utils/json_utils.dart';
 import 'enums.dart';
+import 'pos_design.dart';
 import 'receipt_config.dart';
 
 /// One configurable customer field on the public order form (show + required).
@@ -90,6 +91,7 @@ class StoreSettings {
     this.posOnlineOrderSound = true,
     this.posOnlineOrderSoundName = 'classic',
     this.posGroupedMenu = false,
+    this.posDesign = const PosDesign(),
     this.kitchenRecipesEnabled = false,
     this.modifiersEnabled = false,
     this.stockTrackingEnabled = true,
@@ -181,6 +183,10 @@ class StoreSettings {
   /// When true (and the tenant assigns category groups), the POS register shows
   /// a drill-down "main menu" of groups instead of a single flat category list.
   final bool posGroupedMenu;
+
+  /// How the till's selling screen looks (Settings → POS design). Defaults to
+  /// the original look when the store never chose one.
+  final PosDesign posDesign;
   final bool kitchenRecipesEnabled;
   final bool modifiersEnabled;
 
@@ -291,6 +297,7 @@ class StoreSettings {
         posOnlineOrderSoundName:
             (json['posOnlineOrderSoundName'] ?? 'classic').toString(),
         posGroupedMenu: asBool(json['posGroupedMenu']),
+        posDesign: PosDesign.fromJson(json),
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
         modifiersEnabled: asBool(json['modifiersEnabled']),
         stockTrackingEnabled: asBool(json['stockTrackingEnabled'], true),
@@ -363,6 +370,7 @@ class StoreSettings {
         posOnlineOrderSound: posOnlineOrderSound,
         posOnlineOrderSoundName: posOnlineOrderSoundName,
         posGroupedMenu: posGroupedMenu,
+        posDesign: posDesign,
         kitchenRecipesEnabled: kitchenRecipesEnabled,
         modifiersEnabled: modifiersEnabled,
         stockTrackingEnabled: stockTrackingEnabled,

@@ -11,6 +11,7 @@ import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../models/delivery.dart';
 import '../../../models/enums.dart';
+import '../../../models/pos_design.dart';
 import '../../../models/product.dart';
 import '../../../models/session.dart';
 import '../../roles/data/roles_repository.dart';
@@ -23,6 +24,7 @@ import 'checkout_sheet.dart';
 import 'main_menu_landing.dart';
 import 'online_orders_view.dart';
 import 'open_session_view.dart';
+import 'pos_category_cards.dart';
 import 'product_grid.dart';
 import 'session_header_bar.dart';
 
@@ -135,6 +137,26 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
     final showFlatChips = !drilldown;
     final stockTrackingEnabled = ref.watch(stockTrackingEnabledProvider);
 
+    // The shop's "POS design" (Settings). With categories as CARDS the cashier
+    // taps a category card before its products, and the chip row is replaced by
+    // a back bar that walks up one level. Fewer than two categories in scope
+    // leaves nothing to choose, so that case keeps the chips and opens on the
+    // products.
+    final design = ref.watch(posDesignProvider);
+    final category = ref.watch(posCategoryProvider);
+    final browseAll = ref.watch(posBrowseAllProvider);
+    final wantsCards = design.categoryStyle == PosCategoryStyle.cards;
+    // Only looked up when it is used, so a till on the default design makes
+    // exactly the requests it always did.
+    final scoped =
+        wantsCards ? posScopedCategories(ref) : const <PosCategoryEntry>[];
+    final cardCats = wantsCards && scoped.length >= 2;
+    final inCategory = category != null || browseAll;
+    final showCategoryCards =
+        cardCats && !searching && !showLanding && !inCategory;
+    final showCategoryBack = cardCats && !showLanding && inCategory;
+    final groupLabel = posGroupLabel(group);
+
     final grid = AsyncValueView<List<Product>>(
       value: products,
       onRetry: () => ref.invalidate(posProductsProvider),
@@ -148,6 +170,7 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
         products: items,
         onTap: (p) => ref.read(cartControllerProvider.notifier).add(p),
         stockTrackingEnabled: stockTrackingEnabled,
+        design: design,
       ),
     );
 
@@ -165,9 +188,30 @@ class _PosRegisterState extends ConsumerState<_PosRegister> {
             ),
           ),
         ),
-        if (showGroupChips) _DrilldownBackBar(group: group),
-        if (showFlatChips || showGroupChips) const _CategoryChips(),
-        Expanded(child: showLanding ? const MainMenuLanding() : grid),
+        if (showCategoryBack)
+          PosCategoryBackBar(
+            backLabel: drilldown && groupLabel != null
+                ? groupLabel
+                : 'Categories',
+            current: category == null
+                ? (groupLabel == null ? 'All items' : 'All $groupLabel')
+                : scoped
+                        .where((c) => c.id == category)
+                        .map((c) => c.name)
+                        .firstOrNull ??
+                    'Category',
+          )
+        else if (showGroupChips)
+          _DrilldownBackBar(group: group),
+        if ((showFlatChips || showGroupChips) && !cardCats)
+          const _CategoryChips(),
+        Expanded(
+          child: showLanding
+              ? const MainMenuLanding()
+              : showCategoryCards
+                  ? PosCategoryCards(categories: scoped)
+                  : grid,
+        ),
       ],
     );
 
@@ -385,6 +429,7 @@ class _DrilldownBackBar extends ConsumerWidget {
             onPressed: () {
               ref.read(posGroupProvider.notifier).state = null;
               ref.read(posCategoryProvider.notifier).state = null;
+              ref.read(posBrowseAllProvider.notifier).state = false;
             },
             icon: const Icon(Icons.arrow_back_rounded, size: 18),
             label: const Text('Main menu'),
@@ -420,37 +465,17 @@ class _CategoryChips extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final categories = ref.watch(posCategoriesProvider);
-    final catalog = ref.watch(posCatalogProvider);
     final selected = ref.watch(posCategoryProvider);
     final group = ref.watch(posGroupProvider);
-
-    // Prefer the authoritative, sortOrder-ordered categories list; if it's
-    // unavailable, derive (alphabetically) from the loaded products so the
-    // chips still render.
-    var cats = categories.maybeWhen(
-      data: (cs) => cs.isNotEmpty
-          ? [
-              for (final c in cs)
-                (id: c.id, name: c.name, color: c.color, group: c.group)
-            ]
-          : _fromCatalog(catalog),
-      orElse: () => _fromCatalog(catalog),
-    );
-    // Narrow to the selected main category (group). The synthetic "Other" bucket
-    // matches categories left without a group.
-    if (group != null) {
-      cats = group == kPosUngroupedGroupKey
-          ? [for (final c in cats) if ((c.group ?? '').trim().isEmpty) c]
-          : [for (final c in cats) if (c.group == group) c];
-    }
+    final cats = posScopedCategories(ref);
+    // The shop's POS design text size (1.0 unless they changed it).
+    final scale = ref.watch(posDesignProvider).textSize.scale;
     if (cats.isEmpty) return const SizedBox.shrink();
 
-    final groupLabel =
-        group == kPosUngroupedGroupKey ? kPosUngroupedGroupLabel : group;
+    final groupLabel = posGroupLabel(group);
 
     return SizedBox(
-      height: 44,
+      height: scale > 1 ? 44 + (scale - 1) * 30 : 44,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -461,6 +486,7 @@ class _CategoryChips extends ConsumerWidget {
             return _CategoryChip(
               label: group == null ? 'All' : 'All $groupLabel',
               selected: selected == null,
+              scale: scale,
               onSelected: () =>
                   ref.read(posCategoryProvider.notifier).state = null,
             );
@@ -468,45 +494,15 @@ class _CategoryChips extends ConsumerWidget {
           final c = cats[i - 1];
           return _CategoryChip(
             label: c.name,
-            color: _parseColor(c.color),
+            color: parsePosColor(c.color),
             selected: selected == c.id,
+            scale: scale,
             onSelected: () =>
                 ref.read(posCategoryProvider.notifier).state = c.id,
           );
         },
       ),
     );
-  }
-
-  /// Fallback chip source: distinct categories present on the loaded catalog,
-  /// sorted by name. Each product carries its `category`, so chips still appear
-  /// when [posCategoriesProvider] is unavailable (offline / endpoint error).
-  /// The product's embedded category has no group, so these degrade to flat.
-  List<({String id, String name, String? color, String? group})> _fromCatalog(
-      AsyncValue<List<Product>> catalog) {
-    return catalog.maybeWhen(
-      data: (products) {
-        final seen = <String>{};
-        final out = <({String id, String name, String? color, String? group})>[];
-        for (final p in products) {
-          final c = p.category;
-          if (c != null && c.id.isNotEmpty && seen.add(c.id)) {
-            out.add((id: c.id, name: c.name, color: c.color, group: null));
-          }
-        }
-        out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-        return out;
-      },
-      orElse: () => const [],
-    );
-  }
-
-  Color? _parseColor(String? hex) {
-    if (hex == null) return null;
-    var h = hex.replaceFirst('#', '');
-    if (h.length == 6) h = 'FF$h';
-    final v = int.tryParse(h, radix: 16);
-    return v == null ? null : Color(v);
   }
 }
 
@@ -516,12 +512,14 @@ class _CategoryChip extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.color,
+    this.scale = 1.0,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onSelected;
   final Color? color;
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
@@ -536,6 +534,9 @@ class _CategoryChip extends StatelessWidget {
       labelStyle: TextStyle(
         color: selected ? Colors.white : AppColors.charcoal700,
         fontWeight: FontWeight.w600,
+        // Only set when the shop changed the text size, so the default chip
+        // keeps the theme's own size.
+        fontSize: scale == 1.0 ? null : 14 * scale,
       ),
       backgroundColor: Colors.white,
       selectedColor: AppColors.brand700,

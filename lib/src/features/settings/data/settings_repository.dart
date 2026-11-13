@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/providers.dart';
+import '../../../models/pos_design.dart';
 import '../../../models/store_settings.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../offline/application/offline_providers.dart';
@@ -67,6 +68,18 @@ final stockTrackingEnabledProvider = Provider<bool>((ref) {
   final cached = readCache(ref)?.settings();
   if (cached != null) return StoreSettings.fromJson(cached).stockTrackingEnabled;
   return true;
+});
+
+/// How the till's selling screen looks (Settings → POS design): item style,
+/// category style, text size and photo size. Reads live settings, falling back
+/// to the cached copy so an offline till keeps the look the shop chose. Defaults
+/// to the original look.
+final posDesignProvider = Provider<PosDesign>((ref) {
+  final live = ref.watch(storeSettingsProvider).valueOrNull;
+  if (live != null) return live.posDesign;
+  final cached = readCache(ref)?.settings();
+  if (cached != null) return PosDesign.fromJson(cached);
+  return const PosDesign();
 });
 
 /// Tenant-wide Expenses-module switch (the `financeModuleEnabled` store

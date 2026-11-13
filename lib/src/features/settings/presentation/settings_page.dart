@@ -14,6 +14,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../models/enums.dart';
+import '../../../models/pos_design.dart';
 import '../../../models/store_settings.dart';
 import '../../../core/audio/sound_player.dart';
 import '../../auth/application/auth_controller.dart';
@@ -27,6 +28,7 @@ import '../../system_update/presentation/update_flow.dart';
 import '../data/settings_repository.dart';
 import 'customer_display_preview.dart';
 import 'customer_display_setup.dart';
+import 'pos_design_section.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -93,6 +95,8 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late OrderType _defaultOrderType = widget.settings.posDefaultOrderType;
   late PaymentMethod _defaultPayment = widget.settings.posDefaultPayment;
   late String _soundName = widget.settings.posOnlineOrderSoundName;
+  // How the till's selling screen looks (the "POS design" section).
+  late PosDesign _posDesign = widget.settings.posDesign;
 
   /// Short-lived player for the "Test" button — plays the chosen tone once.
   /// Separate from the POS alarm player so previewing never touches alarm state.
@@ -197,6 +201,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
       'posDefaultPayment': _defaultPayment.wire,
       'posOnlineOrderSoundName': _soundName,
       'ingredientDeductionMode': _deductionMode,
+      // Only written once the shop actually chose a look: a store that never
+      // touched POS design keeps no keys for it, and absent means the original.
+      if (_posDesign != widget.settings.posDesign) ..._posDesign.toJson(),
       ..._toggles,
     };
     try {
@@ -308,6 +315,13 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 PaymentMethod.values,
                 (t) => t.label,
                 (t) => setState(() => _defaultPayment = t),
+              ),
+            ]),
+            const SizedBox(height: 16),
+            _section('POS design', [
+              PosDesignSection(
+                value: _posDesign,
+                onChanged: (d) => setState(() => _posDesign = d),
               ),
             ]),
             const SizedBox(height: 16),
