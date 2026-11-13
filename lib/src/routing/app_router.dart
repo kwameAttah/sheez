@@ -82,6 +82,14 @@ import '../features/store_credit/presentation/store_credit_page.dart';
 import '../features/settings/presentation/payment_settings_page.dart';
 import '../features/payouts/presentation/payout_settings_page.dart';
 import '../features/settings/presentation/settings_page.dart';
+import '../features/settings/presentation/billing_settings_page.dart';
+import '../features/settings/presentation/inventory_settings_page.dart';
+import '../features/settings/presentation/pos_settings_page.dart';
+import '../features/settings/presentation/security_settings_page.dart';
+import '../features/settings/presentation/settings_shell.dart';
+import '../features/settings/presentation/store_info_settings_page.dart';
+import '../features/settings/presentation/storefront_settings_page.dart';
+import '../features/settings/presentation/tax_settings_page.dart';
 import '../features/subscription/presentation/subscription_page.dart';
 import '../features/wallet/presentation/wallet_page.dart';
 import '../features/splash/presentation/splash_page.dart';
@@ -319,6 +327,43 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/settings',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: SettingsPage())),
+          // The Settings areas. Each is its own page with its own save, and
+          // leaving one with unsaved edits asks first (settings_shell.dart).
+          GoRoute(
+              path: '/settings/store',
+              onExit: confirmLeaveSettingsArea,
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: StoreInfoSettingsPage())),
+          GoRoute(
+              path: '/settings/storefront',
+              onExit: confirmLeaveSettingsArea,
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: StorefrontSettingsPage())),
+          GoRoute(
+              path: '/settings/pos',
+              onExit: confirmLeaveSettingsArea,
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: PosSettingsPage())),
+          GoRoute(
+              path: '/settings/tax',
+              onExit: confirmLeaveSettingsArea,
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: TaxSettingsPage())),
+          GoRoute(
+              path: '/settings/inventory',
+              onExit: confirmLeaveSettingsArea,
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: InventorySettingsPage())),
+          GoRoute(
+              path: '/settings/billing',
+              onExit: confirmLeaveSettingsArea,
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: BillingSettingsPage())),
+          GoRoute(
+              path: '/settings/security',
+              onExit: confirmLeaveSettingsArea,
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SecuritySettingsPage())),
           GoRoute(
               path: '/settings/receipt',
               pageBuilder: (_, __) =>

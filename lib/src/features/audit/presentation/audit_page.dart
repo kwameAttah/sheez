@@ -11,6 +11,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../../../models/audit_log.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/audit_repository.dart';
+import '../../settings/presentation/settings_shell.dart';
 
 const _categories = [
   'AUTH',
@@ -34,7 +35,7 @@ class AuditPage extends ConsumerWidget {
         ref.watch(authControllerProvider).valueOrNull?.user?.isAdmin ?? false;
     if (!isAdmin) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Audit log')),
+        appBar: settingsAppBar('Audit log'),
         body: const Center(
           child: Text('Admins only.',
               style: TextStyle(color: AppColors.charcoal500)),
@@ -47,6 +48,10 @@ class AuditPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: const SettingsBackButton(),
+        leadingWidth: SettingsBackButton.width,
+        titleSpacing: 4,
         title: const Text('Audit log'),
         actions: [
           IconButton(

@@ -10,6 +10,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../../../models/sms.dart';
 import '../../sms/data/sms_repository.dart';
 import 'wallet_top_up_sheet.dart';
+import '../../settings/presentation/settings_shell.dart';
 
 /// The tenant's prepaid wallet: balance(s), what each metered service charges,
 /// a channel-tagged transaction history, and self-service Paystack top-up.
@@ -26,6 +27,10 @@ class WalletPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: const SettingsBackButton(),
+        leadingWidth: SettingsBackButton.width,
+        titleSpacing: 4,
         title: const Text('Wallet'),
         actions: [
           IconButton(

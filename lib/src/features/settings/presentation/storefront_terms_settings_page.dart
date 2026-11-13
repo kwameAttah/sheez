@@ -9,6 +9,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/terms_policy_sheet.dart';
 import '../data/storefront_terms.dart';
 import '../data/storefront_terms_repository.dart';
+import 'settings_shell.dart';
 
 /// Admin editor for the storefront Terms of Service + Refund Policy shown to
 /// customers at checkout (both the public `/order` store and the `/p/` pre-order
@@ -21,7 +22,7 @@ class StorefrontTermsSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final terms = ref.watch(storefrontTermsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Terms & refund policy')),
+      appBar: settingsAppBar('Terms & refund policy'),
       body: AsyncValueView<StorefrontTerms>(
         value: terms,
         onRetry: () => ref.invalidate(storefrontTermsProvider),

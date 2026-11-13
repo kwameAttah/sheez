@@ -8,7 +8,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../roles/data/roles_repository.dart';
 import '../../settings/data/settings_repository.dart';
-import '../../settings/presentation/settings_page.dart'
+import '../../settings/presentation/settings_fields.dart'
     show kStorefrontColorPresets;
 import '../../storefront/data/storefront_models.dart';
 import '../../storefront/presentation/storefront_theme.dart';

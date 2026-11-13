@@ -14,6 +14,7 @@ import '../../../models/subscription.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../sms/presentation/paystack_checkout_page.dart';
 import '../data/subscription_repository.dart';
+import '../../settings/presentation/settings_shell.dart';
 
 /// Paystack sends the customer back here after checkout. On web the page also
 /// carries the "I've paid" fallback, so landing back on it is all that's needed.
@@ -160,7 +161,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
   Widget build(BuildContext context) {
     final summary = ref.watch(subscriptionSummaryProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Subscription')),
+      appBar: settingsAppBar('Subscription'),
       body: AsyncValueView<SubscriptionSummary>(
         value: summary,
         onRetry: () => ref.invalidate(subscriptionSummaryProvider),

@@ -12,6 +12,7 @@ import '../../../models/store_settings.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../branches/data/branches_repository.dart';
 import '../data/settings_repository.dart';
+import 'settings_shell.dart';
 
 /// Admin config for the public online-ordering page (`/order/:slug`):
 ///  - which customer fields the order form shows + which are required, and
@@ -24,7 +25,7 @@ class OnlineOrderingSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(storeSettingsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Online ordering')),
+      appBar: settingsAppBar('Online ordering'),
       body: AsyncValueView<StoreSettings>(
         value: settings,
         onRetry: () => ref.invalidate(storeSettingsProvider),

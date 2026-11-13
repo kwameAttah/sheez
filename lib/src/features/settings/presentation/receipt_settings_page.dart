@@ -18,6 +18,7 @@ import '../data/settings_repository.dart';
 // from the same receipt HTML the app prints (native keeps `PdfPreview`).
 import '../../pos/presentation/receipt_preview_stub.dart'
     if (dart.library.js_interop) '../../pos/presentation/receipt_preview_web.dart';
+import 'settings_shell.dart';
 
 /// Sample sale used to render the live preview.
 final _sampleSale = Sale.fromJson({
@@ -92,7 +93,7 @@ class ReceiptSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(storeSettingsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Receipts')),
+      appBar: settingsAppBar('Receipts'),
       body: AsyncValueView<StoreSettings>(
         value: settings,
         onRetry: () => ref.invalidate(storeSettingsProvider),

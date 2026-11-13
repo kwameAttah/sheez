@@ -8,8 +8,10 @@ import '../../../core/widgets/app_card.dart';
 import '../../../models/sms.dart';
 import '../../../models/store_settings.dart';
 import '../../sms/data/sms_repository.dart';
+import '../../sms/presentation/whatsapp_connection_card.dart';
 import '../data/settings_repository.dart';
 import 'tag_message_field.dart';
+import 'settings_shell.dart';
 
 // Merge-tag sets per feature — mirror the server's resolveOrderVariables.
 const List<(String, String)> _orderTags = [
@@ -75,7 +77,7 @@ class CustomerNotificationsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final templates = ref.watch(orderTemplatesProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Customer notifications')),
+      appBar: settingsAppBar('Customer notifications'),
       body: templates.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
@@ -93,6 +95,14 @@ class CustomerNotificationsPage extends ConsumerWidget {
               style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
             ),
             const SizedBox(height: 20),
+            // WhatsApp pairing sits beside the messages it sends: connect the
+            // shop's number by QR and choose to send order messages over
+            // WhatsApp. Only once the platform gateway is enabled.
+            if (ref.watch(smsConfigProvider).valueOrNull?.whatsappPlatformEnabled ??
+                false) ...[
+              const WhatsappConnectionCard(),
+              const SizedBox(height: 20),
+            ],
 
             _group('Storefront orders'),
             const _SettingsToggle(

@@ -12,6 +12,7 @@ import '../../auth/application/auth_controller.dart';
 import '../../system/data/system_repository.dart';
 import '../application/payout_schedule.dart';
 import '../data/payout_repository.dart';
+import '../../settings/presentation/settings_shell.dart';
 
 /// Automatic Payouts — ONE view, TWO audiences, split by who owns the field.
 ///
@@ -73,7 +74,7 @@ class PayoutSettingsPage extends ConsumerWidget {
     // the shop's own mobile-money number, and `POST /api/payout/momo` is the one
     // write an owner may make.
     return Scaffold(
-      appBar: AppBar(title: const Text('Payouts')),
+      appBar: settingsAppBar('Payouts'),
       body: const PayoutSettingsView(),
     );
   }

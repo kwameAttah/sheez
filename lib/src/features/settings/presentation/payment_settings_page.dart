@@ -10,6 +10,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../pre_orders/data/pre_orders_models.dart';
 import '../../pre_orders/data/pre_orders_repository.dart';
 import '../data/payment_config_repository.dart';
+import 'settings_shell.dart';
 
 /// The single home for HOW customers pay this store:
 ///   - the storefront, per fulfilment type (delivery / pickup / dine-in),
@@ -32,7 +33,7 @@ class PaymentSettingsPage extends ConsumerWidget {
         entitled ? ref.watch(preOrdersConfigProvider) : const AsyncValue<PrivateOrderingConfig?>.data(null);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Payments')),
+      appBar: settingsAppBar('Payments'),
       body: AsyncValueView<PaymentSettings>(
         value: status,
         onRetry: () => ref.invalidate(paymentSettingsProvider),

@@ -10,6 +10,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../../../models/data_management.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/data_management_repository.dart';
+import '../../settings/presentation/settings_shell.dart';
 
 class DataManagementPage extends ConsumerWidget {
   const DataManagementPage({super.key});
@@ -20,7 +21,7 @@ class DataManagementPage extends ConsumerWidget {
         ref.watch(authControllerProvider).valueOrNull?.user?.isAdmin ?? false;
     if (!isAdmin) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Data management')),
+        appBar: settingsAppBar('Data management'),
         body: const Center(
           child: Padding(
             padding: EdgeInsets.all(24),
@@ -35,6 +36,10 @@ class DataManagementPage extends ConsumerWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: const SettingsBackButton(),
+          leadingWidth: SettingsBackButton.width,
+          titleSpacing: 4,
           title: const Text('Data management'),
           bottom: const TabBar(
             labelColor: AppColors.brand700,
