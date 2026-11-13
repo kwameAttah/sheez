@@ -1050,13 +1050,18 @@ class _MenuRow extends ConsumerWidget {
     if (!canAdd || !product.hasModifiers) return card;
     return GestureDetector(
       onTap: () async {
-        final result = await showModifierSheet(
+        final result = await showItemSheet(
           context,
           product,
           symbol: symbol,
         );
         if (result != null) {
-          ref.read(storeCartProvider.notifier).add(product, modifiers: result);
+          ref.read(storeCartProvider.notifier).add(
+                  product,
+                  modifiers: result.modifiers,
+                  quantity: result.quantity,
+                  notes: result.notes,
+                );
         }
       },
       child: card,

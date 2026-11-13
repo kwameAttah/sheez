@@ -290,3 +290,27 @@ class SfProductImage extends StatelessWidget {
     );
   }
 }
+
+/// The small "Popular" tag on an item the shop features (Marketing ›
+/// Storefront showcase). Amber on every store: it is a signal, not branding.
+class SfPopularBadge extends StatelessWidget {
+  const SfPopularBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFBC04A),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      'Popular',
+      style: Sf.body(
+        11,
+        weight: FontWeight.w700,
+        color: const Color(0xFF4A3306),
+        height: 1.25,
+      ),
+    ),
+  );
+}

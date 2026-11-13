@@ -231,7 +231,10 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
               onTap: () => setState(() => _layout = l),
               onPreview: () => _preview(l),
             ),
-          if (_layout == StorefrontLayout.menu) ...[
+          // Menu sections and List read the same menu tree, so both choose
+          // where it comes from.
+          if (_layout == StorefrontLayout.menu ||
+              _layout == StorefrontLayout.list) ...[
             const SizedBox(height: 14),
             const Divider(height: 1, color: AppColors.cream200),
             const SizedBox(height: 12),
@@ -278,6 +281,17 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
                 label: const Text('Edit custom menu'),
               ),
             ],
+          ],
+          if (_layout == StorefrontLayout.list) ...[
+            const SizedBox(height: 12),
+            _HintRow(
+              icon: Icons.local_fire_department_outlined,
+              text:
+                  'Products you feature in Marketing › Storefront showcase get a "Popular" badge.',
+              onOpen: () => context.push('/marketing/showcase'),
+            ),
+          ],
+          if (_layout == StorefrontLayout.menu) ...[
             const SizedBox(height: 16),
             const Text(
               'Show categories as',
@@ -357,35 +371,11 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
           ],
           if (_layout == StorefrontLayout.showcase) ...[
             const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-              decoration: BoxDecoration(
-                color: AppColors.cream100,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.photo_outlined,
-                    size: 18,
-                    color: AppColors.charcoal500,
-                  ),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Text(
-                      'Set the banner and featured products in Marketing › Storefront showcase.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.charcoal700,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => context.push('/marketing/showcase'),
-                    child: const Text('Open'),
-                  ),
-                ],
-              ),
+            _HintRow(
+              icon: Icons.photo_outlined,
+              text:
+                  'Set the banner and featured products in Marketing › Storefront showcase.',
+              onOpen: () => context.push('/marketing/showcase'),
             ),
           ],
           const SizedBox(height: 14),
@@ -502,6 +492,44 @@ class _ColorRow extends StatelessWidget {
   }
 }
 
+/// A quiet pointer to where a layout's extra content is edited.
+class _HintRow extends StatelessWidget {
+  const _HintRow({
+    required this.icon,
+    required this.text,
+    required this.onOpen,
+  });
+
+  final IconData icon;
+  final String text;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+    decoration: BoxDecoration(
+      color: AppColors.cream100,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(
+      children: [
+        Icon(icon, size: 18, color: AppColors.charcoal500),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.charcoal700,
+            ),
+          ),
+        ),
+        TextButton(onPressed: onOpen, child: const Text('Open')),
+      ],
+    ),
+  );
+}
+
 class _LayoutOption extends StatelessWidget {
   const _LayoutOption({
     required this.layout,
@@ -525,12 +553,16 @@ class _LayoutOption extends StatelessWidget {
       'Main menus first, then sub-menus and items, like your till.',
     StorefrontLayout.showcase =>
       'A big banner, a featured row customers swipe, then large photos.',
+    StorefrontLayout.list =>
+      'The whole menu on one page: category tabs on top, a row per item with its photo on the right.',
   };
 
   String get _goodFor => switch (layout) {
     StorefrontLayout.classic => 'Good for most shops.',
     StorefrontLayout.menu => 'Good for restaurants and big menus.',
     StorefrontLayout.showcase => 'Good for shops with great photos.',
+    StorefrontLayout.list =>
+      'Good for delivery menus with descriptions and extras.',
   };
 
   @override
@@ -774,6 +806,55 @@ class _LayoutThumb extends StatelessWidget {
             ),
           ),
         ],
+      ),
+      StorefrontLayout.list => Padding(
+        padding: const EdgeInsets.fromLTRB(5, 4, 5, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // The tab strip, first tab underlined.
+            Row(
+              children: [
+                Container(width: 14, height: 3, color: palette.brand500),
+                const SizedBox(width: 4),
+                Container(width: 12, height: 3, color: Sf.cream300),
+                const SizedBox(width: 4),
+                Container(width: 12, height: 3, color: Sf.cream300),
+              ],
+            ),
+            const SizedBox(height: 5),
+            for (var i = 0; i < 3; i++) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(height: 4, width: 24, color: Sf.ink400),
+                        const SizedBox(height: 3),
+                        Container(height: 3, width: 30, color: Sf.cream300),
+                        const SizedBox(height: 3),
+                        Container(height: 3, width: 14, color: Sf.cream300),
+                      ],
+                    ),
+                  ),
+                  block(
+                    h: 18,
+                    w: 18,
+                    r: 4,
+                    color: const [
+                      Color(0xFFC9B79E),
+                      Color(0xFFB49C7E),
+                      Color(0xFFD6C3A5),
+                    ][i],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+            ],
+          ],
+        ),
       ),
     };
 

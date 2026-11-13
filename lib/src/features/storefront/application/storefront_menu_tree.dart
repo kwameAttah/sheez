@@ -177,6 +177,36 @@ List<MenuSection> _customSections(MenuResponse menu) {
   return sections;
 }
 
+/// The "List" layout's sections: the same tree [buildMenuSections] builds,
+/// flattened to one level — a tab and a heading each, in menu order.
+///
+/// A main menu's own items come first under the menu's name; each of its
+/// sub-menus then follows under its own name. So a POS group "Rice dishes"
+/// holding Jollof and Waakye reads "Jollof", "Waakye", exactly as a customer
+/// would look for them, and a custom menu keeps the order the shop arranged.
+List<MenuSubSection> buildListSections(
+  MenuResponse menu,
+  StoreMenuSource source,
+) => [
+  for (final m in buildMenuSections(menu, source)) ...[
+    if (m.lead.isNotEmpty)
+      MenuSubSection(
+        id: m.id,
+        name: m.name,
+        products: m.lead,
+        colorHex: m.colorHex,
+      ),
+    for (final s in m.subs)
+      if (s.products.isNotEmpty)
+        MenuSubSection(
+          id: '${m.id}/${s.id}',
+          name: s.name,
+          products: s.products,
+          colorHex: s.colorHex,
+        ),
+  ],
+];
+
 /// Every product a regular (non-buckets) menu may show.
 List<MenuProduct> regularMenuProducts(MenuResponse menu) => [
   ...menu.categories.where((c) => !c.isBuckets).expand((c) => c.products),

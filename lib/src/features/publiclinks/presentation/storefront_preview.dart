@@ -84,7 +84,9 @@ final _previewDataProvider = FutureProvider.autoDispose
       // layout, so fetch what the previewed layout needs when no draft supplies it.
       final List<CustomMainMenu> customMenu =
           draft.customMenu ??
-          (layout == StorefrontLayout.menu && source == StoreMenuSource.custom
+          ((layout == StorefrontLayout.menu ||
+                      layout == StorefrontLayout.list) &&
+                  source == StoreMenuSource.custom
               ? await ref.watch(customMenuProvider.future)
               : const <CustomMainMenu>[]);
       final featured = draft.featuredIds ?? saved.featuredIds;

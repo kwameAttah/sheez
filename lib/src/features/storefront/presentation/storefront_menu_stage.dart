@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/storefront_providers.dart';
 import '../data/storefront_models.dart';
+import 'list_menu_view.dart';
 import 'menu_sections_view.dart';
 import 'menu_view.dart';
 import 'showcase_view.dart';
@@ -41,6 +42,11 @@ class StorefrontMenuStage extends ConsumerWidget {
         onBack: onBack,
       ),
       StorefrontLayout.showcase => ShowcaseView(
+        slug: slug,
+        onViewCart: onViewCart,
+        onBack: onBack,
+      ),
+      StorefrontLayout.list => ListMenuView(
         slug: slug,
         onViewCart: onViewCart,
         onBack: onBack,

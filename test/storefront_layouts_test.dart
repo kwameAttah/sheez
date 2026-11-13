@@ -1,4 +1,4 @@
-// The three storefront layouts and browse-only mode, rendered through the
+// The four storefront layouts, the shared item page and browse-only mode, rendered through the
 // real StorefrontMenuStage with the store's providers overridden — the same
 // way the admin preview mounts it. Products carry no photos so nothing reaches
 // for the network.
@@ -15,6 +15,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:foodbase_mobile/src/features/storefront/application/storefront_providers.dart';
 import 'package:foodbase_mobile/src/features/storefront/data/storefront_models.dart';
+import 'package:foodbase_mobile/src/features/storefront/application/storefront_cart_controller.dart';
+import 'package:foodbase_mobile/src/features/storefront/application/storefront_list_geometry.dart';
+import 'package:foodbase_mobile/src/features/storefront/presentation/list_menu_view.dart';
 import 'package:foodbase_mobile/src/features/storefront/presentation/menu_sections_view.dart';
 import 'package:foodbase_mobile/src/features/storefront/presentation/menu_view.dart';
 import 'package:foodbase_mobile/src/features/storefront/presentation/showcase_view.dart';
@@ -140,10 +143,90 @@ StoreBranding _branding(
   showcase: const StoreShowcase(headline: 'Friday grills are back'),
 );
 
+/// A menu long enough to scroll: six sections of four items.
+final _longMenu = MenuResponse(
+  categories: [
+    for (var c = 1; c <= 6; c++)
+      MenuCategory(
+        id: 's$c',
+        name: 'Sec $c',
+        sortOrder: c,
+        products: [for (var i = 1; i <= 4; i++) _p('s$c-$i', 'Dish $c.$i')],
+      ),
+  ],
+  uncategorized: const [],
+  featuredIds: const ['s1-2'],
+);
+
+/// One dish with a required single choice and optional extras capped at two.
+final _noodles = MenuProduct.fromJson({
+  'id': 'n1',
+  'name': 'Assorted noodles',
+  'sellingPrice': 50,
+  'description': 'Stir-fried noodles',
+  'modifierGroups': [
+    {
+      'sortOrder': 0,
+      'modifierGroup': {
+        'id': 'g1',
+        'name': 'Size',
+        'required': true,
+        'multiSelect': false,
+        'minSelections': 1,
+        'maxSelections': 1,
+        'sortOrder': 0,
+        'isActive': true,
+        'modifiers': [
+          {'id': 'm1', 'name': 'Regular', 'priceAdjustment': 0, 'isActive': true, 'sortOrder': 0},
+          {'id': 'm2', 'name': 'Large', 'priceAdjustment': 15, 'isActive': true, 'sortOrder': 1},
+        ],
+      },
+    },
+    {
+      'sortOrder': 1,
+      'modifierGroup': {
+        'id': 'g2',
+        'name': 'Extras',
+        'required': false,
+        'multiSelect': true,
+        'minSelections': 0,
+        'maxSelections': 2,
+        'sortOrder': 1,
+        'isActive': true,
+        'modifiers': [
+          {'id': 'e1', 'name': 'Extra shrimp', 'priceAdjustment': 54, 'isActive': true, 'sortOrder': 0},
+          {'id': 'e2', 'name': 'Extra egg', 'priceAdjustment': 6, 'isActive': true, 'sortOrder': 1},
+          {'id': 'e3', 'name': 'Extra beef', 'priceAdjustment': 48, 'isActive': true, 'sortOrder': 2},
+        ],
+      },
+    },
+  ],
+});
+
+final _noodlesMenu = MenuResponse(
+  categories: [
+    MenuCategory(id: 'c1', name: 'Noodles', sortOrder: 1, products: [_noodles]),
+  ],
+  uncategorized: const [],
+);
+
+StoreCartState _cart(WidgetTester tester) => ProviderScope.containerOf(
+  tester.element(find.byType(StorefrontMenuStage)),
+).read(storeCartProvider);
+
+double _scrollOffset(WidgetTester tester) => tester
+    .widget<CustomScrollView>(find.byType(CustomScrollView))
+    .controller!
+    .offset;
+
+FontWeight? _weight(WidgetTester tester, Finder text) =>
+    tester.widget<Text>(text).style?.fontWeight;
+
 Future<void> _pump(
   WidgetTester tester,
   StoreBranding branding, {
   Size size = const Size(390, 844),
+  MenuResponse? menu,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -153,7 +236,7 @@ Future<void> _pump(
     ProviderScope(
       overrides: [
         storeBrandingProvider.overrideWith((ref, _) async => branding),
-        storeMenuProvider.overrideWith((ref, _) async => _menu),
+        storeMenuProvider.overrideWith((ref, _) async => menu ?? _menu),
       ],
       child: MaterialApp(
         home: BrandScope(
@@ -396,6 +479,239 @@ void main() {
     });
   });
 
+  group('List', () {
+    testWidgets('one page: a tab and a heading per category, every item under '
+        'them', (tester) async {
+      await _pump(tester, _branding(StorefrontLayout.list));
+      expect(find.byType(ListMenuView), findsOneWidget);
+      // Groups are flattened away: a customer looks for "Jollof", not for the
+      // till's "Rice dishes".
+      expect(find.text('Rice dishes'), findsNothing);
+      for (final name in ['Jollof', 'Waakye', 'Drinks']) {
+        expect(find.text(name), findsNWidgets(2), reason: '$name: tab + heading');
+      }
+      for (final item in ['Jollof with chicken', 'Waakye special', 'Malt']) {
+        expect(find.text(item), findsOneWidget);
+      }
+    });
+
+    testWidgets('a tab jumps to its heading, and the heading lands right under '
+        'the tabs', (tester) async {
+      await _pump(tester, _branding(StorefrontLayout.list), menu: _longMenu);
+      expect(_scrollOffset(tester), 0);
+      expect(_weight(tester, find.text('Sec 1').first), FontWeight.w700);
+
+      await tester.tap(find.text('Sec 3'));
+      await tester.pumpAndSettle();
+      expect(_scrollOffset(tester), greaterThan(0));
+      final heading = tester.getRect(find.text('Sec 3').last);
+      expect(heading.top, greaterThanOrEqualTo(ListMenuGeometry.tabsExtent));
+      expect(
+        heading.bottom,
+        lessThanOrEqualTo(
+          ListMenuGeometry.tabsExtent + ListMenuGeometry.headingExtent,
+        ),
+      );
+      expect(_weight(tester, find.text('Sec 3').first), FontWeight.w700);
+      expect(_weight(tester, find.text('Sec 1').first), FontWeight.w500);
+    });
+
+    testWidgets('the highlighted tab follows the scroll', (tester) async {
+      await _pump(tester, _branding(StorefrontLayout.list), menu: _longMenu);
+      // Past the header and the whole first section (heading + four rows),
+      // into the second.
+      tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!
+          .jumpTo(800);
+      await tester.pumpAndSettle();
+      expect(_weight(tester, find.text('Sec 2').first), FontWeight.w700);
+      expect(_weight(tester, find.text('Sec 1').first), FontWeight.w500);
+    });
+
+    testWidgets('a tapped tab near the end keeps its highlight even though its '
+        'heading cannot reach the top', (tester) async {
+      await _pump(tester, _branding(StorefrontLayout.list), menu: _longMenu);
+      // The strip scrolls sideways: bring the last tab into reach first.
+      await tester.ensureVisible(find.text('Sec 6'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sec 6').first);
+      await tester.pumpAndSettle();
+      expect(_weight(tester, find.text('Sec 6').first), FontWeight.w700);
+    });
+
+    testWidgets('a featured item carries the Popular badge', (tester) async {
+      await _pump(tester, _branding(StorefrontLayout.list), menu: _longMenu);
+      expect(find.text('Popular'), findsOneWidget);
+    });
+
+    testWidgets('search ignores the sections, and the tabs go', (tester) async {
+      await _pump(tester, _branding(StorefrontLayout.list));
+      await tester.enterText(find.byType(TextField), 'malt');
+      await tester.pumpAndSettle();
+      expect(find.text('1 result'), findsOneWidget);
+      expect(find.text('Malt'), findsOneWidget);
+      expect(find.text('Jollof'), findsNothing);
+    });
+
+    testWidgets('one section needs no tabs', (tester) async {
+      await _pump(tester, _branding(StorefrontLayout.list), menu: _noodlesMenu);
+      expect(find.text('Noodles'), findsOneWidget, reason: 'the heading only');
+    });
+
+    testWidgets('a row opens the item page for a plain item too: quantity, '
+        'then Add', (tester) async {
+      await _pump(tester, _branding(StorefrontLayout.list));
+      await tester.tap(find.text('Malt'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add · ₵50.00'), findsOneWidget);
+      expect(find.text('Add a note'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('One more'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add · ₵100.00'));
+      await tester.pumpAndSettle();
+      final line = _cart(tester).lines.single;
+      expect(line.product.id, 'd1');
+      expect(line.quantity, 2);
+      expect(find.byType(SfCartBar), findsOneWidget);
+    });
+
+    testWidgets('the quick + still adds a plain item without opening anything', (
+      tester,
+    ) async {
+      await _pump(tester, _branding(StorefrontLayout.list));
+      await tester.tap(find.byType(SfAddButton).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Add a note'), findsNothing);
+      expect(_cart(tester).lines.single.product.id, 'j1');
+    });
+
+    testWidgets('an item with options shows how many are in the cart', (
+      tester,
+    ) async {
+      await _pump(tester, _branding(StorefrontLayout.list), menu: _noodlesMenu);
+      await tester.tap(find.byType(SfAddButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Regular'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('One more'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add · ₵100.00'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SfAddButton), findsNothing);
+      expect(find.bySemanticsLabel('2 in cart. Add another'), findsOneWidget);
+    });
+  });
+
+  // Every design opens the same page; Classic is used here to prove it is not
+  // a List-only thing.
+  group('item page (shared by every design)', () {
+    Future<void> open(WidgetTester tester) async {
+      await _pump(tester, _branding(StorefrontLayout.classic), menu: _noodlesMenu);
+      await tester.tap(find.byType(SfAddButton));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a required choice blocks Add and says which one', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(find.text('Assorted noodles'), findsWidgets);
+      expect(find.text('Required'), findsOneWidget);
+      expect(find.text('Choose Size'), findsOneWidget);
+      await tester.tap(find.text('Choose Size'));
+      await tester.pumpAndSettle();
+      expect(_cart(tester).isEmpty, isTrue, reason: 'nothing added');
+      expect(find.text('Choose Size'), findsOneWidget, reason: 'still open');
+
+      await tester.tap(find.text('Large'));
+      await tester.pumpAndSettle();
+      expect(find.text('Required'), findsNothing);
+      expect(find.text('Done'), findsOneWidget);
+      expect(find.text('Add · ₵65.00'), findsOneWidget);
+    });
+
+    testWidgets('extras show their charge on the right and move the total',
+        (tester) async {
+      await open(tester);
+      expect(find.text('+₵54.00'), findsOneWidget);
+      expect(find.text('+₵15.00'), findsOneWidget);
+      expect(find.text('Optional · up to 2'), findsOneWidget);
+      await tester.tap(find.text('Regular'));
+      await tester.ensureVisible(find.text('Extra shrimp'));
+      await tester.tap(find.text('Extra shrimp'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add · ₵104.00'), findsOneWidget);
+    });
+
+    testWidgets('a group never takes more than its maximum', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Regular'));
+      for (final extra in ['Extra shrimp', 'Extra egg', 'Extra beef']) {
+        await tester.ensureVisible(find.text(extra));
+        await tester.tap(find.text(extra));
+        await tester.pumpAndSettle();
+      }
+      // 50 + 54 + 6; the third tap is ignored.
+      expect(find.text('Add · ₵110.00'), findsOneWidget);
+    });
+
+    testWidgets('options, quantity and the note all reach the cart', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.text('Large'));
+      await tester.ensureVisible(find.text('Extra egg'));
+      await tester.tap(find.text('Extra egg'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(TextField).last);
+      await tester.enterText(find.byType(TextField).last, '  no onions ');
+      await tester.tap(find.bySemanticsLabel('One more'));
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('One more'));
+      await tester.pumpAndSettle();
+      // (50 + 15 + 6) × 3
+      await tester.tap(find.text('Add · ₵213.00'));
+      await tester.pumpAndSettle();
+
+      final line = _cart(tester).lines.single;
+      expect(line.quantity, 3);
+      expect(line.notes, 'no onions');
+      expect(line.modifiers.map((m) => m.modifierName), ['Large', 'Extra egg']);
+      expect(line.lineTotal, 213);
+    });
+
+    testWidgets('the quantity never goes below one', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Regular'));
+      await tester.tap(find.bySemanticsLabel('One less'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add · ₵50.00'), findsOneWidget);
+    });
+
+    testWidgets('closing adds nothing', (tester) async {
+      await open(tester);
+      await tester.tap(find.bySemanticsLabel('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose Size'), findsNothing);
+      expect(_cart(tester).isEmpty, isTrue);
+    });
+
+    for (final size in const [Size(360, 640), Size(1440, 900)]) {
+      testWidgets('no overflow at ${size.width.toInt()}px', (tester) async {
+        await _pump(
+          tester,
+          _branding(StorefrontLayout.list),
+          menu: _noodlesMenu,
+          size: size,
+        );
+        await tester.tap(find.byType(SfAddButton));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
   group('browse-only', () {
     for (final layout in StorefrontLayout.values) {
       testWidgets('${layout.label}: no Add buttons, a Call to order bar', (
@@ -457,6 +773,21 @@ void main() {
           expect(tester.takeException(), isNull);
         });
       }
+    }
+    for (final size in const [Size(360, 640), Size(1440, 900)]) {
+      testWidgets('List with a long menu and a Popular badge at '
+          '${size.width.toInt()}px', (tester) async {
+        await _pump(
+          tester,
+          _branding(StorefrontLayout.list),
+          menu: _longMenu,
+          size: size,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('Sec 4'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
     }
     for (final size in const [Size(390, 844), Size(1440, 900)]) {
       testWidgets('Menu sections as cards, inside a menu, at '

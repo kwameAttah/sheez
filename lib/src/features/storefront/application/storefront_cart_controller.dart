@@ -18,9 +18,16 @@ class StoreCartLine {
   final List<SelectedModifier> modifiers;
   final String? notes;
 
-  /// Identity used to merge/locate lines: product id + the sorted modifier ids.
-  String get signature =>
-      '${product.id}#${(modifiers.map((m) => m.modifierId).toList()..sort()).join(',')}';
+  /// Identity used to merge/locate lines: product id + the sorted modifier ids,
+  /// + the note when there is one. A line with no note keeps the bare
+  /// `id#mods` signature the menu's quick-add stepper looks up, and two plates
+  /// of the same dish with DIFFERENT notes stay separate lines — merging them
+  /// would silently drop one customer request.
+  String get signature {
+    final mods = (modifiers.map((m) => m.modifierId).toList()..sort()).join(',');
+    final note = notes?.trim() ?? '';
+    return '${product.id}#$mods${note.isEmpty ? '' : '|$note'}';
+  }
 
   double get unitPrice =>
       product.sellingPrice + modifiers.fold<double>(0, (s, m) => s + m.priceAdjustment);

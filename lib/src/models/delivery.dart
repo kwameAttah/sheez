@@ -50,6 +50,7 @@ class DeliveryOrderItem {
     required this.total,
     this.productId,
     this.notes,
+    this.modifierNames = const [],
   });
 
   final String id;
@@ -64,7 +65,21 @@ class DeliveryOrderItem {
   /// Catalog product this line was ordered from. Null only on non-catalog lines
   /// (gift packages). Needed to load the order into the POS register cart.
   final String? productId;
+
+  /// What the customer wrote for this item ("no onions"), if anything.
   final String? notes;
+
+  /// The options the customer chose ("Extra Shrimp"), in the order chosen.
+  /// Their price is already inside [unitPrice].
+  final List<String> modifierNames;
+
+  /// Options then the note, for the line under the item name; null when the
+  /// item is plain.
+  String? get detailLine {
+    final note = notes?.trim() ?? '';
+    final parts = [...modifierNames, if (note.isNotEmpty) 'Note: $note'];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
 
   factory DeliveryOrderItem.fromJson(Map<String, dynamic> json) =>
       DeliveryOrderItem(
@@ -75,6 +90,11 @@ class DeliveryOrderItem {
         total: asDouble(json['total']),
         productId: asStringOrNull(json['productId']),
         notes: asStringOrNull(json['notes']),
+        modifierNames: [
+          for (final m in asMapList(json['modifiers']))
+            if ((m['modifierName'] ?? '').toString().trim().isNotEmpty)
+              m['modifierName'].toString().trim(),
+        ],
       );
 }
 

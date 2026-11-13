@@ -700,7 +700,7 @@ class _AddControl extends ConsumerWidget {
     if (product.hasModifiers) {
       return _AddButton(
         onTap: () async {
-          final result = await showModifierSheet(
+          final result = await showItemSheet(
             context,
             product,
             symbol: symbol,
@@ -708,7 +708,12 @@ class _AddControl extends ConsumerWidget {
           if (result != null) {
             ref
                 .read(preOrderCartProvider.notifier)
-                .add(date, product, modifiers: result);
+                .add(
+                  date, product,
+                  modifiers: result.modifiers,
+                  quantity: result.quantity,
+                  notes: result.notes,
+                );
           }
         },
       );

@@ -692,12 +692,31 @@ class _OnlineOrderSheetState extends ConsumerState<_OnlineOrderSheet> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     '${item.quantity.toStringAsFixed(0)}× ',
                     style: AppTypography.mono(size: 14),
                   ),
-                  Expanded(child: Text(item.productName)),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(item.productName),
+                        // The extras the customer ticked and anything they
+                        // wrote for this item — the cashier packs from this.
+                        if (item.detailLine != null)
+                          Text(
+                            item.detailLine!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              height: 1.35,
+                              color: AppColors.charcoal500,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                   MoneyText(item.total, size: 13, weight: FontWeight.w500),
                 ],
               ),

@@ -132,12 +132,13 @@ class MenuResponse {
   final List<MenuCategory> categories;
   final List<MenuProduct> uncategorized;
 
-  /// Showcase featured row, in the shop's order. Already filtered server-side to
-  /// products on sale; empty unless the store uses the Showcase layout.
+  /// Showcase featured row, in the shop's order — and the List layout's
+  /// "Popular" badge. Already filtered server-side to products on sale; empty
+  /// unless the store uses one of those two layouts.
   final List<String> featuredIds;
 
-  /// The shop's own "Menu sections" tree. Empty unless the store uses the Menu
-  /// sections layout with a custom menu (the layout then falls back to the POS).
+  /// The shop's own menu tree. Empty unless the store uses the Menu sections
+  /// or List layout with a custom menu (the layout then falls back to the POS).
   final List<CustomMainMenu> customMenu;
 
   /// Flat list of every product (used for search across all categories).
@@ -236,7 +237,11 @@ class CustomMainMenu {
 enum StorefrontLayout {
   classic('CLASSIC', 'Classic'),
   menu('MENU', 'Menu sections'),
-  showcase('SHOWCASE', 'Showcase');
+  showcase('SHOWCASE', 'Showcase'),
+
+  /// One long page: category tabs that jump to a heading, a row per item with
+  /// its photo on the right. Reads the same tree as [menu] (POS or custom).
+  list('LIST', 'List');
 
   const StorefrontLayout(this.wire, this.label);
   final String wire;

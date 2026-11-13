@@ -510,6 +510,14 @@ class _CheckoutViewState extends ConsumerState<CheckoutView> {
                               style: Sf.body(11.5, color: Sf.ink400),
                             ),
                           ),
+                        if (line.notes != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: Text(
+                              'Note: ${line.notes}',
+                              style: Sf.body(11.5, color: Sf.ink600),
+                            ),
+                          ),
                       ],
                     ),
                   ),

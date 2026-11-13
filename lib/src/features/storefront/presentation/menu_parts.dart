@@ -445,7 +445,7 @@ class SfAddControl extends ConsumerWidget {
     if (product.hasModifiers) {
       return SfAddButton(
         onTap: () async {
-          final result = await showModifierSheet(
+          final result = await showItemSheet(
             context,
             product,
             symbol: symbol,
@@ -453,7 +453,12 @@ class SfAddControl extends ConsumerWidget {
           if (result != null) {
             ref
                 .read(storeCartProvider.notifier)
-                .add(product, modifiers: result);
+                .add(
+                  product,
+                  modifiers: result.modifiers,
+                  quantity: result.quantity,
+                  notes: result.notes,
+                );
           }
         },
       );

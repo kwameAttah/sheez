@@ -1,7 +1,7 @@
 // Local-only harness (not shipped): renders the storefront layouts with sample
 // data so they can be screenshotted without a backend.
 //   flutter build web -t tool/layout_preview_main.dart
-// Query: ?layout=classic|menu|showcase&browse=1&color=%232E6B4F&source=custom
+// Query: ?layout=classic|menu|showcase|list&browse=1&color=%232E6B4F&source=custom
 //        &items=cards (Menu sections: items as a card grid instead of rows)
 //        &admin=products&source=custom (product form's "Add to my online menu")
 //        &cats=cards  (Menu sections: categories as cards before their items)
@@ -50,6 +50,43 @@ Map<String, dynamic> p(String id, String name, num price, String? image, String 
               'modifiers': [
                 {'id': 'm1', 'name': 'Regular', 'priceAdjustment': 0, 'isActive': true, 'sortOrder': 0},
                 {'id': 'm2', 'name': 'Large', 'priceAdjustment': 15, 'isActive': true, 'sortOrder': 1},
+              ],
+            },
+          },
+          {
+            'sortOrder': 1,
+            'modifierGroup': {
+              'id': 'g2',
+              'name': 'Care for a drink',
+              'required': false,
+              'multiSelect': true,
+              'minSelections': 0,
+              'maxSelections': 0,
+              'sortOrder': 1,
+              'isActive': true,
+              'modifiers': [
+                {'id': 'd1', 'name': 'Water', 'priceAdjustment': 9, 'isActive': true, 'sortOrder': 0},
+                {'id': 'd2', 'name': 'Sprite', 'priceAdjustment': 16, 'isActive': true, 'sortOrder': 1},
+                {'id': 'd3', 'name': 'Pineapple and ginger juice', 'priceAdjustment': 35, 'isActive': true, 'sortOrder': 2},
+              ],
+            },
+          },
+          {
+            'sortOrder': 2,
+            'modifierGroup': {
+              'id': 'g3',
+              'name': 'Extras',
+              'required': false,
+              'multiSelect': true,
+              'minSelections': 0,
+              'maxSelections': 3,
+              'sortOrder': 2,
+              'isActive': true,
+              'modifiers': [
+                {'id': 'e1', 'name': 'Extra shrimp', 'priceAdjustment': 54, 'isActive': true, 'sortOrder': 0},
+                {'id': 'e2', 'name': 'Extra chicken', 'priceAdjustment': 36, 'isActive': true, 'sortOrder': 1},
+                {'id': 'e3', 'name': 'Extra chilli sauce (shito)', 'priceAdjustment': 6, 'isActive': true, 'sortOrder': 2},
+                {'id': 'e4', 'name': 'Extra egg', 'priceAdjustment': 6, 'isActive': true, 'sortOrder': 3},
               ],
             },
           },

@@ -72,7 +72,9 @@ final _menu = MenuResponse(
 );
 
 Future<_FakeRepo> _pump(WidgetTester tester, Widget child) async {
-  tester.view.physicalSize = const Size(430, 1400);
+  // Tall enough to hold the whole card with a design's extra options open, so
+  // a tap never lands below the screen (the real page scrolls).
+  tester.view.physicalSize = const Size(430, 1800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   _ignoreMissingFonts();
@@ -155,6 +157,23 @@ void main() {
       ); // let the "saved" snackbar go
     },
   );
+
+  testWidgets('design picker: List picks where its menu comes from, and '
+      'nothing else of Menu sections', (tester) async {
+    final repo = await _pump(tester, const StorefrontDesignCard());
+    await tester.tap(find.text('List'));
+    await tester.pumpAndSettle();
+    expect(find.text('Where the menu comes from'), findsOneWidget);
+    expect(find.text('Show categories as'), findsNothing);
+    expect(find.text('Show items as'), findsNothing);
+    expect(find.textContaining('"Popular" badge'), findsOneWidget);
+
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(repo.updates.single['layout'], 'LIST');
+    expect(repo.updates.single['menuSource'], 'POS');
+    await tester.pump(const Duration(seconds: 5)); // let the snackbar go
+  });
 
   testWidgets('design picker: Menu sections can show items as cards', (
     tester,
