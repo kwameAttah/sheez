@@ -12,6 +12,7 @@ import '../../auth/application/auth_controller.dart';
 import '../../offline/presentation/offline_banner.dart';
 import '../../offline/presentation/sync_status_bar.dart';
 import '../../pos/presentation/online_order_alarm_bar.dart';
+import '../../pos/presentation/online_order_alert_layer.dart';
 import '../../subscription/data/subscription_repository.dart';
 import '../../subscription/presentation/subscription_banner.dart';
 import '../../system/application/acting_tenant_controller.dart';
@@ -135,7 +136,7 @@ class AppShell extends ConsumerWidget {
       );
     }
 
-    return LayoutBuilder(
+    final shell = LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final isPhone = width < 720;
@@ -183,7 +184,7 @@ class AppShell extends ConsumerWidget {
                       const OfflineBanner(),
                       const UpdateBanner(),
                       const SubscriptionBanner(),
-                      const OnlineOrderAlarmBar(),
+                      OnlineOrderAlarmBar(location: location),
                       Expanded(child: content),
                     ],
                   ),
@@ -210,7 +211,7 @@ class AppShell extends ConsumerWidget {
                     const OfflineBanner(),
                     const UpdateBanner(),
                     const SubscriptionBanner(),
-                    const OnlineOrderAlarmBar(),
+                    OnlineOrderAlarmBar(location: location),
                     Expanded(child: content),
                   ],
                 ),
@@ -220,6 +221,11 @@ class AppShell extends ConsumerWidget {
         );
       },
     );
+
+    // The new-online-order alert wraps every layout: it keeps the order poller
+    // alive app-wide, draws the pop-up over the whole shell, and keeps the
+    // screen awake on the POS.
+    return OnlineOrderAlertLayer(location: location, child: shell);
   }
 }
 
@@ -303,7 +309,7 @@ class _PhoneScaffold extends StatelessWidget {
           const OfflineBanner(),
           const UpdateBanner(),
           const SubscriptionBanner(),
-          const OnlineOrderAlarmBar(),
+          OnlineOrderAlarmBar(location: location),
           Expanded(child: child),
         ],
       ),

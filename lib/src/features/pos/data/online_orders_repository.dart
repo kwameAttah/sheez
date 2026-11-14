@@ -12,6 +12,9 @@ import '../application/online_order_alert_controller.dart';
 import '../application/online_order_sounds.dart';
 import 'pos_repository.dart';
 
+export '../application/online_order_alert_controller.dart'
+    show onlineOrdersViewActiveProvider;
+
 /// One line of a cashier-edited online order. Quantity only — the server owns
 /// pricing (see [OnlineOrdersRepository.settle]).
 class SettleItemInput {
@@ -132,15 +135,13 @@ final onlineOrdersRepositoryProvider = Provider<OnlineOrdersRepository>(
 /// Loads open online orders and keeps the list fresh by polling every 12s.
 ///
 /// Like the KDS board, polling assigns a new `AsyncData` directly (never
-/// `AsyncLoading`) so the list doesn't flash a skeleton on each refresh. When a
-/// previously-unseen order appears it triggers the audible alert via
-/// [OnlineOrderAlertController] — but only when the `posOnlineOrderSound` store
-/// setting is on.
+/// `AsyncLoading`) so the list doesn't flash a skeleton on each refresh. Every
+/// fetch is reported to [OnlineOrderAlertController], which decides whether to
+/// ring — but only while the `posOnlineOrderSound` store setting is on.
 class OnlineOrdersNotifier
     extends AutoDisposeAsyncNotifier<List<DeliveryOrder>> {
   static const _pollInterval = Duration(seconds: 12);
 
-  final Set<String> _seenIds = {};
   Timer? _timer;
 
   @override
@@ -149,10 +150,7 @@ class OnlineOrdersNotifier
     ref.onDispose(() => _timer?.cancel());
 
     final orders = await ref.read(onlineOrdersRepositoryProvider).listOpen();
-    // Seed seen IDs so orders already open at first load don't alarm.
-    _seenIds
-      ..clear()
-      ..addAll(orders.map((o) => o.id));
+    _report(orders);
     return orders;
   }
 
@@ -167,32 +165,26 @@ class OnlineOrdersNotifier
       // Keep the current list on a transient fetch failure.
       return;
     }
-
-    final hasNewArrivals = fresh.any((o) => !_seenIds.contains(o.id));
-
-    _seenIds
-      ..clear()
-      ..addAll(fresh.map((o) => o.id));
-
     state = AsyncData(fresh);
+    _report(fresh);
+  }
 
+  void _report(List<DeliveryOrder> open) {
     final settings = ref.read(storeSettingsProvider).valueOrNull;
-    final soundOn = settings?.posOnlineOrderSound ?? true;
-    // Don't ring while the cashier is already looking at the Online Orders list.
-    final viewActive = ref.read(onlineOrdersViewActiveProvider);
-    if (hasNewArrivals && soundOn && !viewActive) {
-      final asset = soundForKey(settings?.posOnlineOrderSoundName).asset;
-      await ref
-          .read(onlineOrderAlertControllerProvider.notifier)
-          .onNewOrders(asset);
+    final alerts = ref.read(onlineOrderAlertControllerProvider.notifier);
+    if (!(settings?.posOnlineOrderSound ?? true)) {
+      alerts.reset();
+      return;
     }
+    alerts.sync(
+      open,
+      OnlineOrderAlertPrefs(
+        asset: soundForKey(settings?.posOnlineOrderSoundName).asset,
+        reminders: settings?.posOnlineOrderReminders ?? true,
+      ),
+    );
   }
 }
-
-/// True while the POS Online Orders list is on screen. The poller reads this to
-/// suppress the alarm for orders the cashier is already watching; the view also
-/// stops any live ring when it appears. See `OnlineOrdersView`.
-final onlineOrdersViewActiveProvider = StateProvider<bool>((ref) => false);
 
 final onlineOrdersProvider = AsyncNotifierProvider.autoDispose<
     OnlineOrdersNotifier, List<DeliveryOrder>>(OnlineOrdersNotifier.new);

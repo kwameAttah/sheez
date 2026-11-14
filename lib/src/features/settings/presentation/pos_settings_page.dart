@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../../../models/enums.dart';
 import '../../../models/store_settings.dart';
+import 'alert_style_picker.dart';
 import 'customer_display_preview.dart';
 import 'customer_display_setup.dart';
 import 'pos_design_settings_page.dart';
@@ -35,6 +37,8 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
   late OrderType _defaultOrderType = widget.settings.posDefaultOrderType;
   late PaymentMethod _defaultPayment = widget.settings.posDefaultPayment;
   late String _soundName = widget.settings.posOnlineOrderSoundName;
+  late OnlineOrderAlertStyle _alertStyle =
+      widget.settings.posOnlineOrderAlertStyle;
 
   late final Map<String, bool> _toggles = {
     'posShowOrderType': widget.settings.posShowOrderType,
@@ -51,6 +55,7 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
     'posShowSessionCloseTotal': widget.settings.posShowSessionCloseTotal,
     'offlineModeEnabled': widget.settings.offlineModeEnabled,
     'posOnlineOrderSound': widget.settings.posOnlineOrderSound,
+    'posOnlineOrderReminders': widget.settings.posOnlineOrderReminders,
     'customerDisplayEnabled': widget.settings.customerDisplayEnabled,
   };
 
@@ -65,6 +70,7 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
     'posDefaultOrderType': _defaultOrderType.wire,
     'posDefaultPayment': _defaultPayment.wire,
     'posOnlineOrderSoundName': _soundName,
+    'posOnlineOrderAlertStyle': _alertStyle.wire,
     ..._toggles,
   };
 
@@ -189,13 +195,28 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
         ),
         SettingsSection(
           title: 'New-order alerts',
+          description:
+              'How the till tells you an online order has come in, so none '
+              'is missed.',
           children: [
             _switch(
               'posOnlineOrderSound',
-              'Play sound for new orders',
-              subtitle: 'On the POS and the kitchen display.',
+              'Alert the till about new online orders',
+              subtitle:
+                  'A sound on the POS and the kitchen display, plus a banner '
+                  'or pop-up on the POS.',
             ),
-            if (_toggles['posOnlineOrderSound'] == true)
+            if (_toggles['posOnlineOrderSound'] == true) ...[
+              const SizedBox(height: 10),
+              AlertStylePicker(
+                value: _alertStyle,
+                currencySymbol: s.currencySymbol,
+                onChanged: (v) {
+                  _alertStyle = v;
+                  changed();
+                },
+              ),
+              const SizedBox(height: 6),
               AlertSoundPicker(
                 value: _soundName,
                 onChanged: (k) {
@@ -203,6 +224,23 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
                   changed();
                 },
               ),
+              const Padding(
+                padding: EdgeInsets.only(top: 2, bottom: 4),
+                child: Text(
+                  'Ding-dong, Bell and Chime are soft. In a busy or noisy shop, '
+                  'pick Alarm or Classic, and turn up the media volume on the '
+                  'tablet.',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+                ),
+              ),
+              _switch(
+                'posOnlineOrderReminders',
+                'Keep reminding until someone accepts it',
+                subtitle:
+                    'Rings again every 2 minutes while an order is waiting. '
+                    'Orders more than 12 hours old are left alone.',
+              ),
+            ],
           ],
         ),
         SettingsSection(

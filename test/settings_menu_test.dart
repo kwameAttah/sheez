@@ -475,4 +475,72 @@ void main() {
       expect(find.byType(SettingsPage), findsOneWidget);
     });
   });
+
+  group('New-order alerts', () {
+    const alertsOn = {'posOnlineOrderSound': true};
+
+    for (final width in [360.0, 1280.0]) {
+      testWidgets('Banner or Pop-up fits at ${width.toInt()} px', (t) async {
+        await _pump(t, const PosSettingsPage(),
+            width: width, height: 4200, settings: alertsOn);
+        expect(t.takeException(), isNull);
+        expect(find.text('How the POS gets your attention'), findsOneWidget);
+        expect(find.text('Banner'), findsOneWidget);
+        expect(find.text('Pop-up'), findsOneWidget);
+        expect(find.text('Keep reminding until someone accepts it'),
+            findsOneWidget);
+      });
+    }
+
+    testWidgets('choosing Pop-up saves it with the reminders switch', (t) async {
+      final repo = _FakeRepo();
+      await _pump(t, const PosSettingsPage(),
+          repo: repo, height: 4200, settings: alertsOn);
+
+      await t.tap(find.text('Pop-up'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Keep reminding until someone accepts it'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Save changes'));
+      await t.pumpAndSettle();
+
+      expect(repo.patches.single['posOnlineOrderAlertStyle'], 'POPUP');
+      expect(repo.patches.single['posOnlineOrderReminders'], isFalse);
+      // Still the POS area's keys only.
+      expect(repo.patches.single.containsKey('posItemStyle'), isFalse);
+    });
+
+    testWidgets('a shop that never chose sees the banner, reminders on',
+        (t) async {
+      final repo = _FakeRepo();
+      await _pump(t, const PosSettingsPage(),
+          repo: repo, height: 4200, settings: alertsOn);
+      await t.tap(find.text('Offline mode'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Save changes'));
+      await t.pumpAndSettle();
+      expect(repo.patches.single['posOnlineOrderAlertStyle'], 'BANNER');
+      expect(repo.patches.single['posOnlineOrderReminders'], isTrue);
+    });
+
+    testWidgets('alerts off hides the choices', (t) async {
+      await _pump(t, const PosSettingsPage(), height: 4200);
+      expect(find.text('Alert the till about new online orders'),
+          findsOneWidget);
+      expect(find.text('How the POS gets your attention'), findsNothing);
+    });
+
+    testWidgets('Preview opens the real pop-up with a sample order', (t) async {
+      await _pump(t, const PosSettingsPage(),
+          height: 4200, settings: {...alertsOn, 'posOnlineOrderAlertStyle': 'POPUP'});
+      await t.tap(find.text('Preview the pop-up'));
+      // The bell pulses forever, so no pumpAndSettle.
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.text('New online order'), findsOneWidget);
+      expect(find.text('#123456'), findsOneWidget);
+      await t.tap(find.text('View order'));
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.text('#123456'), findsNothing);
+    });
+  });
 }

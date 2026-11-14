@@ -169,7 +169,7 @@ class _OnlineOrdersViewState extends ConsumerState<OnlineOrdersView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(onlineOrdersViewActiveProvider.notifier).state = true;
-      ref.read(onlineOrderAlertControllerProvider.notifier).acknowledge();
+      ref.read(onlineOrderAlertControllerProvider.notifier).openedList();
     });
   }
 
@@ -274,6 +274,9 @@ Future<void> _acceptIntoRegister(
   final repo = ref.read(posRepositoryProvider);
   final orders = ref.read(onlineOrdersRepositoryProvider);
   final messenger = ScaffoldMessenger.of(context);
+  // Accepted here: it must never ring again on this till, even before the next
+  // poll sees it CONFIRMED (or if the accept call is lost on a bad connection).
+  ref.read(onlineOrderAlertControllerProvider.notifier).markSeen(order.id);
 
   // Tell the server the counter has taken this order on (PENDING → CONFIRMED),
   // which is what moves the customer's own tracking off "order placed" and, for
@@ -326,7 +329,7 @@ class _OnlineOrderCard extends ConsumerWidget {
 
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: () => _openSheet(context),
+      onTap: () => _openSheet(context, ref),
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
@@ -416,7 +419,7 @@ class _OnlineOrderCard extends ConsumerWidget {
                         child: FilledButton.icon(
                           onPressed: order.isRegisterEditable
                               ? () => _acceptIntoRegister(context, ref, order)
-                              : () => _openSheet(context),
+                              : () => _openSheet(context, ref),
                           icon: Icon(
                             order.isRegisterEditable
                                 ? Icons.point_of_sale_rounded
@@ -439,7 +442,9 @@ class _OnlineOrderCard extends ConsumerWidget {
     );
   }
 
-  void _openSheet(BuildContext context) {
+  void _openSheet(BuildContext context, WidgetRef ref) {
+    // Opened on this till: the alert stops reminding about it here.
+    ref.read(onlineOrderAlertControllerProvider.notifier).markSeen(order.id);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

@@ -90,6 +90,8 @@ class StoreSettings {
     this.financeModuleEnabled = false,
     this.posOnlineOrderSound = true,
     this.posOnlineOrderSoundName = 'classic',
+    this.posOnlineOrderAlertStyle = OnlineOrderAlertStyle.banner,
+    this.posOnlineOrderReminders = true,
     this.posGroupedMenu = false,
     this.posDesign = const PosDesign(),
     this.kitchenRecipesEnabled = false,
@@ -179,6 +181,14 @@ class StoreSettings {
   /// Which bundled alert tone to play. Stores a key from `kOnlineOrderSounds`
   /// (see `online_order_sounds.dart`); unknown values fall back to the default.
   final String posOnlineOrderSoundName;
+
+  /// How the POS shows a new online order: a banner across the top (the
+  /// original) or a pop-up that covers the screen until a cashier answers it.
+  final OnlineOrderAlertStyle posOnlineOrderAlertStyle;
+
+  /// Ring again every couple of minutes while an online order nobody has
+  /// accepted is still waiting. On unless the shop switched it off.
+  final bool posOnlineOrderReminders;
 
   /// When true (and the tenant assigns category groups), the POS register shows
   /// a drill-down "main menu" of groups instead of a single flat category list.
@@ -296,6 +306,9 @@ class StoreSettings {
         posOnlineOrderSound: asBool(json['posOnlineOrderSound'], true),
         posOnlineOrderSoundName:
             (json['posOnlineOrderSoundName'] ?? 'classic').toString(),
+        posOnlineOrderAlertStyle: OnlineOrderAlertStyle.fromWire(
+            json['posOnlineOrderAlertStyle'] as String?),
+        posOnlineOrderReminders: asBool(json['posOnlineOrderReminders'], true),
         posGroupedMenu: asBool(json['posGroupedMenu']),
         posDesign: PosDesign.fromJson(json),
         kitchenRecipesEnabled: asBool(json['kitchenRecipesEnabled']),
@@ -369,6 +382,8 @@ class StoreSettings {
         financeModuleEnabled: financeModuleEnabled,
         posOnlineOrderSound: posOnlineOrderSound,
         posOnlineOrderSoundName: posOnlineOrderSoundName,
+        posOnlineOrderAlertStyle: posOnlineOrderAlertStyle,
+        posOnlineOrderReminders: posOnlineOrderReminders,
         posGroupedMenu: posGroupedMenu,
         posDesign: posDesign,
         kitchenRecipesEnabled: kitchenRecipesEnabled,
@@ -390,4 +405,22 @@ class StoreSettings {
         passwordExpiryDays: passwordExpiryDays,
         customDomainHost: customDomainHost,
       );
+}
+
+/// How the POS shows a new online order (Settings → POS → New-order alerts).
+/// Absent, unknown or corrupt values read as [banner], the original look, so a
+/// shop that never chose sees exactly what it always did.
+enum OnlineOrderAlertStyle {
+  /// A bar across the top of every screen. Selling carries on underneath.
+  banner('BANNER', 'Banner'),
+
+  /// A card that covers the screen until a cashier answers it.
+  popup('POPUP', 'Pop-up');
+
+  const OnlineOrderAlertStyle(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static OnlineOrderAlertStyle fromWire(String? v) =>
+      v == popup.wire ? popup : banner;
 }
