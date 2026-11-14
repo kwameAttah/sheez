@@ -185,15 +185,52 @@ class WaContactCustomer {
   }
 }
 
+/// A child (or employee) a guardian pays for on a meal programme.
+class WaWard {
+  const WaWard({required this.name, required this.group, required this.programmeName, required this.institutionName, this.active = true});
+  final String name;
+  final String group;
+  final String programmeName;
+  final String institutionName;
+  final bool active;
+}
+
+/// The sender as a parent or guardian on the store's meal programmes.
+class WaGuardian {
+  const WaGuardian({required this.name, this.wards = const []});
+  final String name;
+  final List<WaWard> wards;
+
+  factory WaGuardian.fromJson(Map<String, dynamic> j) => WaGuardian(
+        name: j['name'] as String? ?? '',
+        wards: (j['wards'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map((w) => WaWard(
+                  name: w['name'] as String? ?? '',
+                  group: w['group'] as String? ?? '',
+                  programmeName: w['programmeName'] as String? ?? '',
+                  institutionName: w['institutionName'] as String? ?? '',
+                  active: w['status'] != 'INACTIVE',
+                ))
+            .toList(),
+      );
+}
+
 class WaContact {
-  const WaContact({required this.chat, this.customer});
+  const WaContact({required this.chat, this.customer, this.guardian});
   final WaChat chat;
   final WaContactCustomer? customer;
+
+  /// Null when the store has no meal programmes, or the number is no guardian's.
+  final WaGuardian? guardian;
 
   factory WaContact.fromJson(Map<String, dynamic> j) => WaContact(
         chat: WaChat.fromJson(j['chat'] as Map<String, dynamic>? ?? const {}),
         customer: j['customer'] is Map<String, dynamic>
             ? WaContactCustomer.fromJson(j['customer'] as Map<String, dynamic>)
+            : null,
+        guardian: j['guardian'] is Map<String, dynamic>
+            ? WaGuardian.fromJson(j['guardian'] as Map<String, dynamic>)
             : null,
       );
 }

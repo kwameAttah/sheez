@@ -1056,6 +1056,32 @@ class _ContactPanel extends ConsumerWidget {
               style: const TextStyle(fontSize: 14, color: AppColors.charcoal600),
             ),
             const SizedBox(height: 12),
+            if (c.guardian != null) ...[
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: StatusChip('Parent or guardian', tone: StatusTone.brand, icon: Icons.family_restroom_outlined),
+              ),
+              const SizedBox(height: 8),
+              for (final w in c.guardian!.wards)
+                Padding(
+                  key: Key('wa-ward-${w.name}'),
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        w.active ? w.name : '${w.name} (left)',
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        [w.group, w.institutionName, w.programmeName].where((x) => x.isNotEmpty).join(' · '),
+                        style: const TextStyle(fontSize: 13, color: AppColors.charcoal600),
+                      ),
+                    ],
+                  ),
+                ),
+              const Divider(height: 24),
+            ],
             if (customer != null) ...[
               const Align(
                 alignment: Alignment.centerLeft,
@@ -1073,7 +1099,9 @@ class _ContactPanel extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                c.chat.hasPhone
+                c.guardian != null
+                    ? 'They are not in your customer list.'
+                    : c.chat.hasPhone
                     ? 'This number does not match any customer.'
                     : 'WhatsApp is hiding this person\'s number. Ask them for it to look them up.',
                 style: const TextStyle(fontSize: 13, color: AppColors.charcoal600),

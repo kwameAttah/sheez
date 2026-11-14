@@ -64,6 +64,8 @@ import '../features/reports/presentation/stock_report_page.dart';
 import '../features/roles/presentation/roles_page.dart';
 import '../features/sms/presentation/sms_page.dart';
 import '../features/whatsapp_inbox/presentation/whatsapp_inbox_page.dart';
+import '../features/meal_programmes/presentation/meal_programmes_page.dart';
+import '../features/meal_programmes/presentation/programme_page.dart';
 import '../features/sms/presentation/campaign_report_page.dart';
 import '../features/users/presentation/users_page.dart';
 import '../features/abandoned_checkouts/presentation/abandoned_checkouts_page.dart';
@@ -583,6 +585,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/users',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: UsersPage())),
+          // Meal programmes (`meal_programmes`, OFF by default).
+          GoRoute(
+              path: '/meal-programmes',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: _MealProgrammesGate(MealProgrammesPage()))),
+          GoRoute(
+              path: '/meal-programmes/:programmeId',
+              pageBuilder: (_, state) => NoTransitionPage(
+                  child: _MealProgrammesGate(ProgrammePage(
+                      programmeId: state.pathParameters['programmeId']!)))),
           // WhatsApp inbox (`whatsapp_inbox`, OFF by default).
           GoRoute(
               path: '/whatsapp',
@@ -785,6 +797,22 @@ class _WhatsappInboxGate extends StatelessWidget {
         defaultOn: false,
         title: 'WhatsApp inbox',
         icon: Icons.forum_outlined,
+        child: child,
+      );
+}
+
+/// Deep-link guard for Meal programmes: a store without the `meal_programmes`
+/// platform feature sees "isn't enabled", never the screen.
+class _MealProgrammesGate extends StatelessWidget {
+  const _MealProgrammesGate(this.child);
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => FeatureModuleGate(
+        flagKey: 'meal_programmes',
+        defaultOn: false,
+        title: 'Meal programmes',
+        icon: Icons.school_outlined,
         child: child,
       );
 }

@@ -181,6 +181,15 @@ const _whatsappInbox = NavDestination(
   selectedIcon: Icons.forum_rounded,
   permission: 'whatsapp_inbox.view',
 );
+// Meal programmes (`meal_programmes` platform feature, OFF by default). Hidden
+// by [kMealProgrammesPaths] until the store has it, and by its permission after.
+const _mealProgrammes = NavDestination(
+  label: 'Meal programmes',
+  path: '/meal-programmes',
+  icon: Icons.school_outlined,
+  selectedIcon: Icons.school_rounded,
+  permission: 'meal_programmes.view',
+);
 const _gifts = NavDestination(
   label: 'Gift packages',
   path: '/gifts',
@@ -689,6 +698,7 @@ const navGroups = <NavGroup>[
       _coupons,
       _sms,
       _whatsappInbox,
+      _mealProgrammes,
       _gifts,
       _feedback,
       _publicLinks,
@@ -748,6 +758,10 @@ const kFinanceModulePaths = <String>{
 /// `FeatureModuleGate(defaultOn: false)` covers deep links and every
 /// `/api/whatsapp-inbox` route 403s without it regardless.
 const kWhatsappInboxPaths = <String>{'/whatsapp'};
+
+/// Paths of the opt-in Meal programmes module (`meal_programmes` platform
+/// feature, OFF by default). Same gating as the WhatsApp inbox above.
+const kMealProgrammesPaths = <String>{'/meal-programmes'};
 
 /// Paths of the opt-in Finance accounting module (`finance_accounting`
 /// platform feature, OFF by default). Hidden from the nav until the server says

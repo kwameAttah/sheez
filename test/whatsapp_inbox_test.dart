@@ -149,6 +149,14 @@ WaContact _contact(String id) => id == _parent
     : WaContact.fromJson({
         'chat': {'id': id, 'title': 'New Person', 'phone': '+233201112223', 'displayName': 'New Person', 'hasPhone': true},
         'customer': null,
+        // Not a customer, but a parent on the store's meal programme.
+        'guardian': {
+          'name': 'New Person',
+          'wards': [
+            {'name': 'Ama Owusu', 'group': 'Class 4', 'status': 'ACTIVE', 'programmeName': 'Term 1 lunch', 'institutionName': 'Bright Future School'},
+            {'name': 'Kojo Owusu', 'group': 'Class 2', 'status': 'INACTIVE', 'programmeName': 'Term 1 lunch', 'institutionName': 'Bright Future School'},
+          ],
+        },
       });
 
 Widget _app(_FakeRepo repo, {required Set<String> keys, String start = '/whatsapp'}) {
@@ -260,6 +268,18 @@ void main() {
         keys: {'whatsapp_inbox.view', 'whatsapp_inbox.reply'}, start: '/whatsapp/$_stranger'));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('wa-save-customer')), findsNothing);
+  });
+
+  testWidgets('a parent is shown with their wards, even when not a customer', (t) async {
+    await _size(t, 1280, 800);
+    await t.pumpWidget(_app(_FakeRepo(), keys: _full, start: '/whatsapp/$_stranger'));
+    await t.pumpAndSettle();
+    expect(find.text('Parent or guardian'), findsOneWidget);
+    expect(find.text('Ama Owusu'), findsOneWidget);
+    expect(find.text('Class 4 · Bright Future School · Term 1 lunch'), findsOneWidget);
+    expect(find.text('Kojo Owusu (left)'), findsOneWidget);
+    expect(find.text('They are not in your customer list.'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('phone: the list, then the thread with a way back, no overflow', (t) async {

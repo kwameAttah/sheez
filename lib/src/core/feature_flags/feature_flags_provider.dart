@@ -95,6 +95,17 @@ final whatsappInboxEntitledProvider = Provider<bool>((ref) {
       );
 });
 
+/// Whether this tenant has Meal programmes (schools and companies it feeds).
+/// Mirrors the server `meal_programmes` platform feature — OFF by default,
+/// switched on per store in the System console. Defaults to `false` while flags
+/// load / on failure; the server 403s `/api/meal-programmes` regardless.
+final mealProgrammesEntitledProvider = Provider<bool>((ref) {
+  return ref.watch(featureFlagsProvider).maybeWhen(
+        data: (flags) => flags['meal_programmes'] ?? false,
+        orElse: () => false,
+      );
+});
+
 /// Whether this tenant is entitled to Custom Domains (white-label — running the
 /// whole app on the tenant's own host). Mirrors the server `custom_domain`
 /// platform feature (the same key `domainService` gates provisioning on).
