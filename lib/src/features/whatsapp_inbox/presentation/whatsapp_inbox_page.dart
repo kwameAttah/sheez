@@ -11,6 +11,8 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/status_chip.dart';
+import '../../../core/feature_flags/feature_flags_provider.dart';
+import '../../meal_programmes/data/meal_payments.dart';
 import '../../roles/data/roles_repository.dart';
 import '../data/whatsapp_inbox_models.dart';
 import '../data/whatsapp_inbox_repository.dart';
@@ -736,6 +738,27 @@ class _Bubble extends ConsumerWidget {
                     ),
                   ),
                 ],
+              ),
+            if (!out &&
+                m.media != null &&
+                ref.watch(permissionsProvider).can('meal_programmes.finance') &&
+                ref.watch(mealProgrammesEntitledProvider))
+              // A slip from someone who is not on a list yet does not reach the
+              // payment claims by itself; this puts it there.
+              TextButton.icon(
+                key: Key('wa-claim-${m.id}'),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
+                    await ref.read(mealPaymentsRepositoryProvider).claimFromMessage(chatId, m.id);
+                    messenger.showSnackBar(const SnackBar(content: Text('Added to the slips to check')));
+                  } catch (e) {
+                    messenger.showSnackBar(SnackBar(content: Text(waErrorText(e))));
+                  }
+                },
+                icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                label: const Text('Add to payment slips'),
               ),
             if (m.text.isNotEmpty)
               Padding(

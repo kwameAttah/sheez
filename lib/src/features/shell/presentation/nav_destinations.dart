@@ -199,6 +199,15 @@ const _mealServing = NavDestination(
   selectedIcon: Icons.restaurant_rounded,
   permission: 'meal_programmes.serve',
 );
+// Meal payments: slips to check, receipts, refunds and transfers. Its own
+// permission, so the accountant sees this without the rest of the module.
+const _mealPayments = NavDestination(
+  label: 'Meal payments',
+  path: '/meal-payments',
+  icon: Icons.receipt_long_outlined,
+  selectedIcon: Icons.receipt_long_rounded,
+  permission: 'meal_programmes.finance',
+);
 const _gifts = NavDestination(
   label: 'Gift packages',
   path: '/gifts',
@@ -709,6 +718,7 @@ const navGroups = <NavGroup>[
       _whatsappInbox,
       _mealProgrammes,
       _mealServing,
+      _mealPayments,
       _gifts,
       _feedback,
       _publicLinks,
@@ -771,7 +781,7 @@ const kWhatsappInboxPaths = <String>{'/whatsapp'};
 
 /// Paths of the opt-in Meal programmes module (`meal_programmes` platform
 /// feature, OFF by default). Same gating as the WhatsApp inbox above.
-const kMealProgrammesPaths = <String>{'/meal-programmes', '/meal-serving'};
+const kMealProgrammesPaths = <String>{'/meal-programmes', '/meal-serving', '/meal-payments'};
 
 /// Paths of the opt-in Finance accounting module (`finance_accounting`
 /// platform feature, OFF by default). Hidden from the nav until the server says
