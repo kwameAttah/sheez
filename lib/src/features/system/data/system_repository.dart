@@ -426,11 +426,15 @@ class GraceDueStore {
     this.mutedUntil,
     this.muteReason,
     this.mutedBy,
+    this.onExtension = false,
   });
 
   final String tenantId;
   final String name;
   final String? slug;
+
+  /// Staff gave it more time to pay; it is still chased until it pays.
+  final bool onExtension;
   final String? mode;
   final int? daysLeft;
   final bool due;
@@ -479,6 +483,7 @@ class GraceDueStore {
         mutedUntil: _d(j['mutedUntil']),
         muteReason: j['muteReason']?.toString(),
         mutedBy: j['mutedBy']?.toString(),
+        onExtension: j['onExtension'] == true,
       );
 }
 
@@ -1271,6 +1276,31 @@ class SystemRepository {
           'graceDays': graceDays,
           'warnMessage': warnMessage,
         },
+        parse: (d) => SubscriptionSummary.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Give the current store more time to pay, to the end of [until]
+  /// (`yyyy-MM-dd`). Sending it again while one runs changes its end date.
+  Future<SubscriptionSummary> grantSubscriptionExtension({
+    String? branchId,
+    required String until,
+    String? note,
+  }) =>
+      _api.post<SubscriptionSummary>(
+        '/system/subscription/extension',
+        body: {
+          if (branchId != null) 'branchId': branchId,
+          'until': until,
+          'note': note,
+        },
+        parse: (d) => SubscriptionSummary.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// End the current store's extension now.
+  Future<SubscriptionSummary> endSubscriptionExtension({String? branchId}) =>
+      _api.post<SubscriptionSummary>(
+        '/system/subscription/extension/end',
+        body: {if (branchId != null) 'branchId': branchId},
         parse: (d) => SubscriptionSummary.fromJson(d as Map<String, dynamic>),
       );
 
@@ -2642,6 +2672,8 @@ class SystemStats {
     required this.onSubscription,
     required this.onTrial,
     required this.needsAttention,
+    this.onExtension = 0,
+    this.owedOnExtension = 0,
     required this.monthlyValue,
     required this.payoutPending,
     required this.payoutLifetimePaid,
@@ -2662,6 +2694,10 @@ class SystemStats {
   final int onSubscription;
   final int onTrial;
   final int needsAttention;
+
+  /// Stores given more time to pay, and what they owe between them (GHS).
+  final int onExtension;
+  final double owedOnExtension;
   final double monthlyValue; // GHS/month summed across subscribed stores
   final double payoutPending; // GHS across all stores
   final double payoutLifetimePaid; // GHS
@@ -2691,6 +2727,8 @@ class SystemStats {
       onSubscription: asInt(sub['onSubscription']),
       onTrial: asInt(sub['onTrial']),
       needsAttention: asInt(sub['needsAttention']),
+      onExtension: asInt(sub['onExtension']),
+      owedOnExtension: asInt(sub['owedCents']) / 100,
       monthlyValue: asInt(sub['monthlyValueCents']) / 100,
       payoutPending: asInt(pay['pendingCents']) / 100,
       payoutLifetimePaid: asInt(pay['lifetimePaidCents']) / 100,
@@ -2749,6 +2787,10 @@ class SystemTenant {
     this.billingDaysLeft,
     this.billingMode,
     this.billingExpiresAt,
+    this.billingOnExtension = false,
+    this.billingExtensionUntil,
+    this.billingOwedFrom,
+    this.billingOwed,
     this.lastActivityAt,
     this.planName,
   });
@@ -2774,6 +2816,13 @@ class SystemTenant {
   final int? billingDaysLeft;
   final String? billingMode; // TRIAL | SUBSCRIPTION | null
   final DateTime? billingExpiresAt;
+
+  /// More time to pay, agreed by staff: still working, not paid. [billingOwed]
+  /// is GHS (null when nothing is owed yet or no price is set).
+  final bool billingOnExtension;
+  final DateTime? billingExtensionUntil;
+  final DateTime? billingOwedFrom;
+  final double? billingOwed;
   final double? billingMonthlyPrice; // GHS/month
   final int? billingMinMonths;
   final double payoutPending; // GHS awaiting the next sweep
@@ -2832,6 +2881,7 @@ class SystemTenant {
   String get billingStateLabel {
     if (!billingConfigured) return 'Unconfigured';
     if (billingBlocked) return 'Blocked';
+    if (billingOnExtension) return 'On extension';
     if (billingInGrace) return 'In grace';
     if (billingWarning) return 'Renewal due';
     return 'Active';
@@ -2863,6 +2913,12 @@ class SystemTenant {
           billing['daysLeft'] == null ? null : asInt(billing['daysLeft']),
       billingMode: asStringOrNull(billing['mode']),
       billingExpiresAt: asDateOrNull(billing['expiresAt']),
+      billingOnExtension: billing['onExtension'] == true,
+      billingExtensionUntil: asDateOrNull(billing['extensionUntil']),
+      billingOwedFrom: asDateOrNull(billing['owedFrom']),
+      billingOwed: billing['owedCents'] == null
+          ? null
+          : asInt(billing['owedCents']) / 100,
       billingMonthlyPrice: billing['monthlyPriceCents'] == null
           ? null
           : asInt(billing['monthlyPriceCents']) / 100,
@@ -3568,7 +3624,8 @@ class PaymentBillingTargets {
     this.branches = const [],
     this.monthlyPrice,
     this.minMonths = 1,
-  });
+    int? suggestedMonths,
+  }) : suggestedMonths = suggestedMonths ?? minMonths;
 
   final String tenantId;
   final String tenantName;
@@ -3576,6 +3633,10 @@ class PaymentBillingTargets {
   final List<({String id, String name})> branches;
   final double? monthlyPrice;
   final int minMonths;
+
+  /// What the form should start on: the minimum term, or for a store on an
+  /// extension the months that clear what it owes.
+  final int suggestedMonths;
 
   factory PaymentBillingTargets.fromJson(Map<String, dynamic> j) =>
       PaymentBillingTargets(
@@ -3590,6 +3651,9 @@ class PaymentBillingTargets {
             .toList(),
         monthlyPrice: asDoubleOrNull(j['monthlyPrice']),
         minMonths: asInt(j['minMonths'], 1),
+        suggestedMonths: j['suggestedMonths'] == null
+            ? null
+            : asInt(j['suggestedMonths'], 1),
       );
 }
 

@@ -1336,10 +1336,12 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
       setState(() {
         _targets = t;
         if (t.perBranch && t.branches.length == 1) _branchId = t.branches.first.id;
-        // Default the amount to what the store would pay to renew itself.
+        // Default the amount to what the store would pay to renew itself —
+        // for a store on an extension, what clears the time it owes.
         if (_amount.text.trim().isEmpty && t.monthlyPrice != null) {
-          _months.text = '${t.minMonths}';
-          _amount.text = (t.monthlyPrice! * t.minMonths).toStringAsFixed(2);
+          _months.text = '${t.suggestedMonths}';
+          _amount.text =
+              (t.monthlyPrice! * t.suggestedMonths).toStringAsFixed(2);
         }
       });
     } on ApiException catch (e) {

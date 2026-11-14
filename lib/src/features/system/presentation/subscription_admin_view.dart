@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
@@ -16,6 +18,12 @@ String _isoDay(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
+
+/// "15 Dec 2026". Billing dates are UTC days (Ghana is UTC), so they are read
+/// as UTC — a local conversion would show the day before west of Greenwich.
+String _day(DateTime d) => DateFormat('d MMM y').format(d.toUtc());
+
+String _ghs(double v) => NumberFormat.currency(symbol: 'GHS ').format(v);
 
 /// System console → Subscription: platform staff set the current store's
 /// entitlement here — Trial (with an end date) or Subscribed (period start +
@@ -42,7 +50,11 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
   final _graceDays = TextEditingController(text: '7');
   final _warnMessage = TextEditingController();
   bool _saving = false;
+  bool _extending = false;
   bool _seeded = false;
+  /// The line as last loaded — so a save can tell staff when it ended an
+  /// extension (the server drops one when the paid-up date changes).
+  SubscriptionSummary? _loaded;
   /// When the store bills per-branch, which branch the editor is currently on.
   /// Null = the whole-store / central line. Set during build.
   String? _selectedBranchId;
@@ -57,7 +69,15 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
   }
 
   void _recompute() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // `_seed` fills these fields DURING build, and that same build already
+    // reads the new values — a setState from there is the "setState() called
+    // during build" assertion, not a needed rebuild.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      return;
+    }
+    setState(() {});
   }
 
   @override
@@ -155,8 +175,9 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
     }
 
     setState(() => _saving = true);
+    final hadExtension = _loaded?.extension != null;
     try {
-      await ref.read(systemRepositoryProvider).updateSystemSubscription(
+      final saved = await ref.read(systemRepositoryProvider).updateSystemSubscription(
             mode: _mode,
             branchId: _activeBranchId,
             trialEndsAt: _mode == 'TRIAL' ? _isoDay(_trialEndsAt!) : null,
@@ -174,7 +195,11 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
       ref.invalidate(systemSubscriptionProvider(_activeBranchId));
       // The store's banner + Subscription page read this one.
       ref.invalidate(subscriptionSummaryProvider);
-      _snack('Subscription saved');
+      ref.invalidate(systemStatsProvider);
+      _snack(hadExtension && saved.extension == null
+          ? 'Subscription saved. The paid-up date changed, so the extension '
+              'ended — give it again if it still applies.'
+          : 'Subscription saved');
     } on ApiException catch (e) {
       _snack(e.message, danger: true);
     } finally {
@@ -265,11 +290,14 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
       onRetry: () => ref.invalidate(systemSubscriptionProvider(_activeBranchId)),
       data: (s) {
         _seed(s);
+        _loaded = s;
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [
             if (branchPicker != null) branchPicker,
             _currentStateCard(s),
+            const SizedBox(height: 12),
+            _extensionCard(s),
             const SizedBox(height: 12),
             _editorCard(),
           ],
@@ -281,7 +309,9 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
   Widget _currentStateCard(SubscriptionSummary s) {
     final (tone, label) = s.blocked
         ? (StatusTone.danger, 'Blocked')
-        : s.inGrace
+        : s.onExtension
+            ? (StatusTone.warning, 'On extension')
+            : s.inGrace
             ? (StatusTone.danger, 'In grace period')
             : s.warningActive
                 ? (StatusTone.brand, 'Warning shown')
@@ -294,8 +324,10 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
         children: [
           Row(
             children: [
-              Text('Current state', style: AppTypography.display(size: 16)),
-              const Spacer(),
+              Expanded(
+                child: Text('Current state',
+                    style: AppTypography.display(size: 16)),
+              ),
               StatusChip(label, tone: tone),
             ],
           ),
@@ -318,6 +350,222 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
                 style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  // ── More time to pay (an extension on credit) ──────────────────────────
+
+  Future<void> _refreshAfterExtension() async {
+    ref.invalidate(systemSubscriptionProvider(_activeBranchId));
+    ref.invalidate(subscriptionSummaryProvider);
+    ref.invalidate(systemStatsProvider);
+  }
+
+  Future<void> _giveExtension(SubscriptionSummary s) async {
+    final current = s.extension;
+    final result = await showDialog<({DateTime until, String? note})>(
+      context: context,
+      builder: (_) => ExtensionDialog(
+        paidUpTo: s.expiresAt,
+        initialUntil: current?.until,
+        initialNote: current?.note,
+        changing: current != null && current.active,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() => _extending = true);
+    try {
+      await ref.read(systemRepositoryProvider).grantSubscriptionExtension(
+            branchId: _activeBranchId,
+            until: _isoDay(result.until),
+            note: result.note,
+          );
+      await _refreshAfterExtension();
+      _snack('Extension saved — this store keeps working until '
+          '${_day(DateTime.utc(result.until.year, result.until.month, result.until.day))}.');
+    } on ApiException catch (e) {
+      _snack(e.message, danger: true);
+    } finally {
+      if (mounted) setState(() => _extending = false);
+    }
+  }
+
+  Future<void> _endExtension(SubscriptionSummary s) async {
+    final pastGrace = s.expiresAt != null &&
+        DateTime.now()
+            .isAfter(s.expiresAt!.add(Duration(days: s.graceDays)));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('End the extension?'),
+        content: Text(
+          pastGrace
+              ? 'This store is past its grace period, so ending the extension '
+                  'pauses it straight away. It can still pay from its '
+                  'Subscription page to get back in.'
+              : 'The store goes back to its normal grace period, which ends '
+                  '${s.expiresAt == null ? 'soon' : _day(s.expiresAt!.add(Duration(days: s.graceDays)))}.',
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Keep it')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('End extension'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _extending = true);
+    try {
+      await ref
+          .read(systemRepositoryProvider)
+          .endSubscriptionExtension(branchId: _activeBranchId);
+      await _refreshAfterExtension();
+      _snack('Extension ended');
+    } on ApiException catch (e) {
+      _snack(e.message, danger: true);
+    } finally {
+      if (mounted) setState(() => _extending = false);
+    }
+  }
+
+  Widget _extensionCard(SubscriptionSummary s) {
+    final ext = s.extension;
+    final owing = s.owing;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.more_time_rounded,
+                  size: 18, color: AppColors.brand600),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('More time to pay',
+                    style: AppTypography.display(size: 16)),
+              ),
+              if (ext != null)
+                StatusChip(ext.active ? 'Running' : 'Ended',
+                    tone: ext.active ? StatusTone.warning : StatusTone.neutral),
+            ],
+          ),
+          const SizedBox(height: 4),
+          if (ext == null) ...[
+            const Text(
+              'If this store has asked for time to pay, give it an extension '
+              "instead of moving its end date. It keeps working until the day "
+              'you pick, but it is still shown as unpaid: the red banner and '
+              'the SMS reminders keep asking for the money, and its next '
+              'payment covers the extension days first.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed:
+                    _extending || !s.configured ? null : () => _giveExtension(s),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Give extension'),
+              ),
+            ),
+            if (!s.configured)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'Save the subscription below first — an extension needs an '
+                  'end date to extend.',
+                  style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+                ),
+              ),
+          ] else ...[
+            const SizedBox(height: 6),
+            _infoRow('Keeps working until', _day(s.graceEndsAt ?? ext.until)),
+            if (s.expiresAt != null) _infoRow('Paid up to', _day(s.expiresAt!)),
+            if (owing != null) ...[
+              _infoRow('Unpaid since', _day(owing.since)),
+              _infoRow(
+                'Owes',
+                '${owing.amount != null ? '${_ghs(owing.amount!)} · ' : ''}'
+                    '${owing.months} month${owing.months == 1 ? '' : 's'}',
+              ),
+            ] else if (ext.active)
+              _infoRow('Owes', 'Nothing yet — still paid up'),
+            if (ext.note != null && ext.note!.trim().isNotEmpty)
+              _infoRow('Note', ext.note!),
+            if (ext.grantedAt != null || ext.grantedBy != null)
+              _infoRow(
+                'Given',
+                [
+                  if (ext.grantedBy != null) ext.grantedBy!,
+                  if (ext.grantedAt != null) _day(ext.grantedAt!),
+                ].join(' · '),
+              ),
+            if (!ext.active)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'This extension has run out and the store is paused until it '
+                  'pays. Give a new one if you have agreed more time.',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
+                ),
+              ),
+            const SizedBox(height: 4),
+            const Text(
+              'Record the payment under Payments when it arrives. It covers '
+              'the unpaid time first and lifts the extension once the store is '
+              'paid past today.',
+              style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _extending ? null : () => _giveExtension(s),
+                  icon: const Icon(Icons.edit_calendar_rounded, size: 18),
+                  label: Text(ext.active ? 'Change date' : 'Give new extension'),
+                ),
+                TextButton(
+                  onPressed: _extending ? null : () => _endExtension(s),
+                  style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                  child: const Text('End extension'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 140,
+            child: Text(label,
+                style: const TextStyle(
+                    fontSize: 12.5, color: AppColors.charcoal500)),
+          ),
+          Expanded(
+            child: Text(value,
+                style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.charcoal700)),
+          ),
         ],
       ),
     );
@@ -508,6 +756,158 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Pick the day an extension runs to, plus an internal note. Returns null on
+/// cancel. Public so the widget test can drive it.
+class ExtensionDialog extends StatefulWidget {
+  const ExtensionDialog({
+    super.key,
+    this.paidUpTo,
+    this.initialUntil,
+    this.initialNote,
+    this.changing = false,
+  });
+
+  final DateTime? paidUpTo;
+  final DateTime? initialUntil;
+  final String? initialNote;
+
+  /// Changing a running extension (keeps when the debt started).
+  final bool changing;
+
+  @override
+  State<ExtensionDialog> createState() => _ExtensionDialogState();
+}
+
+class _ExtensionDialogState extends State<ExtensionDialog> {
+  DateTime? _until;
+  late final TextEditingController _note =
+      TextEditingController(text: widget.initialNote ?? '');
+
+  @override
+  void initState() {
+    super.initState();
+    final init = widget.initialUntil?.toUtc();
+    _until = init == null ? null : DateTime(init.year, init.month, init.day);
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  DateTime get _earliest {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    final paid = widget.paidUpTo?.toUtc();
+    if (paid == null) return tomorrow;
+    final dayAfterPaid = DateTime(paid.year, paid.month, paid.day + 1);
+    return dayAfterPaid.isAfter(tomorrow) ? dayAfterPaid : tomorrow;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final earliest = _earliest;
+    return AlertDialog(
+      title: Text(widget.changing ? 'Change the extension' : 'Give an extension'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.changing
+                    ? 'Pick the new last day. What the store owes still counts '
+                        'from the same day as before.'
+                    : 'The store keeps working until the end of the day you '
+                        'pick. It stays marked as unpaid until the payment is '
+                        'recorded.',
+                style: const TextStyle(
+                    fontSize: 12.5, color: AppColors.charcoal500),
+              ),
+              const SizedBox(height: 14),
+              const Text('Works until',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.charcoal700)),
+              const SizedBox(height: 6),
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _until != null && !_until!.isBefore(earliest)
+                        ? _until!
+                        : earliest,
+                    firstDate: earliest,
+                    lastDate: DateTime(earliest.year + 1, earliest.month,
+                        earliest.day),
+                  );
+                  if (picked != null) setState(() => _until = picked);
+                },
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.event_rounded,
+                          size: 18, color: AppColors.charcoal500),
+                      const SizedBox(width: 8),
+                      Text(
+                        _until == null ? 'Pick a date' : _isoDay(_until!),
+                        key: const Key('extension-until'),
+                        style: AppTypography.mono(size: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text('Note (staff only)',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.charcoal700)),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _note,
+                maxLines: 2,
+                maxLength: 300,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'e.g. Owner promised to pay by momo on the 15th',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(
+          onPressed: _until == null || _until!.isBefore(earliest)
+              ? null
+              : () => Navigator.pop(context, (
+                    until: _until!,
+                    note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+                  )),
+          child: const Text('Save extension'),
+        ),
+      ],
     );
   }
 }

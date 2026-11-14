@@ -698,6 +698,7 @@ class _DueRow extends StatelessWidget {
                     Text(
                       [
                         store.mode == 'TRIAL' ? 'Trial' : 'Subscription',
+                        if (store.onExtension) 'on extension',
                         if (store.graceEndsAt != null)
                           'pauses ${Formatters.date(store.graceEndsAt!)}',
                         if (store.lastSentAt != null)

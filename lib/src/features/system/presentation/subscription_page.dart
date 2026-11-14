@@ -57,6 +57,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
 
   StatusTone _tone(SystemTenant t) => switch (t.billingStateLabel) {
         'Blocked' => StatusTone.danger,
+        'On extension' => StatusTone.warning,
         'In grace' => StatusTone.warning,
         'Renewal due' => StatusTone.warning,
         'Active' => StatusTone.success,
@@ -65,6 +66,20 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
 
   String _subtitle(SystemTenant t) {
     if (!t.billingConfigured) return 'No billing line set';
+    // On credit: what matters is how long they have, and what they owe.
+    if (t.billingOnExtension) {
+      final parts = <String>['Unpaid'];
+      if (t.billingOwedFrom != null) {
+        parts.add('since ${Formatters.date(t.billingOwedFrom!)}');
+      }
+      if (t.billingOwed != null && t.billingOwed! > 0) {
+        parts.add('owes ${Formatters.money(t.billingOwed!)}');
+      }
+      if (t.billingExtensionUntil != null) {
+        parts.add('extended to ${Formatters.date(t.billingExtensionUntil!)}');
+      }
+      return parts.join(' · ');
+    }
     final mode = t.billingMode == 'TRIAL' ? 'Trial' : 'Subscription';
     final parts = <String>[mode];
     if (t.billingExpiresAt != null) {
@@ -178,6 +193,14 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
                   accent: stats.needsAttention > 0
                       ? AppColors.danger
                       : AppColors.charcoal500),
+              // Stores working on credit — and the money that has not come in.
+              if (stats.onExtension > 0)
+                ConsoleStat(
+                    label: 'On extension',
+                    value: stats.owedOnExtension > 0
+                        ? '${stats.onExtension} · ${Formatters.money(stats.owedOnExtension)}'
+                        : '${stats.onExtension}',
+                    accent: AppColors.warning),
               ConsoleStat(
                   label: 'Monthly value',
                   value: Formatters.money(stats.monthlyValue),

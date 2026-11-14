@@ -14,6 +14,78 @@ int _int(dynamic v, int fallback) {
   return int.tryParse(v?.toString() ?? '') ?? fallback;
 }
 
+const _months = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/// "15 Dec" — the day an extension runs to, as the banner says it. Billing
+/// dates are UTC days (Ghana is UTC), so read them as UTC.
+String _shortDay(DateTime d) {
+  final u = d.toUtc();
+  return '${u.day} ${_months[u.month - 1]}';
+}
+
+/// More time to pay, agreed by platform staff (an extension ON CREDIT). The
+/// store keeps working until [until] but has NOT paid: [owedFrom] is when the
+/// unpaid time began. [note], [grantedAt] and [grantedBy] reach the console
+/// only — the store's own page never receives them.
+class SubscriptionExtension {
+  SubscriptionExtension({
+    required this.until,
+    required this.owedFrom,
+    required this.active,
+    this.note,
+    this.grantedAt,
+    this.grantedBy,
+  });
+
+  final DateTime until;
+  final DateTime owedFrom;
+
+  /// Still holding the block off (false once it has run out).
+  final bool active;
+  final String? note;
+  final DateTime? grantedAt;
+  final String? grantedBy;
+
+  static SubscriptionExtension? fromJson(dynamic j) {
+    if (j is! Map<String, dynamic>) return null;
+    final until = _date(j['until']);
+    final owedFrom = _date(j['owedFrom']);
+    if (until == null || owedFrom == null) return null;
+    return SubscriptionExtension(
+      until: until,
+      owedFrom: owedFrom,
+      active: j['active'] == true,
+      note: j['note']?.toString(),
+      grantedAt: _date(j['grantedAt']),
+      grantedBy: j['grantedBy']?.toString(),
+    );
+  }
+}
+
+/// What a store on an extension owes right now: whole months from [since] to
+/// past today, at its monthly price ([amount] is null when no price is set).
+class SubscriptionOwing {
+  SubscriptionOwing({required this.since, required this.months, this.amount});
+
+  final DateTime since;
+  final int months;
+  final double? amount;
+
+  static SubscriptionOwing? fromJson(dynamic j) {
+    if (j is! Map<String, dynamic>) return null;
+    final since = _date(j['since']);
+    if (since == null) return null;
+    return SubscriptionOwing(
+      since: since,
+      months: _int(j['months'], 1),
+      amount: j['amount'] == null ? null : _double(j['amount']),
+    );
+  }
+}
+
 /// The whole `GET /api/subscription` payload: entitlement status + dates, the
 /// SYSTEM_ADMIN-configured warn/grace enforcement state, renewal prices, and
 /// the payment history. The derived flags (warningActive/inGrace/blocked) are
@@ -42,12 +114,17 @@ class SubscriptionSummary {
     required this.inGrace,
     required this.blocked,
     required this.minMonths,
+    int? renewMonths,
     this.monthlyPrice,
     this.minTermPrice,
+    double? renewPrice,
+    this.extension,
+    this.owing,
     required this.canPay,
     required this.testMode,
     required this.payments,
-  });
+  })  : renewMonths = renewMonths ?? minMonths,
+        renewPrice = renewPrice ?? minTermPrice;
 
   /// Tenant status enum string (TRIAL | ACTIVE | ...).
   final String status;
@@ -102,6 +179,21 @@ class SubscriptionSummary {
   /// What the tenant actually pays to renew = monthly × minMonths, in GHS.
   final double? minTermPrice;
 
+  /// What the store's own checkout buys and charges RIGHT NOW: the minimum
+  /// term, or — on an extension that already owes more — enough months to
+  /// clear it. Falls back to the minimum term against an older server.
+  final int renewMonths;
+  final double? renewPrice;
+
+  /// More time to pay, agreed by staff. Null when there is none.
+  final SubscriptionExtension? extension;
+
+  /// What is owed while on an extension; null when nothing is owed yet.
+  final SubscriptionOwing? owing;
+
+  /// An extension is holding the block off right now.
+  bool get onExtension => extension?.active == true;
+
   /// Gateway ready + a monthly price configured.
   final bool canPay;
 
@@ -116,7 +208,17 @@ class SubscriptionSummary {
   bool get needsAttention => warningActive || inGrace || blocked;
 
   /// Banner text: the admin-configured message when set, else a phase default.
+  ///
+  /// One exception: while the store is on an extension and past its paid-up
+  /// date, the extension's own message wins. It is the more specific, more
+  /// recent decision, and a generic warn message configured months ago must
+  /// not hide "you have not paid".
   String get bannerMessage {
+    if (onExtension && inGrace) {
+      final until = graceEndsAt ?? extension!.until;
+      return 'Payment outstanding — your access has been extended to '
+          '${_shortDay(until)}. Pay now to keep it.';
+    }
     final custom = warnMessage?.trim();
     if (custom != null && custom.isNotEmpty) return custom;
     if (blocked) {
@@ -156,8 +258,13 @@ class SubscriptionSummary {
       inGrace: j['inGrace'] == true,
       blocked: j['blocked'] == true,
       minMonths: _int(j['minMonths'], 1),
+      renewMonths:
+          j['renewMonths'] == null ? null : _int(j['renewMonths'], 1),
       monthlyPrice: prices['monthly'] == null ? null : _double(prices['monthly']),
       minTermPrice: prices['minTerm'] == null ? null : _double(prices['minTerm']),
+      renewPrice: prices['renew'] == null ? null : _double(prices['renew']),
+      extension: SubscriptionExtension.fromJson(j['extension']),
+      owing: SubscriptionOwing.fromJson(j['owing']),
       canPay: j['canPay'] == true,
       testMode: j['testMode'] == true,
       payments: ((j['payments'] as List?) ?? const [])

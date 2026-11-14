@@ -260,7 +260,9 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
   Widget _statusCard(SubscriptionSummary s) {
     final (tone, label) = s.blocked
         ? (StatusTone.danger, 'Paused')
-        : s.inGrace
+        : s.onExtension && s.inGrace
+            ? (StatusTone.danger, 'Payment outstanding')
+            : s.inGrace
             ? (StatusTone.danger, 'Expired — grace period')
             : s.warningActive
                 ? (StatusTone.brand, s.isTrial ? 'Trial ending' : 'Renewal due')
@@ -325,6 +327,21 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
                   ? '${s.daysLeft}'
                   : '${-s.daysLeft!} day${s.daysLeft == -1 ? '' : 's'} ago',
             ),
+          // An extension on credit: access continues, but it is not paid for.
+          if (s.onExtension) ...[
+            const Divider(height: 20),
+            _row('Extended until', _fmtDate(s.graceEndsAt ?? s.extension!.until)),
+            if (s.owing != null) ...[
+              _row('Unpaid since', _fmtDate(s.owing!.since)),
+              _row(
+                'Amount due',
+                s.owing!.amount != null
+                    ? '${_money(s.owing!.amount!)} '
+                        '(${s.owing!.months} month${s.owing!.months == 1 ? '' : 's'})'
+                    : '${s.owing!.months} month${s.owing!.months == 1 ? '' : 's'}',
+              ),
+            ],
+          ],
         ],
       ),
     );
@@ -357,16 +374,24 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
         ),
       );
     }
-    final verb = s.isTrial ? 'Subscribe' : 'Extend';
-    final term = '${s.minMonths} month${s.minMonths == 1 ? '' : 's'}';
-    final price = s.minTermPrice ?? s.monthlyPrice;
+    // On an extension that already owes, pay what clears it — the server
+    // charges exactly this (`renewMonths`); otherwise the minimum term.
+    final owes = s.onExtension && s.owing != null;
+    final verb = owes ? 'Pay' : (s.isTrial ? 'Subscribe' : 'Extend');
+    final term = '${s.renewMonths} month${s.renewMonths == 1 ? '' : 's'}';
+    final price = s.renewPrice ?? s.minTermPrice ?? s.monthlyPrice;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Payments go through GoFoodBase\'s secure Paystack checkout and '
-            'extend your access immediately.',
+            owes
+                ? 'This pays for your subscription from '
+                    '${_fmtDate(s.owing!.since)}, the time you have used since '
+                    'it ended, and clears the outstanding payment. Payments go '
+                    'through GoFoodBase\'s secure Paystack checkout.'
+                : 'Payments go through GoFoodBase\'s secure Paystack checkout and '
+                    'extend your access immediately.',
             style: const TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
           ),
           const SizedBox(height: 12),
