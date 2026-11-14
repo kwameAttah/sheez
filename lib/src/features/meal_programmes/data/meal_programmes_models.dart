@@ -392,3 +392,22 @@ int? mpParseMoney(String raw) {
   if (v == null || v < 0) return null;
   return (v * 100).round();
 }
+
+/// A member's balance, in pesewas.
+class MpStatement {
+  const MpStatement({this.advanceCents = 0, this.arrearsCents = 0, this.lastServedDate, this.hasOpeningBalance = false});
+  final int advanceCents;
+  final int arrearsCents;
+  final String? lastServedDate;
+  final bool hasOpeningBalance;
+
+  factory MpStatement.fromJson(Map<String, dynamic> j) {
+    final b = j['balance'] is Map ? j['balance'] as Map : const {};
+    return MpStatement(
+      advanceCents: _i(b['advanceCents']),
+      arrearsCents: _i(b['arrearsCents']),
+      lastServedDate: j['lastServedDate'] as String?,
+      hasOpeningBalance: j['hasOpeningBalance'] == true,
+    );
+  }
+}

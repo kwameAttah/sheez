@@ -94,6 +94,15 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
+        if (p.isLive) ...[
+          FilledButton.icon(
+            key: const Key('mp-open-serving'),
+            onPressed: () => context.go('/meal-serving/${p.id}'),
+            icon: const Icon(Icons.restaurant_outlined, size: 18),
+            label: const Text('Serve'),
+          ),
+          const SizedBox(width: 8),
+        ],
         mpStatusChip(p.status),
       ],
     );
@@ -825,8 +834,8 @@ class _MemberDialogState extends ConsumerState<_MemberDialog> {
           ],
         ),
       );
+      // The controller is not disposed here: the dialog is still animating out.
       reason = c.text.trim();
-      c.dispose();
       if (ok != true) return;
     }
     setState(() => _saving = true);
@@ -928,6 +937,7 @@ class _MemberDialogState extends ConsumerState<_MemberDialog> {
                 const SizedBox(height: 12),
                 Text(_error!, style: const TextStyle(color: AppColors.danger)),
               ],
+              if (!isNew && p.guardianPays) _MemberBalance(memberId: _m!.id),
               if (!isNew) ...[
                 const SizedBox(height: 16),
                 TextButton.icon(
@@ -949,6 +959,122 @@ class _MemberDialogState extends ConsumerState<_MemberDialog> {
           child: Text(_saving ? 'Saving…' : 'Save'),
         ),
       ],
+    );
+  }
+}
+
+/// A member's money: what they have paid ahead and what they owe, with the way
+/// to record what they brought in on day one.
+class _MemberBalance extends ConsumerWidget {
+  const _MemberBalance({required this.memberId});
+  final String memberId;
+
+  Future<void> _opening(BuildContext context, WidgetRef ref) async {
+    final advance = TextEditingController();
+    final owed = TextEditingController();
+    final reason = TextEditingController();
+    String? error;
+    final body = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (_, setState) => AlertDialog(
+          title: const Text('Opening balance'),
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'What this member brings in from before the system: money already paid, or meals already owed. '
+                  'It can be recorded once. Later payments are recorded as payments.',
+                  style: TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('mp-opening-advance'),
+                  controller: advance,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Already paid (GH₵)'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: owed,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Already owed (GH₵)'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('mp-opening-reason'),
+                  controller: reason,
+                  decoration: const InputDecoration(labelText: 'Where this comes from (required)'),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(error!, style: const TextStyle(color: AppColors.danger)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            FilledButton(
+              key: const Key('mp-opening-save'),
+              onPressed: () {
+                final a = advance.text.trim().isEmpty ? 0 : mpParseMoney(advance.text);
+                final o = owed.text.trim().isEmpty ? 0 : mpParseMoney(owed.text);
+                if (a == null || o == null) {
+                  setState(() => error = 'Enter amounts as numbers');
+                } else if (a == 0 && o == 0) {
+                  setState(() => error = 'Enter an amount');
+                } else if (reason.text.trim().length < 3) {
+                  setState(() => error = 'Say where this comes from');
+                } else {
+                  Navigator.pop(dialogContext, {'advanceCents': a, 'arrearsCents': o, 'reason': reason.text.trim()});
+                }
+              },
+              child: const Text('Record'),
+            ),
+          ],
+        ),
+      ),
+    );
+    // Controllers are not disposed here: the dialog is still animating out.
+    if (body == null) return;
+    try {
+      await ref.read(mealProgrammesRepositoryProvider).setOpeningBalance(memberId, body);
+      ref.invalidate(mpMemberStatementProvider(memberId));
+    } catch (e) {
+      if (context.mounted) mpShowError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final st = ref.watch(mpMemberStatementProvider(memberId));
+    final canManage = ref.watch(permissionsProvider).can('meal_programmes.manage');
+    final data = st.valueOrNull;
+    if (data == null) return const SizedBox.shrink();
+    return Container(
+      key: const Key('mp-member-balance'),
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: AppColors.cream100, borderRadius: BorderRadius.circular(8)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Paid ahead: ${mpMoney(data.advanceCents)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text('Owes: ${mpMoney(data.arrearsCents)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+          if (data.lastServedDate != null)
+            Text('Last meal: ${data.lastServedDate}', style: const TextStyle(fontSize: 13, color: AppColors.charcoal600)),
+          if (canManage && !data.hasOpeningBalance)
+            TextButton(
+              key: const Key('mp-opening-balance'),
+              onPressed: () => _opening(context, ref),
+              child: const Text('Record an opening balance'),
+            ),
+        ],
+      ),
     );
   }
 }

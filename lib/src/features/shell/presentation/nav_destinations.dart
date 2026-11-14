@@ -190,6 +190,15 @@ const _mealProgrammes = NavDestination(
   selectedIcon: Icons.school_rounded,
   permission: 'meal_programmes.view',
 );
+// The serving line. Its own item and its own permission, so the person handing
+// out meals sees the serving list and nothing else of Meal programmes.
+const _mealServing = NavDestination(
+  label: 'Serve meals',
+  path: '/meal-serving',
+  icon: Icons.restaurant_outlined,
+  selectedIcon: Icons.restaurant_rounded,
+  permission: 'meal_programmes.serve',
+);
 const _gifts = NavDestination(
   label: 'Gift packages',
   path: '/gifts',
@@ -699,6 +708,7 @@ const navGroups = <NavGroup>[
       _sms,
       _whatsappInbox,
       _mealProgrammes,
+      _mealServing,
       _gifts,
       _feedback,
       _publicLinks,
@@ -761,7 +771,7 @@ const kWhatsappInboxPaths = <String>{'/whatsapp'};
 
 /// Paths of the opt-in Meal programmes module (`meal_programmes` platform
 /// feature, OFF by default). Same gating as the WhatsApp inbox above.
-const kMealProgrammesPaths = <String>{'/meal-programmes'};
+const kMealProgrammesPaths = <String>{'/meal-programmes', '/meal-serving'};
 
 /// Paths of the opt-in Finance accounting module (`finance_accounting`
 /// platform feature, OFF by default). Hidden from the nav until the server says

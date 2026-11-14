@@ -59,6 +59,14 @@ class MealProgrammesRepository {
         parse: (_) {},
       );
 
+  Future<MpStatement> statement(String memberId) => _api.get<MpStatement>(
+        '$_base/members/$memberId/statement',
+        parse: (d) => MpStatement.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<void> setOpeningBalance(String memberId, Map<String, dynamic> body) =>
+      _api.post<void>('$_base/members/$memberId/opening-balance', body: body, parse: (_) {});
+
   Future<Uint8List> template({required bool school}) =>
       _api.getBytes('$_base/import/template', query: {'type': school ? 'SCHOOL' : 'COMPANY'});
 
@@ -143,3 +151,7 @@ final mpMembersProvider = FutureProvider.autoDispose.family<MpMemberList, String
         status: f.showInactive ? null : 'ACTIVE',
       );
 });
+
+final mpMemberStatementProvider = FutureProvider.autoDispose.family<MpStatement, String>(
+  (ref, memberId) => ref.watch(mealProgrammesRepositoryProvider).statement(memberId),
+);
