@@ -506,7 +506,7 @@ class _OrderTicket extends ConsumerWidget {
                       style: AppTypography.mono(
                           size: 14, weight: FontWeight.w700, color: accent)),
                 ),
-                Text(order.orderType.label,
+                Text(order.isProgramme ? 'Meal programme' : order.orderType.label,
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -578,7 +578,9 @@ class _OrderTicket extends ConsumerWidget {
               child: FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: accent),
                 onPressed: () => _advance(context, ref, next),
-                child: Text(_actionLabel(next)),
+                child: Text(order.isProgramme && next == KitchenStatus.served
+                    ? 'Done for today'
+                    : _actionLabel(next)),
               ),
             ),
         ],
@@ -661,7 +663,9 @@ class _OrderTicket extends ConsumerWidget {
   Future<void> _advance(
       BuildContext context, WidgetRef ref, KitchenStatus next) async {
     try {
-      await ref.read(kdsRepositoryProvider).setStatus(order.id, next);
+      await ref
+          .read(kdsRepositoryProvider)
+          .setStatus(order.id, next, source: order.source);
       await ref.read(kdsOrdersProvider.notifier).refresh();
       ref.invalidate(kdsStatsProvider);
     } on ApiException catch (e) {
@@ -677,8 +681,10 @@ class _OrderTicket extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Clear ticket?'),
-        content: const Text(
-            'Remove this ticket from the board? It will still appear in History.'),
+        content: Text(order.isProgramme
+            ? 'Remove this meal programme from the board for today? '
+                'Serving meals is not affected.'
+            : 'Remove this ticket from the board? It will still appear in History.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),

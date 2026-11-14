@@ -65,7 +65,11 @@ class KdsOrder {
   });
 
   final String id;
-  final String source; // 'pos' | 'online'
+  final String source; // 'pos' | 'online' | 'programme'
+
+  /// A meal programme's cook-for count for the day: a forecast, not a sale and
+  /// not an order. Nobody is charged until a meal is handed over.
+  bool get isProgramme => source == 'programme';
   final String orderNumber;
   final OrderType orderType;
   final KitchenStatus kitchenStatus;
