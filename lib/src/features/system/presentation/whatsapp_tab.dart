@@ -312,7 +312,10 @@ class _InstanceCardState extends ConsumerState<_InstanceCard> {
             style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
           ),
           const SizedBox(height: 12),
-          Row(
+          // A Wrap, not a Row: three buttons do not fit one line on a phone.
+          Wrap(
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (!b.provisioned)
                 FilledButton.icon(
@@ -333,6 +336,22 @@ class _InstanceCardState extends ConsumerState<_InstanceCard> {
                           }, 'Status refreshed'),
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                   label: const Text('Refresh status'),
+                ),
+                const SizedBox(width: 10),
+                // Needed once per store before the WhatsApp inbox receives
+                // anything: moves the instance onto the secret webhook address.
+                Tooltip(
+                  message: 'Send this number\'s incoming messages to the WhatsApp inbox',
+                  child: OutlinedButton.icon(
+                    key: const Key('wa-register-webhook'),
+                    onPressed: _busy
+                        ? null
+                        : () => _run(() async {
+                              await repo.registerWhatsappWebhook();
+                            }, 'Incoming messages connected'),
+                    icon: const Icon(Icons.call_received_rounded, size: 18),
+                    label: const Text('Connect incoming'),
+                  ),
                 ),
                 const SizedBox(width: 10),
                 if (b.connected)

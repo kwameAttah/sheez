@@ -210,6 +210,12 @@ class SmsRepository {
     return smsConfig();
   }
 
+  /// Points this store's WhatsApp number at the secure address that receives
+  /// incoming messages (SYSTEM_ADMIN only). Needed once per store before the
+  /// WhatsApp inbox shows anything.
+  Future<void> registerWhatsappWebhook() =>
+      _api.post<void>('/sms/config/whatsapp/webhook', parse: (_) {});
+
   /// The pairing QR (data-URI/base64) for the owner to scan, and whether the
   /// number is already connected.
   Future<WhatsappQr> whatsappQr() => _api.get<WhatsappQr>(

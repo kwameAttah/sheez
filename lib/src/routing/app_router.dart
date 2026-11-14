@@ -63,6 +63,7 @@ import '../features/reports/presentation/shift_report_page.dart';
 import '../features/reports/presentation/stock_report_page.dart';
 import '../features/roles/presentation/roles_page.dart';
 import '../features/sms/presentation/sms_page.dart';
+import '../features/whatsapp_inbox/presentation/whatsapp_inbox_page.dart';
 import '../features/sms/presentation/campaign_report_page.dart';
 import '../features/users/presentation/users_page.dart';
 import '../features/abandoned_checkouts/presentation/abandoned_checkouts_page.dart';
@@ -582,6 +583,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/users',
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: UsersPage())),
+          // WhatsApp inbox (`whatsapp_inbox`, OFF by default).
+          GoRoute(
+              path: '/whatsapp',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: _WhatsappInboxGate(WhatsappInboxPage()))),
+          GoRoute(
+              path: '/whatsapp/:chatId',
+              pageBuilder: (_, state) => NoTransitionPage(
+                  child: _WhatsappInboxGate(WhatsappInboxPage(
+                      chatId: state.pathParameters['chatId'])))),
           GoRoute(
               path: '/sms',
               pageBuilder: (_, __) => const NoTransitionPage(
@@ -758,6 +769,22 @@ class _AccountingGate extends StatelessWidget {
         defaultOn: false,
         title: 'Accounting',
         icon: Icons.menu_book_outlined,
+        child: child,
+      );
+}
+
+/// Deep-link guard for the WhatsApp inbox: a store without the
+/// `whatsapp_inbox` platform feature sees "isn't enabled", never the screen.
+class _WhatsappInboxGate extends StatelessWidget {
+  const _WhatsappInboxGate(this.child);
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => FeatureModuleGate(
+        flagKey: 'whatsapp_inbox',
+        defaultOn: false,
+        title: 'WhatsApp inbox',
+        icon: Icons.forum_outlined,
         child: child,
       );
 }

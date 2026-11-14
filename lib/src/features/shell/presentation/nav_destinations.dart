@@ -172,6 +172,15 @@ const _sms = NavDestination(
   selectedIcon: Icons.sms_rounded,
   permission: 'messaging.manage',
 );
+// WhatsApp inbox (`whatsapp_inbox` platform feature, OFF by default). Hidden
+// by [kWhatsappInboxPaths] until the store has it, and by its permission after.
+const _whatsappInbox = NavDestination(
+  label: 'WhatsApp inbox',
+  path: '/whatsapp',
+  icon: Icons.forum_outlined,
+  selectedIcon: Icons.forum_rounded,
+  permission: 'whatsapp_inbox.view',
+);
 const _gifts = NavDestination(
   label: 'Gift packages',
   path: '/gifts',
@@ -679,6 +688,7 @@ const navGroups = <NavGroup>[
       _customers,
       _coupons,
       _sms,
+      _whatsappInbox,
       _gifts,
       _feedback,
       _publicLinks,
@@ -732,6 +742,12 @@ const kFinanceModulePaths = <String>{
   '/budgets',
   '/vendors',
 };
+
+/// Paths of the opt-in WhatsApp inbox (`whatsapp_inbox` platform feature, OFF
+/// by default). Hidden from the nav until the server says the store has it;
+/// `FeatureModuleGate(defaultOn: false)` covers deep links and every
+/// `/api/whatsapp-inbox` route 403s without it regardless.
+const kWhatsappInboxPaths = <String>{'/whatsapp'};
 
 /// Paths of the opt-in Finance accounting module (`finance_accounting`
 /// platform feature, OFF by default). Hidden from the nav until the server says

@@ -82,6 +82,19 @@ final financeAccountingEntitledProvider = Provider<bool>((ref) {
       );
 });
 
+/// Whether this tenant has the WhatsApp inbox (the shop's own WhatsApp number,
+/// read and answered inside the app). Mirrors the server `whatsapp_inbox`
+/// platform feature — OFF by default, switched on per store in the System
+/// console. Defaults to `false` while flags load / on failure, so the inbox
+/// stays hidden until entitlement is known; the server 403s every
+/// `/api/whatsapp-inbox` route regardless.
+final whatsappInboxEntitledProvider = Provider<bool>((ref) {
+  return ref.watch(featureFlagsProvider).maybeWhen(
+        data: (flags) => flags['whatsapp_inbox'] ?? false,
+        orElse: () => false,
+      );
+});
+
 /// Whether this tenant is entitled to Custom Domains (white-label — running the
 /// whole app on the tenant's own host). Mirrors the server `custom_domain`
 /// platform feature (the same key `domainService` gates provisioning on).
