@@ -95,7 +95,7 @@ Future<void> _size(WidgetTester t, double w) async {
   addTearDown(t.view.resetDevicePixelRatio);
 }
 
-Widget _serving(_FakeServing repo, MemoryServeQueueStore store, CheckInMethod method) => ProviderScope(
+Widget _serving(_FakeServing repo, MemoryServeQueueStore store, CheckInMethod method, {bool motion = false}) => ProviderScope(
       overrides: [
         permissionsProvider.overrideWithValue(const Permissions(isAdmin: false, keys: {'meal_programmes.serve'})),
         mealServingRepositoryProvider.overrideWithValue(repo),
@@ -104,7 +104,12 @@ Widget _serving(_FakeServing repo, MemoryServeQueueStore store, CheckInMethod me
         mpProgrammeProvider('p1').overrideWith((ref) async => MpProgramme.fromJson(_programme())),
         serveRegisterProvider('p1|$_date|s1').overrideWith((ref) async => _register()),
       ],
-      child: MaterialApp(home: ServingPage(programmeId: 'p1', now: _now)),
+      child: MaterialApp(
+        // The card station's rings never stop while it listens, so the tests
+        // run with reduced motion unless they are about the rings.
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: !motion), child: child!),
+        home: ServingPage(programmeId: 'p1', now: _now),
+      ),
     );
 
 Widget _settings(_FakeCheckIn repo, {required Set<String> keys}) => ProviderScope(
@@ -238,12 +243,6 @@ void main() {
       }
     });
 
-    testWidgets('a card store has no viewfinder', (t) async {
-      await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.card));
-      await t.pumpAndSettle();
-      expect(find.byKey(const Key('serve-qr-station')), findsNothing);
-      expect(find.byKey(const Key('serve-scan')), findsOneWidget);
-    });
 
     for (final width in [360.0, 1024.0]) {
       testWidgets('on a day not served it stays on screen, switched off ($width px)', (t) async {
@@ -268,6 +267,71 @@ void main() {
         expect(t.takeException(), isNull);
       });
     }
+  });
+
+  group('the card tap station', () {
+    testWidgets('is its own station, not the QR viewfinder', (t) async {
+      await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.card));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-card-station')), findsOneWidget);
+      expect(find.byKey(const Key('serve-qr-station')), findsNothing);
+      expect(find.text('Waiting for a card'), findsOneWidget);
+    });
+
+    testWidgets('says when the reader would not be heard, and one touch starts it again', (t) async {
+      await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.card));
+      await t.pumpAndSettle();
+      // Someone uses the name search: the reader now types into the search.
+      await t.tap(find.byKey(const Key('serve-more')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('serve-search')));
+      await t.pumpAndSettle();
+      expect(find.text('Reader paused'), findsOneWidget);
+      await t.tap(find.byKey(const Key('serve-card-panel')));
+      await t.pumpAndSettle();
+      expect(find.text('Waiting for a card'), findsOneWidget);
+    });
+
+    testWidgets('a tap answers inside the panel, and the rings keep going', (t) async {
+      final repo = _FakeServing();
+      await t.pumpWidget(_serving(repo, MemoryServeQueueStore(), CheckInMethod.card, motion: true));
+      // The rings never settle: pump by hand.
+      for (var i = 0; i < 5; i++) {
+        await t.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.text('Waiting for a card'), findsOneWidget);
+      await t.enterText(find.byKey(const Key('serve-scan')), '0049 2231');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      final tick = find.descendant(of: find.byKey(const Key('serve-card-panel')), matching: find.byIcon(Icons.check_rounded));
+      expect(tick, findsOneWidget);
+      await t.pump(const Duration(milliseconds: 1200));
+      await t.pump(const Duration(milliseconds: 200));
+      expect(tick, findsNothing);
+      expect(repo.served, ['ama']);
+      expect(find.text('Served: Ama Owusu · Class 4'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('on a day not served it stays on screen, switched off', (t) async {
+      await _size(t, 360);
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          permissionsProvider.overrideWithValue(const Permissions(isAdmin: false, keys: {'meal_programmes.serve'})),
+          mealServingRepositoryProvider.overrideWithValue(_FakeServing()),
+          serveQueueStoreProvider.overrideWithValue(MemoryServeQueueStore()),
+          mealCheckInRepositoryProvider.overrideWithValue(_FakeCheckIn()..current = CheckInMethod.card),
+          mpProgrammeProvider('p1').overrideWith((ref) async => MpProgramme.fromJson(_programme())),
+          serveRegisterProvider.overrideWith((ref, key) async => _register()),
+        ],
+        child: MaterialApp(home: ServingPage(programmeId: 'p1', now: DateTime.utc(2027, 1, 17, 12))),
+      ));
+      await t.pumpAndSettle();
+      expect(find.text('Card reader is off'), findsOneWidget);
+      expect(find.byKey(const Key('serve-scan')), findsNothing);
+      expect(t.takeException(), isNull);
+    });
   });
 
   group('photo check', () {

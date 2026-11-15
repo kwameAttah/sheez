@@ -11,6 +11,7 @@ import '../data/meal_checkin.dart';
 import '../data/meal_programmes_models.dart';
 import '../data/meal_programmes_repository.dart';
 import '../data/meal_serving.dart';
+import 'card_tap_station.dart';
 import 'check_in_pages.dart';
 import 'meal_programmes_page.dart';
 import 'programme_page.dart';
@@ -371,7 +372,6 @@ class _ServingPageState extends ConsumerState<ServingPage> {
     // stay, greyed, so the list looks the same every day, and nobody taps and
     // is refused one person at a time.
     final issue = servingDayIssue(p, _date, today: today);
-    final serveNow = canServe && issue == null;
 
     return Align(
       alignment: Alignment.topCenter,
@@ -427,13 +427,18 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                     onCameraCode: (c) => _scanned(c, p, register, slotId, waiting, fromCamera: true),
                   ),
                 ),
-              if (method == CheckInMethod.card && serveNow)
-                _ScanBar(
-                  controller: _scanCtl,
-                  focusNode: _scanFocus,
-                  card: true,
-                  last: _lastScan,
-                  onCode: (c) => _scanned(c, p, register, slotId, waiting),
+              // Card: the tap station, which shows whether the reader is
+              // being listened to.
+              if (method == CheckInMethod.card && canServe)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: CardTapStation(
+                    controller: _scanCtl,
+                    focusNode: _scanFocus,
+                    last: _lastScan,
+                    offReason: issue == null ? null : 'This day cannot be served, so no card is read.',
+                    onCode: (c) => _scanned(c, p, register, slotId, waiting),
+                  ),
                 ),
               if (method == CheckInMethod.terminal)
                 Padding(
@@ -1331,76 +1336,4 @@ class _Standing extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color));
-}
-
-/// Where a card tap lands: the reader types the number and presses Enter.
-/// (QR codes have their own station, `QrScanStation`.)
-class _ScanBar extends StatelessWidget {
-  const _ScanBar({
-    required this.controller,
-    required this.focusNode,
-    required this.card,
-    required this.last,
-    required this.onCode,
-  });
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final bool card;
-  final ScanOutcome? last;
-  final ValueChanged<String> onCode;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = last;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('serve-scan'),
-                  controller: controller,
-                  focusNode: focusNode,
-                  autofocus: true,
-                  textInputAction: TextInputAction.done,
-                  decoration: InputDecoration(
-                    hintText: card ? 'Tap a card on the reader' : 'Scan a code',
-                    prefixIcon: Icon(card ? Icons.credit_card_rounded : Icons.qr_code_scanner_rounded),
-                    isDense: true,
-                  ),
-                  onSubmitted: onCode,
-                ),
-              ),
-            ],
-          ),
-          if (l != null)
-            Container(
-              key: const Key('serve-scan-result'),
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: l.ok ? AppColors.sage100 : const Color(0xFFF8E3E3),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(l.ok ? Icons.check_circle_rounded : Icons.error_outline_rounded, color: l.ok ? AppColors.sage700 : AppColors.danger),
-                  const SizedBox(width: 10),
-                  // Said in words, never by colour alone.
-                  Expanded(
-                    child: Text(
-                      l.ok ? 'Served: ${l.text}' : l.text,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }

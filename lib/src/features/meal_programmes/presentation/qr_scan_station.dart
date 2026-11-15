@@ -123,7 +123,7 @@ class _QrScanStationState extends State<QrScanStation> with TickerProviderStateM
         builder: (context, box) {
           final wide = box.maxWidth >= 520;
           final size = wide ? 168.0 : 112.0;
-          final result = last == null ? null : _Result(outcome: last);
+          final result = last == null ? null : ScanResultCard(outcome: last);
           final field = _off
               ? null
               : TextField(
@@ -285,8 +285,8 @@ class _QrScanStationState extends State<QrScanStation> with TickerProviderStateM
 }
 
 /// The last answer, in words, with the person's photo when there is one.
-class _Result extends StatelessWidget {
-  const _Result({required this.outcome});
+class ScanResultCard extends StatelessWidget {
+  const ScanResultCard({super.key, required this.outcome});
   final ScanOutcome outcome;
 
   @override
