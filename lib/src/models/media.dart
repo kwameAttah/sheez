@@ -58,3 +58,41 @@ class Media {
     );
   }
 }
+
+/// One place a picture is shown, from `GET /media/usage`. Deleting the picture
+/// takes it off every one of these (products, gift packages and logos are
+/// cleared by the server; the Showcase banner and menu tiles are left pointing
+/// at a file that is gone). [kind] is one of PRODUCT, GIFT_PACKAGE,
+/// BRANCH_LOGO, STORE_LOGO, STOREFRONT_BACKGROUND, SHOWCASE_BANNER, MENU_TILE.
+class MediaUsagePlace {
+  const MediaUsagePlace({required this.kind, required this.name, this.id});
+
+  final String kind;
+  final String? id;
+  final String name;
+
+  factory MediaUsagePlace.fromJson(Map<String, dynamic> json) => MediaUsagePlace(
+        kind: (json['kind'] ?? '').toString(),
+        id: asStringOrNull(json['id']),
+        name: (json['name'] ?? '').toString(),
+      );
+
+  /// Same place reached through two pictures (e.g. two selected copies used
+  /// by one product) is listed once.
+  String get key => '$kind|${id ?? name}';
+}
+
+/// Decode the `data` of `GET /media/usage`: `{ mediaId: [place, …] }`.
+Map<String, List<MediaUsagePlace>> parseMediaUsage(dynamic data) {
+  final out = <String, List<MediaUsagePlace>>{};
+  if (data is! Map) return out;
+  data.forEach((id, places) {
+    out[id.toString()] = places is List
+        ? places
+            .whereType<Map>()
+            .map((p) => MediaUsagePlace.fromJson(p.cast<String, dynamic>()))
+            .toList()
+        : const <MediaUsagePlace>[];
+  });
+  return out;
+}

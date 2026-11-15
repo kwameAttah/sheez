@@ -57,6 +57,24 @@ class MediaRepository {
   }
 
   Future<void> deleteMedia(String id) => _api.delete('/media/$id');
+
+  /// Where each picture is shown, keyed by media id: products, logos, the
+  /// Showcase banner, online menu tiles. Read before a delete so the confirm
+  /// can say what the delete will take the picture off. Chunked to the
+  /// server's 100-id cap so a large selection still gets one answer.
+  Future<Map<String, List<MediaUsagePlace>>> usage(List<String> ids) async {
+    const chunk = 100;
+    final out = <String, List<MediaUsagePlace>>{};
+    for (var i = 0; i < ids.length; i += chunk) {
+      final part = await _api.get<Map<String, List<MediaUsagePlace>>>(
+        '/media/usage',
+        query: {'ids': ids.skip(i).take(chunk).join(',')},
+        parse: parseMediaUsage,
+      );
+      out.addAll(part);
+    }
+    return out;
+  }
 }
 
 final mediaRepositoryProvider = Provider<MediaRepository>(

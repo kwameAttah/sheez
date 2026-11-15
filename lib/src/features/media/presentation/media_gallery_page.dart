@@ -13,6 +13,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../models/media.dart';
 import '../../roles/data/roles_repository.dart';
 import '../data/media_repository.dart';
+import 'media_delete_confirm.dart';
 
 class MediaGalleryPage extends ConsumerStatefulWidget {
   const MediaGalleryPage({super.key});
@@ -113,38 +114,25 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
         }
       });
 
-  /// Confirm, then delete every selected media. Each delete removes the file
-  /// from Cloud Storage AND the Firestore record server-side (DELETE /media/:id).
+  /// Confirm, then delete the selected media. Each delete removes the file
+  /// from Cloud Storage AND the Firestore record server-side (DELETE /media/:id)
+  /// AND the picture from every product/logo using it, so the confirm checks
+  /// usage first and can offer to delete only the unused ones.
   Future<void> _confirmAndDeleteSelected() async {
     final ids = _selectedIds.toList();
     if (ids.isEmpty) return;
-    final n = ids.length;
-    final noun = n == 1 ? 'image' : 'images';
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Delete $n $noun?'),
-        content: Text(
-          'The selected $noun will be permanently removed from your media '
-          'library and from storage. This can’t be undone.',
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Delete $n'),
-          ),
-        ],
-      ),
+    final toDelete = await confirmMediaDelete(
+      context,
+      ids: ids,
+      loadUsage: ref.read(mediaRepositoryProvider).usage,
     );
-    if (confirmed != true) return;
+    if (toDelete == null || toDelete.isEmpty || !mounted) return;
+    final n = toDelete.length;
+    final kept = ids.length - n;
 
     setState(() => _deleting = true);
-    final failed = await _bulkDelete(ids);
+    final failed = await _bulkDelete(toDelete);
     if (!mounted) return;
     setState(() {
       _deleting = false;
@@ -154,9 +142,10 @@ class _MediaGalleryPageState extends ConsumerState<MediaGalleryPage> {
     ref.invalidate(mediaListProvider);
 
     final deleted = n - failed;
+    final keptNote = kept > 0 ? ' Kept $kept in use.' : '';
     final msg = failed == 0
-        ? 'Deleted $deleted ${deleted == 1 ? 'image' : 'images'}.'
-        : 'Deleted $deleted of $n · $failed could not be deleted.';
+        ? 'Deleted $deleted ${deleted == 1 ? 'image' : 'images'}.$keptNote'
+        : 'Deleted $deleted of $n · $failed could not be deleted.$keptNote';
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(msg)));
   }
@@ -572,22 +561,13 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
   bool _deleting = false;
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete media?'),
-        content: Text('"${widget.media.originalName}" will be removed.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete')),
-        ],
-      ),
+    final toDelete = await confirmMediaDelete(
+      context,
+      ids: [widget.media.id],
+      singleName: widget.media.originalName,
+      loadUsage: ref.read(mediaRepositoryProvider).usage,
     );
-    if (confirmed != true) return;
+    if (toDelete == null || toDelete.isEmpty || !mounted) return;
     setState(() => _deleting = true);
     try {
       await ref.read(mediaRepositoryProvider).deleteMedia(widget.media.id);
