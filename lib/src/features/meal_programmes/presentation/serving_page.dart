@@ -131,6 +131,17 @@ class _ServingPageState extends ConsumerState<ServingPage> {
   /// or as the list. Staff with a long queue may prefer the list.
   bool _cards = true;
 
+  /// The list shows who is still to be served (the default) or who has been.
+  /// A person served leaves the first and appears in the second, where a
+  /// mistake can still be undone.
+  bool _showServed = false;
+
+  /// "member|date|slot" for everyone tapped on this device. Keeps a person out
+  /// of "To serve" between the queue sending their meal and the refreshed list
+  /// showing it, so they never flash back onto the list. A refused meal or an
+  /// undo takes them out of here again.
+  final Set<String> _tapped = {};
+
   // Scanning (QR code or card). The field keeps the focus, because a card
   // reader or a handheld scanner types into whatever is focused.
   final _scanCtl = TextEditingController();
@@ -254,6 +265,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
       await ref
           .read(mealServingRepositoryProvider)
           .reverse(row.servingId!, reason);
+      setState(() => _tapped.removeWhere((k) => k.startsWith('${row.memberId}|$_date|')));
       ref.invalidate(serveRegisterProvider);
     } catch (e) {
       if (mounted) mpShowError(context, e);
@@ -262,6 +274,11 @@ class _ServingPageState extends ConsumerState<ServingPage> {
 
   @override
   Widget build(BuildContext context) {
+    // A refused meal comes back to "To serve" (with its reason on screen).
+    ref.listen<List<ServeEvent>>(serveQueueProvider, (_, next) {
+      final refused = {for (final e in next.where((e) => e.failed)) '${e.memberId}|${e.date}|${e.slotId}'};
+      if (refused.any(_tapped.contains)) setState(() => _tapped.removeAll(refused));
+    });
     final perms = ref.watch(permissionsProvider);
     final canServe = perms.can('meal_programmes.serve');
     final canReverse = perms.can('meal_programmes.manage');
@@ -317,6 +334,10 @@ class _ServingPageState extends ConsumerState<ServingPage> {
     final today = mpIsoDate(widget.now ?? DateTime.now());
     // Until it has loaded (or if it cannot be), the name list: it always works.
     final method = ref.watch(checkInMethodProvider).valueOrNull ?? CheckInMethod.list;
+    // A day the programme does not serve: say so, and offer no Serve at all,
+    // rather than let staff tap and be refused one person at a time.
+    final dayProblem = servingDayProblem(p, _date, today: today);
+    final serveNow = canServe && dayProblem == null;
 
     return Align(
       alignment: Alignment.topCenter,
@@ -372,7 +393,25 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                       ),
               )
             else ...[
-              if (method.scans && canServe)
+              if (dayProblem != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Container(
+                    key: const Key('serve-not-a-day'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: const Color(0xFFFBF1DD), borderRadius: BorderRadius.circular(12)),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.event_busy_outlined, color: Color(0xFF9A6B14)),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(dayProblem, style: const TextStyle(fontWeight: FontWeight.w600))),
+                      ],
+                    ),
+                  ),
+                ),
+              if (method.scans && serveNow)
                 _ScanBar(
                   controller: _scanCtl,
                   focusNode: _scanFocus,
@@ -405,34 +444,15 @@ class _ServingPageState extends ConsumerState<ServingPage> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const Key('serve-search'),
-                        decoration: const InputDecoration(
-                          hintText: 'Find a name',
-                          prefixIcon: Icon(Icons.search_rounded),
-                          isDense: true,
-                        ),
-                        onChanged: (v) =>
-                            setState(() => _search = v.trim().toLowerCase()),
-                      ),
-                    ),
-                    if (method == CheckInMethod.photo) ...[
-                      const SizedBox(width: 8),
-                      SegmentedButton<bool>(
-                        key: const Key('serve-view'),
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(value: true, icon: Icon(Icons.grid_view_rounded), tooltip: 'Cards with photos'),
-                          ButtonSegment(value: false, icon: Icon(Icons.view_list_rounded), tooltip: 'List'),
-                        ],
-                        selected: {_cards},
-                        onSelectionChanged: (v) => setState(() => _cards = v.first),
-                      ),
-                    ],
-                  ],
+                child: TextField(
+                  key: const Key('serve-search'),
+                  decoration: const InputDecoration(
+                    hintText: 'Find a name',
+                    prefixIcon: Icon(Icons.search_rounded),
+                    isDense: true,
+                  ),
+                  onChanged: (v) =>
+                      setState(() => _search = v.trim().toLowerCase()),
                 ),
               ),
               if (register.groups.length > 1)
@@ -459,7 +479,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                   register,
                   slotId,
                   waiting,
-                  canServe: canServe,
+                  canServe: serveNow,
                   canReverse: canReverse,
                 ),
               ),
@@ -479,24 +499,86 @@ class _ServingPageState extends ConsumerState<ServingPage> {
     required bool canReverse,
   }) {
     final method = ref.watch(checkInMethodProvider).valueOrNull ?? CheckInMethod.list;
-    final rows = register.rows
-        .where((r) => _group == null || r.group == _group)
-        .where((r) => _search.isEmpty || r.name.toLowerCase().contains(_search))
-        .toList();
-    if (rows.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(
-          'Nobody matches.',
-          style: TextStyle(color: AppColors.charcoal500),
-        ),
-      );
-    }
     bool queuedFor(ServeRow r) => waiting.any(
           (e) => e.memberId == r.memberId && e.date == _date && e.slotId == slotId,
         );
+    String tapKey(ServeRow r) => '${r.memberId}|$_date|$slotId';
+    bool done(ServeRow r) => r.isServed || queuedFor(r) || _tapped.contains(tapKey(r));
+    // Sent but not yet back in the refreshed list: show it as saved, not as Serve.
+    bool pending(ServeRow r) => !r.isServed && (queuedFor(r) || _tapped.contains(tapKey(r)));
+    final inGroup = register.rows.where((r) => _group == null || r.group == _group).toList();
+    final servedCount = inGroup.where(done).length;
+    final toServeCount = inGroup.length - servedCount;
+    final rows = inGroup
+        .where((r) => _search.isEmpty || r.name.toLowerCase().contains(_search))
+        .where((r) => done(r) == _showServed)
+        .toList();
+    final filters = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          ChoiceChip(
+            key: const Key('serve-filter-todo'),
+            visualDensity: VisualDensity.compact,
+            showCheckmark: false,
+            label: Text('To serve ($toServeCount)'),
+            selected: !_showServed,
+            onSelected: (_) => setState(() => _showServed = false),
+          ),
+          ChoiceChip(
+            key: const Key('serve-filter-served'),
+            visualDensity: VisualDensity.compact,
+            showCheckmark: false,
+            label: Text('Served ($servedCount)'),
+            selected: _showServed,
+            onSelected: (_) => setState(() => _showServed = true),
+          ),
+          if (method == CheckInMethod.photo) ...[
+            const SizedBox(width: 6),
+            ChoiceChip(
+              key: const Key('serve-view-cards'),
+              visualDensity: VisualDensity.compact,
+              showCheckmark: false,
+              label: const Text('Cards'),
+              selected: _cards,
+              onSelected: (_) => setState(() => _cards = true),
+            ),
+            ChoiceChip(
+              key: const Key('serve-view-list'),
+              visualDensity: VisualDensity.compact,
+              showCheckmark: false,
+              label: const Text('List'),
+              selected: !_cards,
+              onSelected: (_) => setState(() => _cards = false),
+            ),
+          ],
+        ],
+      ),
+    );
+    if (rows.isEmpty) {
+      final note = _showServed
+          ? 'Nobody has been served yet.'
+          : toServeCount == 0 && inGroup.isNotEmpty
+              ? 'Everyone has been served.'
+              : 'Nobody matches.';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          filters,
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(note, key: const Key('serve-empty'), style: const TextStyle(color: AppColors.charcoal500)),
+          ),
+        ],
+      );
+    }
     Future<void> serve(ServeRow r) async {
       if (method == CheckInMethod.photo && !await _confirmByPhoto(r)) return;
+      if (!mounted) return;
+      setState(() => _tapped.add(tapKey(r)));
       ref.read(serveQueueProvider.notifier).add(
             programmeId: p.id,
             memberId: r.memberId,
@@ -514,7 +596,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
 
     // Photo check: cards, so the face is the biggest thing on screen.
     if (method == CheckInMethod.photo && _cards) {
-      return RefreshIndicator(
+      return Column(children: [filters, Expanded(child: RefreshIndicator(
         onRefresh: refresh,
         child: LayoutBuilder(
           builder: (context, box) {
@@ -526,7 +608,11 @@ class _ServingPageState extends ConsumerState<ServingPage> {
             // tablet. Wider screens get more columns, not bigger faces.
             final cols = (avail / 170).floor().clamp(2, 6);
             final tile = (avail - gap * (cols - 1)) / cols;
-            final photo = tile - 16; // the card's own padding
+            // As wide as the card, but never so tall that a whole card (and
+            // its Serve button) cannot fit in the space the list has: on a
+            // landscape tablet the header takes half the screen.
+            final fitHeight = box.maxHeight - _ServeCard.belowPhoto - 40;
+            final photo = (tile - 16).clamp(96.0, fitHeight < 96 ? 96.0 : fitHeight).toDouble();
             return GridView.builder(
               key: const Key('serve-cards'),
               padding: const EdgeInsets.fromLTRB(pad, 8, pad, 24),
@@ -534,7 +620,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                 crossAxisCount: cols,
                 mainAxisSpacing: gap,
                 crossAxisSpacing: gap,
-                mainAxisExtent: photo + _ServeCard.belowPhoto,
+                mainAxisExtent: photo + 16 + _ServeCard.belowPhoto,
               ),
               itemCount: rows.length,
               itemBuilder: (_, i) {
@@ -542,7 +628,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                 return _ServeCard(
                   row: r,
                   photoSize: photo,
-                  queued: queuedFor(r),
+                  queued: pending(r),
                   guardianPays: register.guardianPays,
                   canServe: canServe,
                   onServe: () => serve(r),
@@ -552,10 +638,10 @@ class _ServingPageState extends ConsumerState<ServingPage> {
             );
           },
         ),
-      );
+      ))]);
     }
 
-    return RefreshIndicator(
+    return Column(children: [filters, Expanded(child: RefreshIndicator(
       onRefresh: refresh,
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -565,7 +651,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
           final r = rows[i];
           return _ServeTile(
             row: r,
-            queued: queuedFor(r),
+            queued: pending(r),
             guardianPays: register.guardianPays,
             priceCents: register.priceCents,
             canServe: canServe,
@@ -575,8 +661,31 @@ class _ServingPageState extends ConsumerState<ServingPage> {
           );
         },
       ),
-    );
+    ))]);
   }
+}
+
+const _weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/// Why [date] cannot be served on [p], in words, or null when it can. The same
+/// rules as the server's `assertServingDay` (meal-serving.service.ts), so the
+/// list says so up front instead of letting staff tap and be refused. The
+/// server still decides; this only keeps the Serve buttons honest.
+String? servingDayProblem(MpProgramme p, String date, {required String today}) {
+  if (date.compareTo(today) > 0) return 'A meal cannot be recorded for a day that has not come yet.';
+  if (p.startDate.isNotEmpty && date.compareTo(p.startDate) < 0) {
+    return '${p.name} starts on ${p.startDate}. Pick a day from then on above.';
+  }
+  final end = p.endDate;
+  if (end != null && end.isNotEmpty && date.compareTo(end) > 0) {
+    return '${p.name} ended on $end.';
+  }
+  final weekday = DateTime.parse('${date}T00:00:00Z').weekday; // ISO: 1 = Monday
+  if (!p.weekdays.contains(weekday)) {
+    return '${_weekdayNames[weekday - 1]} is not a serving day for ${p.name}. '
+        'Pick another day above, or add the day in Meals and rules.';
+  }
+  return null;
 }
 
 /// Photo check, card view: the photo as wide as the card, then the name, class
@@ -593,9 +702,9 @@ class _ServeCard extends StatelessWidget {
     this.onReverse,
   });
 
-  /// Everything under the photo: padding, two lines of name, one of class and
-  /// balance, one of ordered dish, and the 44 px action.
-  static const double belowPhoto = 160;
+  /// Everything under the photo: two lines of name, one of class and
+  /// balance, one of ordered dish, the 44 px action and the gaps between.
+  static const double belowPhoto = 140;
 
   final ServeRow row;
   final double photoSize;
@@ -627,20 +736,22 @@ class _ServeCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Stack(
-            children: [
-              MemberAvatar(memberId: r.memberId, hasPhoto: r.hasPhoto, name: r.name, size: photoSize),
-              if (done)
-                const Positioned(
-                  top: 6,
-                  right: 6,
-                  child: CircleAvatar(
-                    radius: 15,
-                    backgroundColor: Colors.white,
-                    child: Icon(Icons.check_circle_rounded, color: AppColors.success, size: 28),
+          Center(
+            child: Stack(
+              children: [
+                MemberAvatar(memberId: r.memberId, hasPhoto: r.hasPhoto, name: r.name, size: photoSize),
+                if (done)
+                  const Positioned(
+                    top: 6,
+                    right: 6,
+                    child: CircleAvatar(
+                      radius: 15,
+                      backgroundColor: Colors.white,
+                      child: Icon(Icons.check_circle_rounded, color: AppColors.success, size: 28),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           Text(

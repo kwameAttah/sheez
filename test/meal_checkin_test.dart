@@ -239,19 +239,23 @@ void main() {
 
     // Card view (the default in photo check): the face is the biggest thing.
     testWidgets('shows people as cards with large photos by default', (t) async {
+      await t.binding.setSurfaceSize(const Size(1280, 800)); // a landscape tablet
+      addTearDown(() => t.binding.setSurfaceSize(null));
       await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.photo));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('serve-cards')), findsOneWidget);
-      expect(find.byKey(const Key('serve-view')), findsOneWidget);
+      expect(find.byKey(const Key('serve-view-cards')), findsOneWidget);
       final photo = t.getSize(find.descendant(of: find.byKey(const Key('serve-row-kojo')), matching: find.byType(MemberAvatar)));
       expect(photo.width, greaterThan(120), reason: 'large enough to recognise a face');
+      await t.tap(find.byKey(const Key('serve-filter-served')));
+      await t.pumpAndSettle();
       expect(find.descendant(of: find.byKey(const Key('serve-row-efua')), matching: find.text('Served')), findsOneWidget);
     });
 
     testWidgets('the switch goes back to the list', (t) async {
       await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.photo));
       await t.pumpAndSettle();
-      await t.tap(find.byTooltip('List'));
+      await t.tap(find.byKey(const Key('serve-view-list')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('serve-cards')), findsNothing);
       expect(find.byKey(const Key('serve-btn-kojo')), findsOneWidget);
@@ -263,7 +267,7 @@ void main() {
       await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.list));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('serve-cards')), findsNothing);
-      expect(find.byKey(const Key('serve-view')), findsNothing);
+      expect(find.byKey(const Key('serve-view-cards')), findsNothing);
     });
 
     for (final size in const [Size(360, 740), Size(800, 600), Size(1280, 800)]) {
