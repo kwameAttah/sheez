@@ -80,6 +80,12 @@ void _refresh(WidgetRef ref, String programmeId) {
   ref.invalidate(mpMembersProvider(programmeId));
 }
 
+/// The "Meals and rules" editor, for the serving list's "Change serving days"
+/// (a day it does not serve can be added without leaving the queue). True when
+/// saved; the caller refreshes what it shows.
+Future<bool> showMealRulesDialog(BuildContext context, MpProgramme programme) async =>
+    await showDialog<bool>(context: context, builder: (_) => _RulesDialog(programme: programme)) == true;
+
 class _Header extends StatelessWidget {
   const _Header({required this.programme});
   final MpProgramme programme;

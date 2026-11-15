@@ -153,7 +153,10 @@ void main() {
           await t.pumpAndSettle();
           expect(find.byKey(const Key('serve-scan')), findsOneWidget);
           expect(find.byKey(const Key('serve-scan-camera')), method == CheckInMethod.qr ? findsOneWidget : findsNothing);
-          expect(find.byKey(const Key('serve-search')), findsOneWidget, reason: 'the name list is always the fallback');
+          expect(find.text('Ama Owusu'), findsOneWidget, reason: 'the name list is always the fallback');
+          await t.tap(find.byKey(const Key('serve-more')));
+          await t.pumpAndSettle();
+          expect(find.byKey(const Key('serve-search')), findsOneWidget);
           expect(t.takeException(), isNull);
         });
       }
@@ -244,7 +247,7 @@ void main() {
       await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.photo));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('serve-cards')), findsOneWidget);
-      expect(find.byKey(const Key('serve-view-cards')), findsOneWidget);
+      expect(find.byKey(const Key('serve-view-cards')), findsNothing, reason: 'under the day button');
       final photo = t.getSize(find.descendant(of: find.byKey(const Key('serve-row-kojo')), matching: find.byType(MemberAvatar)));
       expect(photo.width, greaterThan(120), reason: 'large enough to recognise a face');
       await t.tap(find.byKey(const Key('serve-filter-served')));
@@ -254,6 +257,8 @@ void main() {
 
     testWidgets('the switch goes back to the list', (t) async {
       await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.photo));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('serve-more')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('serve-view-list')));
       await t.pumpAndSettle();
@@ -265,6 +270,8 @@ void main() {
 
     testWidgets('other methods keep the list and offer no switch', (t) async {
       await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.list));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('serve-more')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('serve-cards')), findsNothing);
       expect(find.byKey(const Key('serve-view-cards')), findsNothing);
@@ -329,6 +336,9 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const Key('serve-terminal-note')), findsOneWidget);
       expect(find.byKey(const Key('serve-scan')), findsNothing);
+      expect(find.byKey(const Key('serve-btn-ama')), findsOneWidget, reason: 'serve by name');
+      await t.tap(find.byKey(const Key('serve-more')));
+      await t.pumpAndSettle();
       expect(find.byKey(const Key('serve-search')), findsOneWidget);
     });
   });

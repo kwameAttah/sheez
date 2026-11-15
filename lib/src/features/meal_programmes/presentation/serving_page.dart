@@ -13,6 +13,7 @@ import '../data/meal_programmes_repository.dart';
 import '../data/meal_serving.dart';
 import 'check_in_pages.dart';
 import 'meal_programmes_page.dart';
+import 'programme_page.dart';
 
 /// "Serve meals": the live programmes, each with a way into its serving list.
 /// This is all a person with only the serve permission ever sees.
@@ -136,6 +137,16 @@ class _ServingPageState extends ConsumerState<ServingPage> {
   /// mistake can still be undone.
   bool _showServed = false;
 
+  /// The header shows only what serving needs (To serve / Served, the class
+  /// filter). The day and meal, the counts, the name search and Cards/List
+  /// open under the "Today · Lunch" button.
+  bool _more = false;
+
+  /// Owned here, not by the field: the field moves between the open section
+  /// and the header (a search in use stays visible when the section closes),
+  /// and its text must go with it.
+  final _searchCtl = TextEditingController();
+
   /// "member|date|slot" for everyone tapped on this device. Keeps a person out
   /// of "To serve" between the queue sending their meal and the refreshed list
   /// showing it, so they never flash back onto the list. A refused meal or an
@@ -152,6 +163,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
   void dispose() {
     _scanCtl.dispose();
     _scanFocus.dispose();
+    _searchCtl.dispose();
     super.dispose();
   }
 
@@ -334,10 +346,11 @@ class _ServingPageState extends ConsumerState<ServingPage> {
     final today = mpIsoDate(widget.now ?? DateTime.now());
     // Until it has loaded (or if it cannot be), the name list: it always works.
     final method = ref.watch(checkInMethodProvider).valueOrNull ?? CheckInMethod.list;
-    // A day the programme does not serve: say so, and offer no Serve at all,
-    // rather than let staff tap and be refused one person at a time.
-    final dayProblem = servingDayProblem(p, _date, today: today);
-    final serveNow = canServe && dayProblem == null;
+    // A day the programme does not serve: say so up front. The Serve buttons
+    // stay, greyed, so the list looks the same every day, and nobody taps and
+    // is refused one person at a time.
+    final issue = servingDayIssue(p, _date, today: today);
+    final serveNow = canServe && issue == null;
 
     return Align(
       alignment: Alignment.topCenter,
@@ -345,33 +358,6 @@ class _ServingPageState extends ConsumerState<ServingPage> {
         constraints: const BoxConstraints(maxWidth: 820),
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  OutlinedButton.icon(
-                    key: const Key('serve-day'),
-                    onPressed: () => _pickDay(p),
-                    icon: const Icon(Icons.event_outlined, size: 18),
-                    label: Text(
-                      _date == today
-                          ? 'Today'
-                          : DateFormat('EEE d MMM').format(_day),
-                    ),
-                  ),
-                  for (final s in p.slots)
-                    ChoiceChip(
-                      key: Key('serve-slot-${s.id}'),
-                      label: Text(s.name),
-                      selected: s.id == slotId,
-                      onSelected: (_) => setState(() => _slotId = s.id),
-                    ),
-                ],
-              ),
-            ),
             if (waiting.isNotEmpty || failed.isNotEmpty)
               _SyncStrip(
                 waiting: waiting.length,
@@ -380,7 +366,12 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                 onDismiss: (id) =>
                     ref.read(serveQueueProvider.notifier).dismiss(id),
               ),
-            if (register == null)
+            if (register == null) ...[
+              // Still loading, or it failed: the day and meal stay reachable.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: _dayAndMeal(p, slotId, today),
+              ),
               Expanded(
                 child: async.isLoading
                     ? const Center(child: CircularProgressIndicator())
@@ -391,25 +382,15 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                         onRetry: () =>
                             ref.invalidate(serveRegisterProvider(key)),
                       ),
-              )
-            else ...[
-              if (dayProblem != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Container(
-                    key: const Key('serve-not-a-day'),
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: const Color(0xFFFBF1DD), borderRadius: BorderRadius.circular(12)),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.event_busy_outlined, color: Color(0xFF9A6B14)),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text(dayProblem, style: const TextStyle(fontWeight: FontWeight.w600))),
-                      ],
-                    ),
-                  ),
+              ),
+            ] else ...[
+              if (issue != null)
+                _NotAServingDay(
+                  message: issue.message,
+                  onPickDay: () => _pickDay(p),
+                  // Only the serving days are fixed in Meals and rules; a day
+                  // still to come or outside the term is not.
+                  onChangeDays: canReverse && issue.offWeekday ? () => _changeServingDays(p) : null,
                 ),
               if (method.scans && serveNow)
                 _ScanBar(
@@ -436,50 +417,15 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                     child: const Text('People check in at the terminal. Pull down to refresh this list. You can still serve someone by name here.'),
                   ),
                 ),
-              _Totals(
-                register: register,
-                waiting: waiting
-                    .where((e) => e.date == _date && e.slotId == slotId)
-                    .length,
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: TextField(
-                  key: const Key('serve-search'),
-                  decoration: const InputDecoration(
-                    hintText: 'Find a name',
-                    prefixIcon: Icon(Icons.search_rounded),
-                    isDense: true,
-                  ),
-                  onChanged: (v) =>
-                      setState(() => _search = v.trim().toLowerCase()),
-                ),
-              ),
-              if (register.groups.length > 1)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Row(
-                    children: [
-                      for (final g in [null, ...register.groups])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            label: Text(g ?? 'All'),
-                            selected: _group == g,
-                            onSelected: (_) => setState(() => _group = g),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
               Expanded(
                 child: _list(
                   p,
                   register,
                   slotId,
                   waiting,
-                  canServe: serveNow,
+                  today: today,
+                  canServe: canServe,
+                  dayOpen: issue == null,
                   canReverse: canReverse,
                 ),
               ),
@@ -490,12 +436,48 @@ class _ServingPageState extends ConsumerState<ServingPage> {
     );
   }
 
+  /// The day and the meal being recorded. In the section under the header
+  /// button, and on its own while the list loads.
+  Widget _dayAndMeal(MpProgramme p, String slotId, String today) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        OutlinedButton.icon(
+          key: const Key('serve-day'),
+          onPressed: () => _pickDay(p),
+          icon: const Icon(Icons.event_outlined, size: 18),
+          label: Text(_date == today ? 'Today' : DateFormat('EEE d MMM').format(_day)),
+        ),
+        for (final s in p.slots)
+          ChoiceChip(
+            key: Key('serve-slot-${s.id}'),
+            label: Text(s.name),
+            selected: s.id == slotId,
+            onSelected: (_) => setState(() => _slotId = s.id),
+          ),
+      ],
+    );
+  }
+
+  /// Meals and rules, opened from the serving list: add today as a serving day
+  /// without leaving the queue.
+  Future<void> _changeServingDays(MpProgramme p) async {
+    final saved = await showMealRulesDialog(context, p);
+    if (!saved || !mounted) return;
+    ref.invalidate(mpProgrammeProvider(p.id));
+    ref.invalidate(serveRegisterProvider);
+  }
+
   Widget _list(
     MpProgramme p,
     ServeRegister register,
     String slotId,
     List<ServeEvent> waiting, {
+    required String today,
     required bool canServe,
+    required bool dayOpen,
     required bool canReverse,
   }) {
     final method = ref.watch(checkInMethodProvider).valueOrNull ?? CheckInMethod.list;
@@ -513,50 +495,189 @@ class _ServingPageState extends ConsumerState<ServingPage> {
         .where((r) => _search.isEmpty || r.name.toLowerCase().contains(_search))
         .where((r) => done(r) == _showServed)
         .toList();
-    final filters = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          ChoiceChip(
-            key: const Key('serve-filter-todo'),
-            visualDensity: VisualDensity.compact,
-            showCheckmark: false,
-            label: Text('To serve ($toServeCount)'),
-            selected: !_showServed,
-            onSelected: (_) => setState(() => _showServed = false),
-          ),
-          ChoiceChip(
-            key: const Key('serve-filter-served'),
-            visualDensity: VisualDensity.compact,
-            showCheckmark: false,
-            label: Text('Served ($servedCount)'),
-            selected: _showServed,
-            onSelected: (_) => setState(() => _showServed = true),
-          ),
-          if (method == CheckInMethod.photo) ...[
-            const SizedBox(width: 6),
-            ChoiceChip(
-              key: const Key('serve-view-cards'),
-              visualDensity: VisualDensity.compact,
-              showCheckmark: false,
-              label: const Text('Cards'),
-              selected: _cards,
-              onSelected: (_) => setState(() => _cards = true),
-            ),
-            ChoiceChip(
-              key: const Key('serve-view-list'),
-              visualDensity: VisualDensity.compact,
-              showCheckmark: false,
-              label: const Text('List'),
-              selected: !_cards,
-              onSelected: (_) => setState(() => _cards = false),
-            ),
-          ],
-        ],
+    final slotName = p.slots.where((x) => x.id == slotId).firstOrNull?.name ?? '';
+    final onToday = _date == today;
+    final search = TextField(
+      key: const Key('serve-search'),
+      controller: _searchCtl,
+      decoration: InputDecoration(
+        hintText: 'Find a name',
+        prefixIcon: const Icon(Icons.search_rounded),
+        isDense: true,
+        suffixIcon: _search.isEmpty
+            ? null
+            : IconButton(
+                key: const Key('serve-search-clear'),
+                tooltip: 'Clear',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () {
+                  _searchCtl.clear();
+                  setState(() => _search = '');
+                },
+              ),
       ),
+      onChanged: (v) => setState(() => _search = v.trim().toLowerCase()),
+    );
+    // What serving needs stays in view: who is still to serve, and the class.
+    // The rest opens under the day button, which always says which day and
+    // meal is being recorded (in amber when it is not today).
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // On a phone the button names the day only, and the meal when
+              // the programme has more than one.
+              final wide = box.maxWidth >= 480;
+              final label = [
+                onToday ? 'Today' : DateFormat('EEE d MMM').format(_day),
+                if (slotName.isNotEmpty && (wide || p.slots.length > 1)) slotName,
+              ].join(' · ');
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            ChoiceChip(
+                              key: const Key('serve-filter-todo'),
+                              visualDensity: VisualDensity.compact,
+                              showCheckmark: false,
+                              label: Text('To serve ($toServeCount)'),
+                              selected: !_showServed,
+                              onSelected: (_) => setState(() => _showServed = false),
+                            ),
+                            ChoiceChip(
+                              key: const Key('serve-filter-served'),
+                              visualDensity: VisualDensity.compact,
+                              showCheckmark: false,
+                              label: Text('Served ($servedCount)'),
+                              selected: _showServed,
+                              onSelected: (_) => setState(() => _showServed = true),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        key: const Key('serve-more'),
+                        onPressed: () => setState(() => _more = !_more),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          backgroundColor: onToday ? null : const Color(0xFFFBF1DD),
+                          side: BorderSide(color: onToday ? AppColors.cream400 : AppColors.warning),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // On a phone the icon would push the chips onto a second line.
+                            if (wide) ...[
+                              const Icon(Icons.event_outlined, size: 18),
+                              const SizedBox(width: 6),
+                            ],
+                            Text(label),
+                            const SizedBox(width: 2),
+                            Icon(_more ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 180),
+                    alignment: Alignment.topCenter,
+                    child: _more
+                        ? Container(
+                            key: const Key('serve-more-panel'),
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(top: 8),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.cream300),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _dayAndMeal(p, slotId, today),
+                                const SizedBox(height: 10),
+                                _Totals(
+                                  register: register,
+                                  waiting: waiting.where((e) => e.date == _date && e.slotId == slotId).length,
+                                ),
+                                const SizedBox(height: 10),
+                                search,
+                                if (method == CheckInMethod.photo) ...[
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      const Text('Show as', style: TextStyle(color: AppColors.charcoal500)),
+                                      ChoiceChip(
+                                        key: const Key('serve-view-cards'),
+                                        visualDensity: VisualDensity.compact,
+                                        showCheckmark: false,
+                                        label: const Text('Cards'),
+                                        selected: _cards,
+                                        onSelected: (_) => setState(() => _cards = true),
+                                      ),
+                                      ChoiceChip(
+                                        key: const Key('serve-view-list'),
+                                        visualDensity: VisualDensity.compact,
+                                        showCheckmark: false,
+                                        label: const Text('List'),
+                                        selected: !_cards,
+                                        onSelected: (_) => setState(() => _cards = false),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            ),
+                          )
+                        // A search in use stays in view, so a short list is
+                        // never a mystery.
+                        : _search.isNotEmpty
+                            ? Padding(padding: const EdgeInsets.only(top: 8), child: search)
+                            : const SizedBox(width: double.infinity),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        if (register.groups.length > 1)
+          SingleChildScrollView(
+            key: const Key('serve-groups'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Row(
+              children: [
+                for (final g in [null, ...register.groups])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      showCheckmark: false,
+                      label: Text(g ?? 'All'),
+                      selected: _group == g,
+                      onSelected: (_) => setState(() => _group = g),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
     );
     if (rows.isEmpty) {
       final note = _showServed
@@ -567,7 +688,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          filters,
+          header,
           Padding(
             padding: const EdgeInsets.all(24),
             child: Text(note, key: const Key('serve-empty'), style: const TextStyle(color: AppColors.charcoal500)),
@@ -596,7 +717,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
 
     // Photo check: cards, so the face is the biggest thing on screen.
     if (method == CheckInMethod.photo && _cards) {
-      return Column(children: [filters, Expanded(child: RefreshIndicator(
+      return Column(children: [header, Expanded(child: RefreshIndicator(
         onRefresh: refresh,
         child: LayoutBuilder(
           builder: (context, box) {
@@ -631,7 +752,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                   queued: pending(r),
                   guardianPays: register.guardianPays,
                   canServe: canServe,
-                  onServe: () => serve(r),
+                  onServe: dayOpen ? () => serve(r) : null,
                   onReverse: reverseFor(r),
                 );
               },
@@ -641,7 +762,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
       ))]);
     }
 
-    return Column(children: [filters, Expanded(child: RefreshIndicator(
+    return Column(children: [header, Expanded(child: RefreshIndicator(
       onRefresh: refresh,
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -656,7 +777,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
             priceCents: register.priceCents,
             canServe: canServe,
             showPhoto: method == CheckInMethod.photo,
-            onServe: () => serve(r),
+            onServe: dayOpen ? () => serve(r) : null,
             onReverse: reverseFor(r),
           );
         },
@@ -671,21 +792,79 @@ const _weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', '
 /// rules as the server's `assertServingDay` (meal-serving.service.ts), so the
 /// list says so up front instead of letting staff tap and be refused. The
 /// server still decides; this only keeps the Serve buttons honest.
-String? servingDayProblem(MpProgramme p, String date, {required String today}) {
-  if (date.compareTo(today) > 0) return 'A meal cannot be recorded for a day that has not come yet.';
+String? servingDayProblem(MpProgramme p, String date, {required String today}) =>
+    servingDayIssue(p, date, today: today)?.message;
+
+/// [servingDayProblem], plus whether the fix is adding the day to the
+/// programme's serving days (Meals and rules) rather than picking another day.
+({String message, bool offWeekday})? servingDayIssue(MpProgramme p, String date, {required String today}) {
+  if (date.compareTo(today) > 0) {
+    return (message: 'A meal cannot be recorded for a day that has not come yet.', offWeekday: false);
+  }
   if (p.startDate.isNotEmpty && date.compareTo(p.startDate) < 0) {
-    return '${p.name} starts on ${p.startDate}. Pick a day from then on above.';
+    return (message: '${p.name} starts on ${p.startDate}. Pick a day from then on.', offWeekday: false);
   }
   final end = p.endDate;
   if (end != null && end.isNotEmpty && date.compareTo(end) > 0) {
-    return '${p.name} ended on $end.';
+    return (message: '${p.name} ended on $end.', offWeekday: false);
   }
   final weekday = DateTime.parse('${date}T00:00:00Z').weekday; // ISO: 1 = Monday
   if (!p.weekdays.contains(weekday)) {
-    return '${_weekdayNames[weekday - 1]} is not a serving day for ${p.name}. '
-        'Pick another day above, or add the day in Meals and rules.';
+    return (
+      message: '${_weekdayNames[weekday - 1]} is not a serving day for ${p.name}, so Serve is switched off. '
+          'Pick another day, or add the day to the serving days.',
+      offWeekday: true,
+    );
   }
   return null;
+}
+
+/// The note on a day that cannot be served, with the way out.
+class _NotAServingDay extends StatelessWidget {
+  const _NotAServingDay({required this.message, required this.onPickDay, this.onChangeDays});
+  final String message;
+  final VoidCallback onPickDay;
+
+  /// Only for someone who may change the programme's rules.
+  final VoidCallback? onChangeDays;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Container(
+        key: const Key('serve-not-a-day'),
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+        decoration: BoxDecoration(color: const Color(0xFFFBF1DD), borderRadius: BorderRadius.circular(12)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.event_busy_outlined, color: Color(0xFF9A6B14)),
+                const SizedBox(width: 10),
+                Expanded(child: Text(message, style: const TextStyle(fontWeight: FontWeight.w600))),
+              ],
+            ),
+            Wrap(
+              spacing: 4,
+              children: [
+                TextButton(key: const Key('serve-pick-day'), onPressed: onPickDay, child: const Text('Pick another day')),
+                if (onChangeDays != null)
+                  TextButton(
+                    key: const Key('serve-change-days'),
+                    onPressed: onChangeDays,
+                    child: const Text('Change serving days'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Photo check, card view: the photo as wide as the card, then the name, class
@@ -711,7 +890,9 @@ class _ServeCard extends StatelessWidget {
   final bool queued;
   final bool guardianPays;
   final bool canServe;
-  final VoidCallback onServe;
+
+  /// Null on a day the programme does not serve: the button shows, greyed.
+  final VoidCallback? onServe;
   final VoidCallback? onReverse;
 
   @override
@@ -837,26 +1018,24 @@ class _Totals extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = register;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
+    return Wrap(
+      key: const Key('serve-totals'),
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _Pill(
+          '${r.served + waiting} of ${r.rows.length} served',
+          AppColors.sage100,
+        ),
+        if (r.guardianPays) ...[
+          _Pill('${r.unpaidAndAte} ate unpaid', const Color(0xFFFBF1DD)),
           _Pill(
-            '${r.served + waiting} of ${r.rows.length} served',
-            AppColors.sage100,
+            '${r.paidAndAbsent} paid, not yet served',
+            AppColors.charcoal100,
           ),
-          if (r.guardianPays) ...[
-            _Pill('${r.unpaidAndAte} ate unpaid', const Color(0xFFFBF1DD)),
-            _Pill(
-              '${r.paidAndAbsent} paid, not yet served',
-              AppColors.charcoal100,
-            ),
-          ],
-          _Pill('${r.slotName} ${mpMoney(r.priceCents)}', AppColors.cream200),
         ],
-      ),
+        _Pill('${r.slotName} ${mpMoney(r.priceCents)}', AppColors.cream200),
+      ],
     );
   }
 }
@@ -977,7 +1156,9 @@ class _ServeTile extends StatelessWidget {
   final bool guardianPays;
   final int priceCents;
   final bool canServe;
-  final VoidCallback onServe;
+
+  /// Null on a day the programme does not serve: the button shows, greyed.
+  final VoidCallback? onServe;
   final VoidCallback? onReverse;
 
   @override

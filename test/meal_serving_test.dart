@@ -97,7 +97,21 @@ Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 20))
 Future<void> _add(ProviderContainer c, {String member = 'ama', String name = 'Ama Owusu', String slot = 's1'}) =>
     c.read(serveQueueProvider.notifier).add(programmeId: 'p1', memberId: member, memberName: name, date: _date, slotId: slot);
 
-Widget _app(_FakeServing repo, MemoryServeQueueStore store, {required Set<String> keys, String status = 'ACTIVE', List<int>? weekdays}) {
+class _FakeProgrammes implements MealProgrammesRepository {
+  final saved = <Map<String, dynamic>>[];
+
+  @override
+  Future<MpProgramme> updateProgramme(String id, Map<String, dynamic> body) async {
+    saved.add(body);
+    return MpProgramme.fromJson({..._programme(), ...body});
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Widget _app(_FakeServing repo, MemoryServeQueueStore store,
+    {required Set<String> keys, String status = 'ACTIVE', List<int>? weekdays, _FakeProgrammes? programmes}) {
   final router = GoRouter(
     initialLocation: '/meal-serving/p1',
     routes: [
@@ -110,6 +124,7 @@ Widget _app(_FakeServing repo, MemoryServeQueueStore store, {required Set<String
       permissionsProvider.overrideWithValue(Permissions(isAdmin: false, keys: keys)),
       mealServingRepositoryProvider.overrideWithValue(repo),
       serveQueueStoreProvider.overrideWithValue(store),
+      if (programmes != null) mealProgrammesRepositoryProvider.overrideWithValue(programmes),
       mpProgrammeProvider('p1').overrideWith((ref) async => MpProgramme.fromJson(_programme(status: status, weekdays: weekdays))),
       mpInstitutionsProvider.overrideWith((ref) async => [
             MpInstitution.fromJson({
@@ -243,9 +258,17 @@ void main() {
         await t.pumpWidget(_app(_FakeServing(), MemoryServeQueueStore(), keys: _serve));
         await t.pumpAndSettle();
 
-        expect(find.text('Today'), findsOneWidget);
+        // The header holds what serving needs; the rest opens under the day button.
+        expect(find.text('To serve (2)'), findsOneWidget);
+        expect(find.textContaining('Today'), findsOneWidget);
+        expect(find.text('1 of 3 served'), findsNothing);
+        expect(find.byKey(const Key('serve-search')), findsNothing);
+        await t.tap(find.byKey(const Key('serve-more')));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('serve-day')), findsOneWidget);
         expect(find.text('1 of 3 served'), findsOneWidget);
         expect(find.text('1 ate unpaid'), findsOneWidget);
+        expect(find.byKey(const Key('serve-search')), findsOneWidget);
         expect(find.text('Owes GH₵ 25.00'), findsOneWidget);
         expect(find.text('Credit GH₵ 50.00'), findsOneWidget);
         expect(find.byKey(const Key('serve-btn-ama')), findsOneWidget);
@@ -276,7 +299,7 @@ void main() {
       await t.tap(find.byKey(const Key('serve-btn-ama')));
       await t.pumpAndSettle();
       expect(find.text('1 meal saved on this device, waiting to send'), findsOneWidget);
-      expect(find.text('2 of 3 served'), findsOneWidget, reason: 'the count includes the one still waiting');
+      expect(find.text('Served (2)'), findsOneWidget, reason: 'the count includes the one still waiting');
       await t.tap(find.byKey(const Key('serve-filter-served')));
       await t.pumpAndSettle();
       expect(find.text('Saved'), findsOneWidget);
@@ -376,7 +399,7 @@ void main() {
       expect(find.text('Everyone has been served.'), findsOneWidget);
     });
 
-    testWidgets('a day the programme does not serve offers no Serve at all', (t) async {
+    testWidgets('a day the programme does not serve greys out Serve and says why', (t) async {
       await _size(t, 1024, 800);
       final repo = _FakeServing();
       // The programme serves Mondays and Tuesdays; "today" in this test is a Wednesday.
@@ -384,8 +407,59 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const Key('serve-not-a-day')), findsOneWidget);
       expect(find.textContaining('Wednesday is not a serving day'), findsOneWidget);
-      expect(find.byKey(const Key('serve-btn-ama')), findsNothing);
+      expect(find.byKey(const Key('serve-pick-day')), findsOneWidget);
+      expect(find.byKey(const Key('serve-change-days')), findsNothing, reason: 'the person serving cannot change the rules');
+      final serve = find.byKey(const Key('serve-btn-ama'));
+      expect(serve, findsOneWidget, reason: 'the list looks the same every day');
+      expect(t.widget<FilledButton>(serve).onPressed, isNull);
+      await t.tap(serve, warnIfMissed: false);
+      await t.pumpAndSettle();
       expect(repo.batches, isEmpty);
+      expect(find.text('Not served'), findsNothing);
+    });
+
+    testWidgets('a manager adds the day from the serving list', (t) async {
+      await _size(t, 1024, 800);
+      final programmes = _FakeProgrammes();
+      await t.pumpWidget(_app(_FakeServing(), MemoryServeQueueStore(),
+          keys: {'meal_programmes.serve', 'meal_programmes.manage'}, weekdays: const [1, 2], programmes: programmes));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('serve-change-days')));
+      await t.pumpAndSettle();
+      expect(find.text('Meals and rules'), findsOneWidget);
+      await t.tap(find.widgetWithText(FilterChip, 'Wed'));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(FilledButton, 'Save'));
+      await t.pumpAndSettle();
+      expect(programmes.saved.single['weekdays'], [1, 2, 3]);
+    });
+
+    testWidgets('a search in use stays in view when the section closes', (t) async {
+      await _size(t, 360, 800);
+      await t.pumpWidget(_app(_FakeServing(), MemoryServeQueueStore(), keys: _serve));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('serve-more')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('serve-search')), 'kojo');
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('serve-more')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-more-panel')), findsNothing);
+      expect(find.byKey(const Key('serve-search')), findsOneWidget);
+      expect(find.byKey(const Key('serve-row-ama')), findsNothing);
+      await t.tap(find.byKey(const Key('serve-search-clear')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-search')), findsNothing);
+      expect(find.byKey(const Key('serve-row-ama')), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('the header button names the day and the meal', (t) async {
+      await _size(t, 360, 800);
+      await t.pumpWidget(_app(_FakeServing(), MemoryServeQueueStore(), keys: _serve));
+      await t.pumpAndSettle();
+      // Two meals in this programme: even a phone names the meal.
+      expect(find.text('Today · Lunch'), findsOneWidget);
     });
 
     testWidgets('a programme that is not live cannot be served', (t) async {
