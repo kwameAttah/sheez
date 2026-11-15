@@ -71,6 +71,8 @@ import '../features/meal_programmes/presentation/meal_payments_page.dart';
 import '../features/meal_programmes/presentation/company_pages.dart';
 import '../features/meal_programmes/presentation/check_in_pages.dart';
 import '../features/meal_programmes/presentation/meal_dashboard_page.dart';
+import '../features/meal_programmes/presentation/meal_reports_page.dart';
+import '../features/meal_programmes/presentation/qr_cards_page.dart';
 import '../features/meal_programmes/presentation/meal_order_page.dart';
 import '../features/sms/presentation/campaign_report_page.dart';
 import '../features/users/presentation/users_page.dart';
@@ -615,7 +617,18 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/meal-programmes/:programmeId',
               pageBuilder: (_, state) => NoTransitionPage(
                   child: _MealProgrammesGate(ProgrammePage(
+                      programmeId: state.pathParameters['programmeId']!,
+                      copyFrom: state.uri.queryParameters['copyFrom'])))),
+          GoRoute(
+              path: '/meal-programmes/:programmeId/qr-codes',
+              pageBuilder: (_, state) => NoTransitionPage(
+                  child: _MealProgrammesGate(QrCardsPage(
                       programmeId: state.pathParameters['programmeId']!)))),
+          GoRoute(
+              path: '/meal-reports',
+              pageBuilder: (_, state) => NoTransitionPage(
+                  child: _MealProgrammesGate(MealReportsPage(
+                      programmeId: state.uri.queryParameters['programme'])))),
           GoRoute(
               path: '/meal-serving',
               pageBuilder: (_, __) => const NoTransitionPage(

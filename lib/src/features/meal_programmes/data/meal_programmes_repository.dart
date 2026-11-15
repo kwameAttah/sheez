@@ -36,6 +36,31 @@ class MealProgrammesRepository {
   Future<MpProgramme> activate(String id) =>
       _api.post<MpProgramme>('$_base/programmes/$id/activate', parse: _programme);
 
+  /// A new DRAFT programme from [id], with only the parts asked for. No people, no money.
+  Future<MpProgramme> duplicate(String id, Map<String, dynamic> body) =>
+      _api.post<MpProgramme>('$_base/programmes/$id/duplicate', body: body, parse: _programme);
+
+  /// Who copying people from [fromProgrammeId] would bring. Nothing is saved.
+  Future<MpCopyPreview> previewCopy(String programmeId, {required String fromProgrammeId, Map<String, String> groupMap = const {}}) =>
+      _api.post<MpCopyPreview>(
+        '$_base/programmes/$programmeId/copy-members/preview',
+        body: {'fromProgrammeId': fromProgrammeId, 'groupMap': groupMap},
+        parse: (d) => MpCopyPreview.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<MpCopyResult> copyMembers(
+    String programmeId, {
+    required String fromProgrammeId,
+    required List<String> memberIds,
+    Map<String, String> groupMap = const {},
+    List<String> confirmed = const [],
+  }) =>
+      _api.post<MpCopyResult>(
+        '$_base/programmes/$programmeId/copy-members',
+        body: {'fromProgrammeId': fromProgrammeId, 'memberIds': memberIds, 'groupMap': groupMap, 'confirmed': confirmed},
+        parse: (d) => MpCopyResult.fromJson(d as Map<String, dynamic>),
+      );
+
   Future<MpMemberList> members(String programmeId, {String? search, String? group, String? status}) =>
       _api.get<MpMemberList>(
         '$_base/programmes/$programmeId/members',

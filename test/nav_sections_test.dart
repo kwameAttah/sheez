@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
 import 'package:foodbase_mobile/src/models/enums.dart';
 
-const _mealPaths = ['/meal-programmes', '/meal-serving', '/meal-payments', '/meal-dashboard'];
+const _mealPaths = ['/meal-programmes', '/meal-serving', '/meal-reports', '/meal-payments', '/meal-dashboard'];
 
 NavGroup? _group(List<NavGroup> groups, String label) {
   for (final g in groups) {
@@ -31,7 +31,7 @@ void main() {
   };
 
   group('Meal programmes section', () {
-    test('holds the four meal items, in order', () {
+    test('holds the five meal items, in order', () {
       expect(_paths(_group(navGroups, 'Meal Programmes')), _mealPaths);
     });
 
@@ -48,7 +48,7 @@ void main() {
     });
 
     test('a store with the feature sees it', () {
-      expect(_group(visibleGroupsFor(owner, keys), 'Meal Programmes')?.destinations.length, 4);
+      expect(_group(visibleGroupsFor(owner, keys), 'Meal Programmes')?.destinations.length, 5);
     });
 
     test('a store without the feature does not see it at all', () {

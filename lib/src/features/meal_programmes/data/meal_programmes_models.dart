@@ -71,6 +71,7 @@ class MpProgramme {
     this.checklist = const [],
     this.ready = false,
     this.activeMembers = 0,
+    this.copiedFromName,
   });
 
   final String id;
@@ -101,6 +102,9 @@ class MpProgramme {
   final List<MpChecklistItem> checklist;
   final bool ready;
   final int activeMembers;
+
+  /// The programme this one was duplicated from, if it was.
+  final String? copiedFromName;
 
   bool get isSchool => institutionType == 'SCHOOL';
   bool get guardianPays => payer == 'GUARDIAN';
@@ -147,6 +151,7 @@ class MpProgramme {
           .toList(),
       ready: c['ready'] == true,
       activeMembers: _i(c['activeMembers']),
+      copiedFromName: j['copiedFromName'] as String?,
     );
   }
 }
@@ -434,4 +439,94 @@ class MpStatement {
       hasOpeningBalance: j['hasOpeningBalance'] == true,
     );
   }
+}
+
+/// One person a copy from another programme would bring (see `previewCopy`).
+class MpCopyRow {
+  const MpCopyRow({
+    required this.sourceMemberId,
+    required this.name,
+    required this.group,
+    required this.fromGroup,
+    this.guardianName,
+    this.guardianPhone,
+    this.hasPhoto = false,
+    this.hasCode = false,
+    this.kind = 'NEW',
+    this.reasons = const [],
+    this.matchName,
+    this.matchGroup,
+  });
+  final String sourceMemberId;
+  final String name;
+
+  /// The class on the new programme, after any renaming.
+  final String group;
+  final String fromGroup;
+  final String? guardianName;
+  final String? guardianPhone;
+  final bool hasPhoto;
+  final bool hasCode;
+
+  /// NEW, HERE (already on this programme), MAYBE (looks like someone here) or PROBLEM.
+  final String kind;
+  final List<String> reasons;
+  final String? matchName;
+  final String? matchGroup;
+
+  bool get isNew => kind == 'NEW';
+  bool get isHere => kind == 'HERE';
+  bool get isMaybe => kind == 'MAYBE';
+
+  factory MpCopyRow.fromJson(Map<String, dynamic> j) {
+    final m = j['match'] is Map<String, dynamic> ? j['match'] as Map<String, dynamic> : null;
+    return MpCopyRow(
+      sourceMemberId: _s(j['sourceMemberId']),
+      name: _s(j['name']),
+      group: _s(j['group']),
+      fromGroup: _s(j['fromGroup']),
+      guardianName: j['guardianName'] as String?,
+      guardianPhone: j['guardianPhone'] as String?,
+      hasPhoto: j['hasPhoto'] == true,
+      hasCode: j['hasCode'] == true,
+      kind: _s(j['kind']).isEmpty ? 'NEW' : _s(j['kind']),
+      reasons: (j['reasons'] is List ? (j['reasons'] as List).whereType<String>().toList() : const <String>[]),
+      matchName: m == null ? null : _s(m['name']),
+      matchGroup: m == null ? null : _s(m['group']),
+    );
+  }
+}
+
+class MpCopyPreview {
+  const MpCopyPreview({required this.sourceName, required this.institutionName, this.groups = const [], this.rows = const []});
+  final String sourceName;
+  final String institutionName;
+
+  /// The source's classes, with how many active people in each.
+  final List<({String group, int count})> groups;
+  final List<MpCopyRow> rows;
+
+  factory MpCopyPreview.fromJson(Map<String, dynamic> j) {
+    final src = j['source'] is Map<String, dynamic> ? j['source'] as Map<String, dynamic> : const <String, dynamic>{};
+    return MpCopyPreview(
+      sourceName: _s(src['name']),
+      institutionName: _s(src['institutionName']),
+      groups: _maps(j['groups']).map((g) => (group: _s(g['group']), count: _i(g['count']))).toList(),
+      rows: _maps(j['rows']).map(MpCopyRow.fromJson).toList(),
+    );
+  }
+}
+
+class MpCopyResult {
+  const MpCopyResult({this.created = 0, this.alreadyHere = 0, this.skipped = 0, this.photos = 0});
+  final int created;
+  final int alreadyHere;
+  final int skipped;
+  final int photos;
+  factory MpCopyResult.fromJson(Map<String, dynamic> j) => MpCopyResult(
+        created: _i(j['created']),
+        alreadyHere: _i(j['alreadyHere']),
+        skipped: _i(j['skipped']),
+        photos: _i(j['photos']),
+      );
 }

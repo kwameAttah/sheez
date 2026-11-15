@@ -16,11 +16,16 @@ import 'check_in_pages.dart';
 import 'company_pages.dart';
 import 'meal_programmes_page.dart';
 import 'member_import_sheet.dart';
+import 'programme_copy.dart';
 
 /// One programme: its go-live checklist, its rules and its members.
 class ProgrammePage extends ConsumerWidget {
-  const ProgrammePage({super.key, required this.programmeId});
+  const ProgrammePage({super.key, required this.programmeId, this.copyFrom});
   final String programmeId;
+
+  /// Set right after Duplicate when people should come across too: the copy
+  /// dialog opens on that programme.
+  final String? copyFrom;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,6 +40,30 @@ class ProgrammePage extends ConsumerWidget {
           onPressed: () => context.go('/meal-programmes'),
         ),
         title: Text(programme.valueOrNull?.name ?? 'Programme'),
+        actions: [
+          if (perms.can('meal_programmes.view'))
+            IconButton(
+              key: const Key('mp-open-report'),
+              tooltip: 'Who ate: meal report',
+              icon: const Icon(Icons.fact_check_outlined),
+              onPressed: () => context.go('/meal-reports?programme=$programmeId'),
+            ),
+          if (canManage && programme.valueOrNull != null)
+            PopupMenuButton<String>(
+              key: const Key('mp-programme-more'),
+              tooltip: 'More',
+              onSelected: (v) async {
+                final p = programme.valueOrNull;
+                if (p == null) return;
+                if (v == 'duplicate') await duplicateProgramme(context, ref, p);
+                if (v == 'qr' && context.mounted) context.go('/meal-programmes/${p.id}/qr-codes');
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'duplicate', child: ListTile(leading: Icon(Icons.copy_all_outlined), title: Text('Duplicate'), dense: true)),
+                PopupMenuItem(value: 'qr', child: ListTile(leading: Icon(Icons.qr_code_2_rounded), title: Text('QR cards'), dense: true)),
+              ],
+            ),
+        ],
       ),
       body: SafeArea(
         child: !perms.can('meal_programmes.view')
@@ -52,6 +81,7 @@ class ProgrammePage extends ConsumerWidget {
                     child: ListView(
                       padding: const EdgeInsets.all(16),
                       children: [
+                        if (copyFrom != null && canManage) _CopyOnArrival(programme: p, fromProgrammeId: copyFrom!),
                         _Header(programme: p),
                         const SizedBox(height: 12),
                         if (!p.isLive) ...[
@@ -80,6 +110,60 @@ void _refresh(WidgetRef ref, String programmeId) {
   ref.invalidate(mpMembersProvider(programmeId));
 }
 
+/// Duplicate [source] and open the copy. When people should come too, the copy
+/// dialog opens there straight away.
+Future<void> duplicateProgramme(BuildContext context, WidgetRef ref, MpProgramme source) async {
+  final r = await showDialog<({String id, bool people})>(
+    context: context,
+    builder: (_) => DuplicateProgrammeDialog(source: source),
+  );
+  if (r == null) return;
+  ref.invalidate(mpInstitutionsProvider);
+  if (context.mounted) context.go('/meal-programmes/${r.id}${r.people ? '?copyFrom=${source.id}' : ''}');
+}
+
+/// Say what a copy brought, in one line.
+void showCopyResult(BuildContext context, MpCopyResult r, {required bool school}) {
+  final who = school ? (r.created == 1 ? 'pupil' : 'pupils') : (r.created == 1 ? 'person' : 'people');
+  final parts = [
+    'Copied ${r.created} $who.',
+    if (r.alreadyHere > 0) '${r.alreadyHere} already here.',
+    if (r.skipped > 0) '${r.skipped} left out.',
+  ];
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(parts.join(' '))));
+}
+
+/// Opens the copy dialog once, on arrival from Duplicate, then drops the
+/// `copyFrom` from the address so a refresh does not open it again.
+class _CopyOnArrival extends ConsumerStatefulWidget {
+  const _CopyOnArrival({required this.programme, required this.fromProgrammeId});
+  final MpProgramme programme;
+  final String fromProgrammeId;
+  @override
+  ConsumerState<_CopyOnArrival> createState() => _CopyOnArrivalState();
+}
+
+class _CopyOnArrivalState extends ConsumerState<_CopyOnArrival> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final p = widget.programme;
+      final r = await showCopyMembers(context, p, fromProgrammeId: widget.fromProgrammeId);
+      if (!mounted) return;
+      if (r != null) {
+        _refresh(ref, p.id);
+        showCopyResult(context, r, school: p.isSchool);
+      }
+      context.go('/meal-programmes/${p.id}');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
 /// The "Meals and rules" editor, for the serving list's "Change serving days"
 /// (a day it does not serve can be added without leaving the queue). True when
 /// saved; the caller refreshes what it shows.
@@ -103,6 +187,8 @@ class _Header extends StatelessWidget {
               Text(p.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
               if (p.isLive && p.signedOffBy != null)
                 Text('Signed off by ${p.signedOffBy}', style: const TextStyle(fontSize: 13, color: AppColors.charcoal500)),
+              if (p.copiedFromName != null)
+                Text('Made from ${p.copiedFromName}', style: const TextStyle(fontSize: 13, color: AppColors.charcoal500)),
             ],
           ),
         ),
@@ -567,6 +653,13 @@ class _MembersCardState extends ConsumerState<_MembersCard> {
     if (saved == true) _refresh(ref, _id);
   }
 
+  Future<void> _copyFrom() async {
+    final r = await showCopyMembers(context, widget.programme);
+    if (r == null || !mounted) return;
+    _refresh(ref, _id);
+    showCopyResult(context, r, school: widget.programme.isSchool);
+  }
+
   Future<void> _upload() async {
     final done = await showDialog<bool>(
       context: context,
@@ -603,6 +696,12 @@ class _MembersCardState extends ConsumerState<_MembersCard> {
                   label: const Text('Upload a list'),
                 ),
                 OutlinedButton.icon(
+                  key: const Key('mp-copy-members'),
+                  onPressed: _copyFrom,
+                  icon: const Icon(Icons.history_rounded, size: 18),
+                  label: const Text('Copy from another programme'),
+                ),
+                OutlinedButton.icon(
                   key: const Key('mp-add-member'),
                   onPressed: () => _edit(null),
                   icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
@@ -610,9 +709,9 @@ class _MembersCardState extends ConsumerState<_MembersCard> {
                 ),
                 OutlinedButton.icon(
                   key: const Key('mp-qr-codes'),
-                  onPressed: () => showDialog<void>(context: context, builder: (_) => QrCodesDialog(programme: widget.programme)),
+                  onPressed: () => context.go('/meal-programmes/${p.id}/qr-codes'),
                   icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                  label: const Text('QR codes'),
+                  label: const Text('QR cards'),
                 ),
               ],
             ],

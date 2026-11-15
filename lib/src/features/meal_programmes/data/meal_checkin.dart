@@ -57,17 +57,99 @@ class MemberIdentity {
 }
 
 class QrCodeEntry {
-  const QrCodeEntry({required this.memberId, required this.name, required this.group, required this.code});
+  const QrCodeEntry({
+    required this.memberId,
+    required this.name,
+    required this.group,
+    required this.code,
+    this.externalId,
+    this.parentName,
+    this.parentPhone,
+    this.sentAt,
+    this.sentTo,
+  });
   final String memberId;
   final String name;
   final String group;
   final String code;
+  final String? externalId;
+
+  /// The main parent, who a WhatsApp send goes to.
+  final String? parentName;
+  final String? parentPhone;
+
+  /// When THIS code was sent on WhatsApp (a replaced code reads as not sent).
+  final DateTime? sentAt;
+  final String? sentTo;
+
+  bool get sent => sentAt != null;
+
+  QrCodeEntry copyWith({DateTime? sentAt, String? sentTo}) => QrCodeEntry(
+        memberId: memberId,
+        name: name,
+        group: group,
+        code: code,
+        externalId: externalId,
+        parentName: parentName,
+        parentPhone: parentPhone,
+        sentAt: sentAt ?? this.sentAt,
+        sentTo: sentTo ?? this.sentTo,
+      );
+
   factory QrCodeEntry.fromJson(Map<String, dynamic> j) => QrCodeEntry(
         memberId: j['memberId'] as String? ?? '',
         name: j['name'] as String? ?? '',
         group: j['group'] as String? ?? '',
         code: j['code'] as String? ?? '',
+        externalId: j['externalId'] as String?,
+        parentName: (j['parentName'] as String?)?.trim().isEmpty == true ? null : j['parentName'] as String?,
+        parentPhone: j['parentPhone'] as String?,
+        sentAt: j['sentAt'] is String ? DateTime.tryParse(j['sentAt'] as String)?.toLocal() : null,
+        sentTo: j['sentTo'] as String?,
       );
+}
+
+/// Whether QR codes can go out on WhatsApp now. The same anti-ban limits as a
+/// campaign: a daily allowance that grows as the number ages, and sending hours.
+class QrWhatsappStatus {
+  const QrWhatsappStatus({
+    this.connected = false,
+    this.number,
+    this.dailyLimit = 0,
+    this.sentToday = 0,
+    this.remainingToday = 0,
+    this.withinHours = true,
+    this.startHour = 8,
+    this.endHour = 20,
+    this.priceCents = 0,
+  });
+  final bool connected;
+  final String? number;
+  final int dailyLimit;
+  final int sentToday;
+  final int remainingToday;
+  final bool withinHours;
+  final int startHour;
+  final int endHour;
+  final int priceCents;
+
+  String get hours => '${startHour.toString().padLeft(2, '0')}:00 to ${endHour.toString().padLeft(2, '0')}:00';
+
+  factory QrWhatsappStatus.fromJson(Map<String, dynamic> j) {
+    final h = j['hours'] is Map<String, dynamic> ? j['hours'] as Map<String, dynamic> : const <String, dynamic>{};
+    int n(dynamic v, [int d = 0]) => v is num ? v.toInt() : d;
+    return QrWhatsappStatus(
+      connected: j['connected'] == true,
+      number: j['number'] as String?,
+      dailyLimit: n(j['dailyLimit']),
+      sentToday: n(j['sentToday']),
+      remainingToday: n(j['remainingToday']),
+      withinHours: j['withinHours'] != false,
+      startHour: n(h['start'], 8),
+      endHour: n(h['end'], 20),
+      priceCents: n(j['priceCents']),
+    );
+  }
 }
 
 class CheckInDevice {
@@ -126,6 +208,26 @@ class MealCheckInRepository {
 
   Future<void> replaceQr(String memberId) =>
       _api.post<void>('$_b/members/$memberId/qr-code/replace', parse: (_) {});
+
+  Future<QrWhatsappStatus> whatsappStatus() => _api.get<QrWhatsappStatus>(
+        '$_b/qr-codes/whatsapp-status',
+        parse: (d) => QrWhatsappStatus.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// Send one person's QR card (a PNG the app drew) to their main parent.
+  Future<({DateTime sentAt, String sentTo})> sendQr(String memberId, Uint8List png) => _api.post(
+        '$_b/members/$memberId/qr-code/send',
+        body: FormData.fromMap({
+          'file': MultipartFile.fromBytes(png, filename: 'meal-code.png', contentType: DioMediaType.parse('image/png')),
+        }),
+        parse: (d) {
+          final m = d as Map<String, dynamic>;
+          return (
+            sentAt: DateTime.tryParse(m['sentAt'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+            sentTo: m['sentTo'] as String? ?? '',
+          );
+        },
+      );
 
   Future<Uint8List> photo(String memberId) => _api.getBytes('$_b/members/$memberId/photo');
 

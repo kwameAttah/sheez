@@ -9,6 +9,7 @@ import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programme
 import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_repository.dart';
 import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_serving.dart';
 import 'package:foodbase_mobile/src/features/meal_programmes/presentation/check_in_pages.dart';
+import 'package:foodbase_mobile/src/features/meal_programmes/presentation/qr_cards_page.dart';
 import 'package:foodbase_mobile/src/features/meal_programmes/presentation/serving_page.dart';
 import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
 import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
@@ -519,7 +520,7 @@ void main() {
   });
 
   test('a sheet of QR codes can be made for printing', () async {
-    final bytes = await buildQrSheetPdf('Term 1 lunch', [
+    final bytes = await buildQrCardsPdf(programmeName: 'Term 1 lunch', institutionName: 'Bright Future School', codes: [
       for (var i = 0; i < 14; i++) QrCodeEntry(memberId: 'm$i', name: 'Pupil $i', group: 'Class 4', code: 'FBMCODE$i'),
     ]);
     expect(String.fromCharCodes(bytes.take(4)), '%PDF');

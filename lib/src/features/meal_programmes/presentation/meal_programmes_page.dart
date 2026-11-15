@@ -10,6 +10,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../../roles/data/roles_repository.dart';
 import '../data/meal_programmes_models.dart';
 import '../data/meal_programmes_repository.dart';
+import 'programme_page.dart' show duplicateProgramme;
 
 /// Meal programmes: the schools and companies this store feeds, and each one's
 /// programmes. Feature `meal_programmes` (OFF by default); the route wraps this
@@ -118,7 +119,7 @@ Future<void> _addProgramme(BuildContext context, WidgetRef ref, MpInstitution in
   if (context.mounted) context.go('/meal-programmes/$id');
 }
 
-class _InstitutionCard extends StatelessWidget {
+class _InstitutionCard extends ConsumerWidget {
   const _InstitutionCard({
     required this.institution,
     required this.canManage,
@@ -131,7 +132,7 @@ class _InstitutionCard extends StatelessWidget {
   final VoidCallback onAddProgramme;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final i = institution;
     return AppCard(
       child: Column(
@@ -179,8 +180,26 @@ class _InstitutionCard extends StatelessWidget {
                         child: Text(p.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                       ),
                       mpStatusChip(p.status),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right_rounded, color: AppColors.charcoal400),
+                      if (canManage)
+                        PopupMenuButton<String>(
+                          key: Key('mp-programme-menu-${p.id}'),
+                          tooltip: 'More',
+                          icon: const Icon(Icons.more_vert_rounded, color: AppColors.charcoal500),
+                          onSelected: (v) {
+                            if (v == 'duplicate') duplicateProgramme(context, ref, p);
+                            if (v == 'qr') context.go('/meal-programmes/${p.id}/qr-codes');
+                            if (v == 'report') context.go('/meal-reports?programme=${p.id}');
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
+                            PopupMenuItem(value: 'qr', child: Text('QR cards')),
+                            PopupMenuItem(value: 'report', child: Text('Who ate: meal report')),
+                          ],
+                        )
+                      else ...[
+                        const SizedBox(width: 4),
+                        const Icon(Icons.chevron_right_rounded, color: AppColors.charcoal400),
+                      ],
                     ],
                   ),
                 ),
