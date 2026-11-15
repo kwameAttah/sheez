@@ -127,6 +127,10 @@ class _ServingPageState extends ConsumerState<ServingPage> {
   String? _group;
   String _search = '';
 
+  /// Photo check only: show people as cards with a large photo (the default),
+  /// or as the list. Staff with a long queue may prefer the list.
+  bool _cards = true;
+
   // Scanning (QR code or card). The field keeps the focus, because a card
   // reader or a handheld scanner types into whatever is focused.
   final _scanCtl = TextEditingController();
@@ -401,15 +405,34 @@ class _ServingPageState extends ConsumerState<ServingPage> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: TextField(
-                  key: const Key('serve-search'),
-                  decoration: const InputDecoration(
-                    hintText: 'Find a name',
-                    prefixIcon: Icon(Icons.search_rounded),
-                    isDense: true,
-                  ),
-                  onChanged: (v) =>
-                      setState(() => _search = v.trim().toLowerCase()),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('serve-search'),
+                        decoration: const InputDecoration(
+                          hintText: 'Find a name',
+                          prefixIcon: Icon(Icons.search_rounded),
+                          isDense: true,
+                        ),
+                        onChanged: (v) =>
+                            setState(() => _search = v.trim().toLowerCase()),
+                      ),
+                    ),
+                    if (method == CheckInMethod.photo) ...[
+                      const SizedBox(width: 8),
+                      SegmentedButton<bool>(
+                        key: const Key('serve-view'),
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: true, icon: Icon(Icons.grid_view_rounded), tooltip: 'Cards with photos'),
+                          ButtonSegment(value: false, icon: Icon(Icons.view_list_rounded), tooltip: 'List'),
+                        ],
+                        selected: {_cards},
+                        onSelectionChanged: (v) => setState(() => _cards = v.first),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               if (register.groups.length > 1)
@@ -469,43 +492,227 @@ class _ServingPageState extends ConsumerState<ServingPage> {
         ),
       );
     }
+    bool queuedFor(ServeRow r) => waiting.any(
+          (e) => e.memberId == r.memberId && e.date == _date && e.slotId == slotId,
+        );
+    Future<void> serve(ServeRow r) async {
+      if (method == CheckInMethod.photo && !await _confirmByPhoto(r)) return;
+      ref.read(serveQueueProvider.notifier).add(
+            programmeId: p.id,
+            memberId: r.memberId,
+            memberName: r.name,
+            date: _date,
+            slotId: slotId,
+          );
+    }
+
+    VoidCallback? reverseFor(ServeRow r) => canReverse && r.isServed ? () => _reverse(r) : null;
+    Future<void> refresh() async {
+      await ref.read(serveQueueProvider.notifier).flush();
+      ref.invalidate(serveRegisterProvider);
+    }
+
+    // Photo check: cards, so the face is the biggest thing on screen.
+    if (method == CheckInMethod.photo && _cards) {
+      return RefreshIndicator(
+        onRefresh: refresh,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            const pad = 16.0;
+            const gap = 12.0;
+            final avail = box.maxWidth - pad * 2;
+            // ~170 px cards: a face large enough to recognise, and a whole
+            // row (with its Serve buttons) above the fold on a landscape
+            // tablet. Wider screens get more columns, not bigger faces.
+            final cols = (avail / 170).floor().clamp(2, 6);
+            final tile = (avail - gap * (cols - 1)) / cols;
+            final photo = tile - 16; // the card's own padding
+            return GridView.builder(
+              key: const Key('serve-cards'),
+              padding: const EdgeInsets.fromLTRB(pad, 8, pad, 24),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                mainAxisSpacing: gap,
+                crossAxisSpacing: gap,
+                mainAxisExtent: photo + _ServeCard.belowPhoto,
+              ),
+              itemCount: rows.length,
+              itemBuilder: (_, i) {
+                final r = rows[i];
+                return _ServeCard(
+                  row: r,
+                  photoSize: photo,
+                  queued: queuedFor(r),
+                  guardianPays: register.guardianPays,
+                  canServe: canServe,
+                  onServe: () => serve(r),
+                  onReverse: reverseFor(r),
+                );
+              },
+            );
+          },
+        ),
+      );
+    }
+
     return RefreshIndicator(
-      onRefresh: () async {
-        await ref.read(serveQueueProvider.notifier).flush();
-        ref.invalidate(serveRegisterProvider);
-      },
+      onRefresh: refresh,
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         itemCount: rows.length,
         separatorBuilder: (_, __) => const Divider(height: 1),
         itemBuilder: (_, i) {
           final r = rows[i];
-          final queued = waiting.any(
-            (e) =>
-                e.memberId == r.memberId &&
-                e.date == _date &&
-                e.slotId == slotId,
-          );
           return _ServeTile(
             row: r,
-            queued: queued,
+            queued: queuedFor(r),
             guardianPays: register.guardianPays,
             priceCents: register.priceCents,
             canServe: canServe,
             showPhoto: method == CheckInMethod.photo,
-            onServe: () async {
-              if (method == CheckInMethod.photo && !await _confirmByPhoto(r)) return;
-              ref.read(serveQueueProvider.notifier).add(
-                    programmeId: p.id,
-                    memberId: r.memberId,
-                    memberName: r.name,
-                    date: _date,
-                    slotId: slotId,
-                  );
-            },
-            onReverse: canReverse && r.isServed ? () => _reverse(r) : null,
+            onServe: () => serve(r),
+            onReverse: reverseFor(r),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Photo check, card view: the photo as wide as the card, then the name, class
+/// and balance, then Serve. Same keys as the list row, so a test (and the
+/// queue) cannot tell the two apart.
+class _ServeCard extends StatelessWidget {
+  const _ServeCard({
+    required this.row,
+    required this.photoSize,
+    required this.queued,
+    required this.guardianPays,
+    required this.canServe,
+    required this.onServe,
+    this.onReverse,
+  });
+
+  /// Everything under the photo: padding, two lines of name, one of class and
+  /// balance, one of ordered dish, and the 44 px action.
+  static const double belowPhoto = 160;
+
+  final ServeRow row;
+  final double photoSize;
+  final bool queued;
+  final bool guardianPays;
+  final bool canServe;
+  final VoidCallback onServe;
+  final VoidCallback? onReverse;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = row;
+    final done = r.isServed || queued;
+    final (standing, standingColor) = !guardianPays
+        ? ('', AppColors.charcoal600)
+        : r.arrearsCents > 0
+            ? ('Owes ${mpMoney(r.arrearsCents)}', const Color(0xFF9A6B14))
+            : r.advanceCents > 0
+                ? ('Credit ${mpMoney(r.advanceCents)}', AppColors.sage700)
+                : ('No credit', AppColors.charcoal600);
+    return Container(
+      key: Key('serve-row-${r.memberId}'),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: done ? AppColors.success : AppColors.cream200, width: done ? 2 : 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Stack(
+            children: [
+              MemberAvatar(memberId: r.memberId, hasPhoto: r.hasPhoto, name: r.name, size: photoSize),
+              if (done)
+                const Positioned(
+                  top: 6,
+                  right: 6,
+                  child: CircleAvatar(
+                    radius: 15,
+                    backgroundColor: Colors.white,
+                    child: Icon(Icons.check_circle_rounded, color: AppColors.success, size: 28),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            r.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, height: 1.2),
+          ),
+          const SizedBox(height: 2),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: r.group, style: const TextStyle(color: AppColors.charcoal500)),
+                if (standing.isNotEmpty) ...[
+                  const TextSpan(text: ' · ', style: TextStyle(color: AppColors.charcoal500)),
+                  TextSpan(text: standing, style: TextStyle(color: standingColor, fontWeight: FontWeight.w600)),
+                ],
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12.5),
+          ),
+          if (r.orderedDish != null)
+            Text(
+              'Ordered: ${r.orderedDish}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
+          const Spacer(),
+          SizedBox(
+            height: 44,
+            child: done
+                ? InkWell(
+                    key: Key('serve-done-${r.memberId}'),
+                    onTap: onReverse,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          queued && !r.isServed ? 'Saved' : 'Served',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: queued && !r.isServed ? AppColors.charcoal500 : AppColors.success,
+                          ),
+                        ),
+                        Text(
+                          r.isServed
+                              ? [
+                                  if (r.servedAt != null) DateFormat.Hm().format(r.servedAt!),
+                                  if (r.servedUnpaid) 'unpaid',
+                                  if (onReverse != null) 'tap to undo',
+                                ].join(' · ')
+                              : 'waiting to send',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11, color: AppColors.charcoal500),
+                        ),
+                      ],
+                    ),
+                  )
+                : canServe
+                    ? FilledButton(
+                        key: Key('serve-btn-${r.memberId}'),
+                        onPressed: onServe,
+                        child: const Text('Serve', style: TextStyle(fontSize: 16)),
+                      )
+                    : const Center(child: Text('Not served', style: TextStyle(color: AppColors.charcoal500))),
+          ),
+        ],
       ),
     );
   }

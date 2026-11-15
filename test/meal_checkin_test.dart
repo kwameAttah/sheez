@@ -236,6 +236,87 @@ void main() {
       expect(find.textContaining('Is this'), findsNothing);
       expect(repo.served, ['kojo']);
     });
+
+    // Card view (the default in photo check): the face is the biggest thing.
+    testWidgets('shows people as cards with large photos by default', (t) async {
+      await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.photo));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-cards')), findsOneWidget);
+      expect(find.byKey(const Key('serve-view')), findsOneWidget);
+      final photo = t.getSize(find.descendant(of: find.byKey(const Key('serve-row-kojo')), matching: find.byType(MemberAvatar)));
+      expect(photo.width, greaterThan(120), reason: 'large enough to recognise a face');
+      expect(find.descendant(of: find.byKey(const Key('serve-row-efua')), matching: find.text('Served')), findsOneWidget);
+    });
+
+    testWidgets('the switch goes back to the list', (t) async {
+      await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.photo));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('List'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-cards')), findsNothing);
+      expect(find.byKey(const Key('serve-btn-kojo')), findsOneWidget);
+      final photo = t.getSize(find.descendant(of: find.byKey(const Key('serve-row-kojo')), matching: find.byType(MemberAvatar)));
+      expect(photo.width, lessThan(60));
+    });
+
+    testWidgets('other methods keep the list and offer no switch', (t) async {
+      await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.list));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-cards')), findsNothing);
+      expect(find.byKey(const Key('serve-view')), findsNothing);
+    });
+
+    for (final size in const [Size(360, 740), Size(800, 600), Size(1280, 800)]) {
+      testWidgets('a full queue of cards fits at ${size.width.toInt()}x${size.height.toInt()}', (t) async {
+        await t.binding.setSurfaceSize(size);
+        addTearDown(() => t.binding.setSurfaceSize(null));
+        final many = ServeRegister.fromJson({
+          'date': _date,
+          'slot': {'id': 's1', 'name': 'Lunch', 'priceCents': 2500},
+          'guardianPays': true,
+          'groups': ['Class 4'],
+          'rows': [
+            for (var i = 0; i < 24; i++)
+              {
+                'memberId': 'm$i',
+                'name': i.isEven ? 'Nana Yaw Mensah-Bonsu Agyemang $i' : 'Ama $i',
+                'group': 'Class 4',
+                'advanceCents': i % 3 == 0 ? 125000 : 0,
+                'arrearsCents': i % 3 == 1 ? 250000 : 0,
+                'funding': 'COVERED',
+                'orderedDish': i.isEven ? 'Fish and Egg Garden Eggs Stew with Boiled Yam and Plantain' : null,
+                'served': i % 5 == 0
+                    ? {'id': 'x$i', 'at': '2027-01-13T12:05:00.000Z', 'by': 'Akosua', 'appliedAdvanceCents': 0, 'arrearsCents': 2500}
+                    : null,
+                'codes': <String>[],
+                'hasPhoto': false,
+              },
+          ],
+          'totals': {'eligible': 24, 'served': 5},
+        });
+        await t.pumpWidget(ProviderScope(
+          overrides: [
+            permissionsProvider.overrideWithValue(const Permissions(isAdmin: false, keys: {'meal_programmes.serve'})),
+            mealServingRepositoryProvider.overrideWithValue(_FakeServing()),
+            serveQueueStoreProvider.overrideWithValue(MemoryServeQueueStore()),
+            mealCheckInRepositoryProvider.overrideWithValue(_FakeCheckIn()..current = CheckInMethod.photo),
+            mpProgrammeProvider('p1').overrideWith((ref) async => MpProgramme.fromJson(_programme())),
+            serveRegisterProvider('p1|$_date|s1').overrideWith((ref) async => many),
+          ],
+          child: MaterialApp(home: ServingPage(programmeId: 'p1', now: _now)),
+        ));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(find.byKey(const Key('serve-cards')), findsOneWidget);
+        // The first row's Serve buttons are on screen without scrolling.
+        final first = find.byKey(const Key('serve-btn-m1'));
+        expect(first, findsOneWidget);
+        expect(t.getRect(first).bottom, lessThanOrEqualTo(size.height));
+        await t.drag(find.byKey(const Key('serve-cards')), const Offset(0, -3000));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      });
+    }
   });
 
   group('a terminal', () {
