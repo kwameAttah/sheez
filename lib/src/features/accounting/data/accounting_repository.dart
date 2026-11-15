@@ -241,6 +241,13 @@ class AccountingRepository {
   Future<Map<String, dynamic>> enableStockTracking() =>
       _api.post('/accounting/stock/enable', parse: (d) => (d as Map<String, dynamic>? ?? const {}));
 
+  /// Meal programmes in the books: `{available, enabled, startAt}`.
+  Future<Map<String, dynamic>> mealPostingStatus() =>
+      _api.get('/accounting/meal-programmes', parse: (d) => (d as Map<String, dynamic>? ?? const {}));
+
+  Future<Map<String, dynamic>> enableMealPosting() =>
+      _api.post('/accounting/meal-programmes/enable', parse: (d) => (d as Map<String, dynamic>? ?? const {}));
+
   static List<Map<String, dynamic>> asList(dynamic d) =>
       d is List ? d.whereType<Map<String, dynamic>>().toList() : const [];
 }
@@ -300,4 +307,8 @@ final billSuppliersProvider = FutureProvider.autoDispose<List<BillSupplier>>(
 
 final stockValueProvider = FutureProvider.autoDispose<StockValueReport>(
   (ref) => ref.watch(accountingRepositoryProvider).stockReport(),
+);
+
+final mealPostingStatusProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
+  (ref) => ref.watch(accountingRepositoryProvider).mealPostingStatus(),
 );

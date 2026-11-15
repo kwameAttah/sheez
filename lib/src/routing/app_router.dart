@@ -68,6 +68,9 @@ import '../features/meal_programmes/presentation/meal_programmes_page.dart';
 import '../features/meal_programmes/presentation/programme_page.dart';
 import '../features/meal_programmes/presentation/serving_page.dart';
 import '../features/meal_programmes/presentation/meal_payments_page.dart';
+import '../features/meal_programmes/presentation/company_pages.dart';
+import '../features/meal_programmes/presentation/meal_dashboard_page.dart';
+import '../features/meal_programmes/presentation/meal_order_page.dart';
 import '../features/sms/presentation/campaign_report_page.dart';
 import '../features/users/presentation/users_page.dart';
 import '../features/abandoned_checkouts/presentation/abandoned_checkouts_page.dart';
@@ -159,6 +162,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // taps it may already have a session, and bouncing them to their
       // dashboard would lose the very payment we texted them about.
       if (loc.startsWith('/renew/')) return null;
+      // An employee's own meal-ordering page: public, the link is the key.
+      if (loc.startsWith('/meal-order/')) return null;
       final onRoot = loc == '/';
 
       final auth = ref.read(authControllerProvider);
@@ -270,6 +275,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           payRef: state.uri.queryParameters['reference'] ??
               state.uri.queryParameters['trxref'],
         ),
+      ),
+      GoRoute(
+        path: '/meal-order/:token',
+        builder: (_, state) =>
+            MealOrderPage(token: state.pathParameters['token']!),
       ),
       GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
       GoRoute(
@@ -610,6 +620,15 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/meal-payments',
               pageBuilder: (_, __) => const NoTransitionPage(
                   child: _MealProgrammesGate(MealPaymentsPage()))),
+          GoRoute(
+              path: '/meal-programmes/:programmeId/account',
+              pageBuilder: (_, state) => NoTransitionPage(
+                  child: _MealProgrammesGate(CompanyAccountPage(
+                      programmeId: state.pathParameters['programmeId']!)))),
+          GoRoute(
+              path: '/meal-dashboard',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: _MealProgrammesGate(MealDashboardPage()))),
           // WhatsApp inbox (`whatsapp_inbox`, OFF by default).
           GoRoute(
               path: '/whatsapp',

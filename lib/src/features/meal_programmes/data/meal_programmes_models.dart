@@ -64,6 +64,9 @@ class MpProgramme {
     this.allowArrears = true,
     this.billingInterval = 'TERM',
     this.cutoffTime,
+    this.cutoffDaysBefore = 0,
+    this.guaranteedMinimum = 0,
+    this.dishes = const [],
     this.signedOffBy,
     this.checklist = const [],
     this.ready = false,
@@ -87,6 +90,13 @@ class MpProgramme {
   final bool allowArrears;
   final String billingInterval;
   final String? cutoffTime;
+
+  /// The cut-off falls this many days before the meal (0 = the same day).
+  final int cutoffDaysBefore;
+  final int guaranteedMinimum;
+
+  /// The standing menu staff order from. Switched-off dishes are kept.
+  final List<MpDish> dishes;
   final String? signedOffBy;
   final List<MpChecklistItem> checklist;
   final bool ready;
@@ -96,6 +106,8 @@ class MpProgramme {
   bool get guardianPays => payer == 'GUARDIAN';
   bool get isDraft => status == 'DRAFT';
   bool get isLive => status == 'ACTIVE';
+  bool get countedByOrder => countBasis == 'ORDER';
+  List<MpDish> get activeDishes => dishes.where((d) => d.active).toList();
 
   /// "Class" for a school, "Department" for a company.
   String get groupLabel => isSchool ? 'Class' : 'Department';
@@ -120,6 +132,9 @@ class MpProgramme {
       allowArrears: j['allowArrears'] as bool? ?? true,
       billingInterval: _s(j['billingInterval']).isEmpty ? 'TERM' : _s(j['billingInterval']),
       cutoffTime: j['cutoffTime'] as String?,
+      cutoffDaysBefore: _i(j['cutoffDaysBefore']),
+      guaranteedMinimum: _i(j['guaranteedMinimum']),
+      dishes: _maps(j['dishes']).map(MpDish.fromJson).toList(),
       signedOffBy: j['signedOffBy'] as String?,
       checklist: _maps(c['items'])
           .map((i) => MpChecklistItem(
@@ -134,6 +149,15 @@ class MpProgramme {
       activeMembers: _i(c['activeMembers']),
     );
   }
+}
+
+class MpDish {
+  const MpDish({required this.id, required this.name, this.active = true});
+  final String id;
+  final String name;
+  final bool active;
+  factory MpDish.fromJson(Map<String, dynamic> j) =>
+      MpDish(id: _s(j['id']), name: _s(j['name']), active: j['active'] != false);
 }
 
 class MpInstitution {

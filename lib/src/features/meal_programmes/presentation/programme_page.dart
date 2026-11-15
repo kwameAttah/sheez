@@ -12,6 +12,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../../roles/data/roles_repository.dart';
 import '../data/meal_programmes_models.dart';
 import '../data/meal_programmes_repository.dart';
+import 'company_pages.dart';
 import 'meal_programmes_page.dart';
 import 'member_import_sheet.dart';
 
@@ -58,6 +59,10 @@ class ProgrammePage extends ConsumerWidget {
                         ],
                         _RulesCard(programme: p, canManage: canManage),
                         const SizedBox(height: 12),
+                        if (p.countedByOrder || !p.guardianPays) ...[
+                          ProgrammeOrdersCard(programme: p, canManage: canManage),
+                          const SizedBox(height: 12),
+                        ],
                         _MembersCard(programme: p, canManage: canManage),
                       ],
                     ),
@@ -261,7 +266,7 @@ class _RulesCard extends ConsumerWidget {
           _Line('Billed', mpIntervalLabel(p.billingInterval)),
           _Line('Paying in advance', p.allowAdvance ? 'Allowed' : 'Not allowed'),
           _Line('Serving on credit', p.allowArrears ? 'Allowed' : 'Not allowed'),
-          if (p.countBasis == 'ORDER') _Line('Order cut-off', p.cutoffTime ?? 'Not set'),
+          if (p.countBasis == 'ORDER') _Line('Order cut-off', mpCutoffText(p)),
         ],
       ),
     );

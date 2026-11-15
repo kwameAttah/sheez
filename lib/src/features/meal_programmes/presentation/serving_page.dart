@@ -609,6 +609,14 @@ class _ServeTile extends StatelessWidget {
                       ),
                     ),
                     standing,
+                    if (r.orderedDish != null)
+                      Text(
+                        'Ordered: ${r.orderedDish}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                   ],
                 ),
               ],

@@ -406,6 +406,7 @@ class _PostingTab extends ConsumerWidget {
       data: (s) => ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: [
+          MealPostingCard(canManage: canManage),
           const _Heading(
             'Money received at the till',
             'Where each payment method lands. Mobile money and card normally go to a clearing account until the statement arrives.',
@@ -533,6 +534,100 @@ class _Heading extends StatelessWidget {
           Text(help, style: const TextStyle(fontSize: 12, color: AppColors.charcoal500)),
         ],
       ),
+    );
+  }
+}
+
+/// Meal programmes in the books. Shown only to a store that has meal
+/// programmes. Off until a Finance Manager switches it on, and it cannot be
+/// switched off again.
+class MealPostingCard extends ConsumerStatefulWidget {
+  const MealPostingCard({super.key, required this.canManage});
+  final bool canManage;
+  @override
+  ConsumerState<MealPostingCard> createState() => _MealPostingCardState();
+}
+
+class _MealPostingCardState extends ConsumerState<MealPostingCard> {
+  bool _busy = false;
+
+  Future<void> _enable() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Post meal programmes to the books?'),
+        content: const Text(
+          'Every child\'s balance as it stands now is brought in as an opening entry. '
+          'From then on, payments, meals served, refunds and company billing post by themselves.\n\n'
+          'No tax is posted on programme meals.\n\n'
+          'Do this when nobody is serving or recording a payment. It cannot be switched off afterwards.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Switch on')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(accountingRepositoryProvider).enableMealPosting();
+      ref.invalidate(mealPostingStatusProvider);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = ref.watch(mealPostingStatusProvider).valueOrNull;
+    if (st == null || st['available'] != true) return const SizedBox.shrink();
+    final on = st['enabled'] == true;
+    final accounts = st['accounts'] is Map ? st['accounts'] as Map : const {};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Heading(
+          'Meal programmes',
+          'School and company meals in the books: money paid ahead, money owed, meal income and refunds.',
+        ),
+        Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      on ? 'Meal programmes post to the books' : 'Meal programmes are not in the books yet',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  StatusChip(on ? 'On' : 'Off', tone: on ? StatusTone.success : StatusTone.neutral),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Meal income ${accounts['income'] ?? ''} · money paid ahead ${accounts['deposits'] ?? ''} · '
+                'money owed ${accounts['receivables'] ?? ''} · refunds to pay ${accounts['refundsPayable'] ?? ''}',
+                style: const TextStyle(fontSize: 13, color: AppColors.charcoal500),
+              ),
+              if (!on && widget.canManage)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: FilledButton(
+                    key: const Key('acct-meal-enable'),
+                    onPressed: _busy ? null : _enable,
+                    child: Text(_busy ? 'Bringing balances in…' : 'Post meal programmes to the books'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
     );
   }
 }

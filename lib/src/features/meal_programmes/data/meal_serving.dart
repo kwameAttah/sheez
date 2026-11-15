@@ -30,7 +30,11 @@ class ServeRow {
     this.servedAt,
     this.servedBy,
     this.servedUnpaid = false,
+    this.orderedDish,
   });
+
+  /// What this person ordered for the meal, on a programme counted by order.
+  final String? orderedDish;
   final String memberId;
   final String name;
   final String group;
@@ -59,6 +63,7 @@ class ServeRow {
       servedAt: s?['at'] is String ? DateTime.tryParse(s!['at'] as String)?.toLocal() : null,
       servedBy: s?['by'] as String?,
       servedUnpaid: ((s?['arrearsCents'] as num?)?.toInt() ?? 0) > 0,
+      orderedDish: j['orderedDish'] as String?,
     );
   }
 }
