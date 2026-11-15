@@ -85,6 +85,7 @@ import '../features/sales/presentation/sales_page.dart';
 import '../features/branches/presentation/branch_comparison_page.dart';
 import '../features/settings/presentation/receipt_settings_page.dart';
 import '../features/settings/presentation/customer_notifications_page.dart';
+import '../features/settings/presentation/meal_programmes_settings_page.dart';
 import '../features/settings/presentation/online_ordering_settings_page.dart';
 import '../features/settings/presentation/storefront_terms_settings_page.dart';
 import '../features/store_credit/presentation/store_credit_page.dart';
@@ -376,6 +377,13 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               onExit: confirmLeaveSettingsArea,
               pageBuilder: (_, __) =>
                   const NoTransitionPage(child: InventorySettingsPage())),
+          // Settings → Meal programmes. Shows its own "isn't switched on"
+          // state, so a deep link without the feature is safe.
+          GoRoute(
+              path: '/settings/meal-programmes',
+              onExit: confirmLeaveSettingsArea,
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: MealProgrammesSettingsPage())),
           GoRoute(
               path: '/settings/billing',
               onExit: confirmLeaveSettingsArea,

@@ -3,12 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../models/store_settings.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../meal_programmes/data/meal_checkin.dart';
+import '../../roles/data/roles_repository.dart';
 import '../data/settings_repository.dart';
 
 /// Settings: a menu of areas. The store's own details sit on top (they are
@@ -29,6 +32,12 @@ class SettingsPage extends ConsumerWidget {
     final settings = ref.watch(storeSettingsProvider);
     final isAdmin =
         ref.watch(authControllerProvider).valueOrNull?.user?.isAdmin ?? false;
+    // The Meal programmes card shows only to a store that has the module and
+    // to someone who may see it; its summary is the check-in method in use.
+    final showMeals = ref.watch(mealProgrammesEntitledProvider) &&
+        ref.watch(permissionsProvider).can('meal_programmes.view');
+    final checkIn =
+        showMeals ? ref.watch(checkInMethodProvider).valueOrNull : null;
     return Scaffold(
       body: AsyncValueView<StoreSettings>(
         value: settings,
@@ -52,7 +61,14 @@ class SettingsPage extends ConsumerWidget {
                     ),
                     _StoreIdentityCard(settings: s),
                     const SizedBox(height: 16),
-                    _AreaGrid(areas: settingsAreas(s, isAdmin: isAdmin)),
+                    _AreaGrid(
+                      areas: settingsAreas(
+                        s,
+                        isAdmin: isAdmin,
+                        meals: showMeals,
+                        mealCheckIn: checkIn?.label,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -91,7 +107,12 @@ class SettingsArea {
 /// The areas, in the order a shop reaches for them. Who sees what matches the
 /// pages behind them: admin-only rows live inside the areas, so a non-admin
 /// still gets the area with the parts they can use.
-List<SettingsArea> settingsAreas(StoreSettings s, {required bool isAdmin}) {
+List<SettingsArea> settingsAreas(
+  StoreSettings s, {
+  required bool isAdmin,
+  bool meals = false,
+  String? mealCheckIn,
+}) {
   final design = s.posDesign;
   final rate = _percent(s.taxRate);
   final symbol = s.currencySymbol.trim().isEmpty ? 'GH₵' : s.currencySymbol;
@@ -155,6 +176,16 @@ List<SettingsArea> settingsAreas(StoreSettings s, {required bool isAdmin}) {
           '${s.stockTrackingEnabled ? 'Stock is tracked.' : 'Stock isn’t tracked.'}'
           '$ingredients',
     ),
+    if (meals)
+      SettingsArea(
+        icon: Icons.school_rounded,
+        title: 'Meal programmes',
+        description:
+            'How people check in for a meal, who on your team can serve and '
+            'check payments, slips by WhatsApp and your books.',
+        path: '/settings/meal-programmes',
+        summary: mealCheckIn == null ? null : 'Check-in: $mealCheckIn.',
+      ),
     const SettingsArea(
       icon: Icons.sms_rounded,
       title: 'Customer notifications',

@@ -37,9 +37,9 @@ class MealProgrammesPage extends ConsumerWidget {
         actions: [
           IconButton(
             key: const Key('mp-check-in-settings'),
-            tooltip: 'How people check in',
-            icon: const Icon(Icons.how_to_reg_outlined),
-            onPressed: () => context.go('/meal-check-in'),
+            tooltip: 'Meal programme settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => context.go('/settings/meal-programmes'),
           ),
           if (canManage)
             Padding(

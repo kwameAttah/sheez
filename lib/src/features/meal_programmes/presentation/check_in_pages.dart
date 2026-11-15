@@ -23,32 +23,14 @@ import 'meal_programmes_page.dart';
 const _muted = TextStyle(fontSize: 13, color: AppColors.charcoal500);
 const _h = TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
 
-/// Where the store chooses how people check in for a meal.
-class CheckInSettingsPage extends ConsumerStatefulWidget {
+/// Where the store chooses how people check in for a meal. The choice itself
+/// is [CheckInMethodPicker], which Settings → Meal programmes shows too.
+class CheckInSettingsPage extends ConsumerWidget {
   const CheckInSettingsPage({super.key});
-  @override
-  ConsumerState<CheckInSettingsPage> createState() => _CheckInSettingsPageState();
-}
-
-class _CheckInSettingsPageState extends ConsumerState<CheckInSettingsPage> {
-  bool _saving = false;
-
-  Future<void> _choose(CheckInMethod m) async {
-    setState(() => _saving = true);
-    try {
-      await ref.read(mealCheckInRepositoryProvider).setMethod(m);
-      ref.invalidate(checkInMethodProvider);
-    } catch (e) {
-      if (mounted) mpShowError(context, e);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final perms = ref.watch(permissionsProvider);
-    final canManage = perms.can('meal_programmes.manage');
     final method = ref.watch(checkInMethodProvider);
     return Scaffold(
       appBar: AppBar(
@@ -71,66 +53,102 @@ class _CheckInSettingsPageState extends ConsumerState<CheckInSettingsPage> {
                     constraints: const BoxConstraints(maxWidth: 720),
                     child: ListView(
                       padding: const EdgeInsets.all(16),
-                      children: [
-                        const Text(
-                          'Choose one way for people to check in for a meal. Whatever you choose, staff can still '
-                          'find a name on the list, so nobody misses a meal over a lost card.',
-                          style: _muted,
-                        ),
-                        const SizedBox(height: 12),
-                        for (final m in CheckInMethod.values)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Material(
-                              color: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                side: BorderSide(color: m == current ? AppColors.brand700 : AppColors.cream100, width: m == current ? 2 : 1),
-                              ),
-                              child: InkWell(
-                                key: Key('checkin-${m.wire}'),
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: !canManage || _saving || m == current ? null : () => _choose(m),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Icon(
-                                        m == current ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                                        color: m == current ? AppColors.brand700 : AppColors.charcoal400,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(m.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                            const SizedBox(height: 2),
-                                            Text(m.blurb, style: _muted),
-                                          ],
-                                        ),
-                                      ),
-                                      if (m == current) const StatusChip('In use', tone: StatusTone.success),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (!canManage) const Text('Only someone who manages meal programmes can change this.', style: _muted),
-                        const SizedBox(height: 8),
-                        _NextSteps(method: current),
-                        if (current == CheckInMethod.terminal && canManage) ...[
-                          const SizedBox(height: 12),
-                          const _Terminals(),
-                        ],
-                      ],
+                      children: [CheckInMethodPicker(current: current)],
                     ),
                   ),
                 ),
               ),
       ),
+    );
+  }
+}
+
+/// The store's check-in method: one choice per store, what to do next for it,
+/// and (for a terminal) the registered terminals. Shown on `/meal-check-in` and
+/// in Settings → Meal programmes, so the two can never differ.
+class CheckInMethodPicker extends ConsumerStatefulWidget {
+  const CheckInMethodPicker({super.key, required this.current});
+  final CheckInMethod current;
+  @override
+  ConsumerState<CheckInMethodPicker> createState() => _CheckInMethodPickerState();
+}
+
+class _CheckInMethodPickerState extends ConsumerState<CheckInMethodPicker> {
+  bool _saving = false;
+
+  Future<void> _choose(CheckInMethod m) async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(mealCheckInRepositoryProvider).setMethod(m);
+      ref.invalidate(checkInMethodProvider);
+    } catch (e) {
+      if (mounted) mpShowError(context, e);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canManage = ref.watch(permissionsProvider).can('meal_programmes.manage');
+    final current = widget.current;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Choose one way for people to check in for a meal. Whatever you choose, staff can still '
+          'find a name on the list, so nobody misses a meal over a lost card.',
+          style: _muted,
+        ),
+        const SizedBox(height: 12),
+        for (final m in CheckInMethod.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Material(
+              color: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: m == current ? AppColors.brand700 : AppColors.cream100, width: m == current ? 2 : 1),
+              ),
+              child: InkWell(
+                key: Key('checkin-${m.wire}'),
+                borderRadius: BorderRadius.circular(14),
+                onTap: !canManage || _saving || m == current ? null : () => _choose(m),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        m == current ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                        color: m == current ? AppColors.brand700 : AppColors.charcoal400,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(m.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 2),
+                            Text(m.blurb, style: _muted),
+                          ],
+                        ),
+                      ),
+                      if (m == current) const StatusChip('In use', tone: StatusTone.success),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (!canManage) const Text('Only someone who manages meal programmes can change this.', style: _muted),
+        const SizedBox(height: 8),
+        _NextSteps(method: current),
+        if (current == CheckInMethod.terminal && canManage) ...[
+          const SizedBox(height: 12),
+          const _Terminals(),
+        ],
+      ],
     );
   }
 }
