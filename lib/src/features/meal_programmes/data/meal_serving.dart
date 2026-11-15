@@ -31,7 +31,13 @@ class ServeRow {
     this.servedBy,
     this.servedUnpaid = false,
     this.orderedDish,
+    this.codes = const [],
+    this.hasPhoto = false,
   });
+
+  /// What a scan can match (their QR code, their card), already normalised.
+  final List<String> codes;
+  final bool hasPhoto;
 
   /// What this person ordered for the meal, on a programme counted by order.
   final String? orderedDish;
@@ -64,6 +70,8 @@ class ServeRow {
       servedBy: s?['by'] as String?,
       servedUnpaid: ((s?['arrearsCents'] as num?)?.toInt() ?? 0) > 0,
       orderedDish: j['orderedDish'] as String?,
+      codes: j['codes'] is List ? (j['codes'] as List).whereType<String>().toList() : const [],
+      hasPhoto: j['hasPhoto'] == true,
     );
   }
 }

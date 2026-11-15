@@ -35,6 +35,12 @@ class MealProgrammesPage extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Meal programmes'),
         actions: [
+          IconButton(
+            key: const Key('mp-check-in-settings'),
+            tooltip: 'How people check in',
+            icon: const Icon(Icons.how_to_reg_outlined),
+            onPressed: () => context.go('/meal-check-in'),
+          ),
           if (canManage)
             Padding(
               padding: const EdgeInsets.only(right: 12),

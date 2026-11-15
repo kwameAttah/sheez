@@ -798,7 +798,7 @@ const kWhatsappInboxPaths = <String>{'/whatsapp'};
 
 /// Paths of the opt-in Meal programmes module (`meal_programmes` platform
 /// feature, OFF by default). Same gating as the WhatsApp inbox above.
-const kMealProgrammesPaths = <String>{'/meal-programmes', '/meal-serving', '/meal-payments', '/meal-dashboard'};
+const kMealProgrammesPaths = <String>{'/meal-programmes', '/meal-serving', '/meal-payments', '/meal-dashboard', '/meal-check-in'};
 
 /// Paths of the opt-in Finance accounting module (`finance_accounting`
 /// platform feature, OFF by default). Hidden from the nav until the server says

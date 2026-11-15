@@ -12,6 +12,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../../roles/data/roles_repository.dart';
 import '../data/meal_programmes_models.dart';
 import '../data/meal_programmes_repository.dart';
+import 'check_in_pages.dart';
 import 'company_pages.dart';
 import 'meal_programmes_page.dart';
 import 'member_import_sheet.dart';
@@ -601,6 +602,12 @@ class _MembersCardState extends ConsumerState<_MembersCard> {
                   icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
                   label: const Text('Add one'),
                 ),
+                OutlinedButton.icon(
+                  key: const Key('mp-qr-codes'),
+                  onPressed: () => showDialog<void>(context: context, builder: (_) => QrCodesDialog(programme: widget.programme)),
+                  icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                  label: const Text('QR codes'),
+                ),
               ],
             ],
           ),
@@ -675,6 +682,9 @@ class _MembersCardState extends ConsumerState<_MembersCard> {
                     member: m,
                     showGuardian: p.guardianPays,
                     onTap: widget.canManage ? () => _edit(m) : null,
+                    onCheckIn: widget.canManage && m.isActive
+                        ? () => showDialog<void>(context: context, builder: (_) => MemberCheckInDialog(member: m))
+                        : null,
                   ),
               ],
             ),
@@ -686,10 +696,13 @@ class _MembersCardState extends ConsumerState<_MembersCard> {
 }
 
 class _MemberRow extends StatelessWidget {
-  const _MemberRow({required this.member, required this.showGuardian, this.onTap});
+  const _MemberRow({required this.member, required this.showGuardian, this.onTap, this.onCheckIn});
   final MpMember member;
   final bool showGuardian;
   final VoidCallback? onTap;
+
+  /// Their card, photo and terminal number.
+  final VoidCallback? onCheckIn;
 
   @override
   Widget build(BuildContext context) {
@@ -723,6 +736,14 @@ class _MemberRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (onCheckIn != null)
+              IconButton(
+                key: Key('mp-member-checkin-${m.id}'),
+                tooltip: 'Card, photo and check-in',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.badge_outlined, size: 20),
+                onPressed: onCheckIn,
+              ),
             if (!m.isActive) const StatusChip('Left'),
             if (showGuardian && g == null && m.isActive)
               const StatusChip('No phone', tone: StatusTone.warning),

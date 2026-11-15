@@ -1,0 +1,307 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:foodbase_mobile/src/core/network/api_exception.dart';
+import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_checkin.dart';
+import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_models.dart';
+import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_repository.dart';
+import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_serving.dart';
+import 'package:foodbase_mobile/src/features/meal_programmes/presentation/check_in_pages.dart';
+import 'package:foodbase_mobile/src/features/meal_programmes/presentation/serving_page.dart';
+import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
+import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
+
+// Meal check-in methods in the app: the store's choice, and what the serving
+// screen does under each. The promises under test: a scan is matched on the
+// device and goes through the same queue as a tap (so it works offline and is
+// never a second meal); an unrecognised scan is said in words and the name list
+// is still there; and nobody is refused a meal for want of a photo.
+
+final _now = DateTime(2027, 1, 13, 12, 0);
+const _date = '2027-01-13';
+
+Map<String, dynamic> _programme() => {
+      'id': 'p1',
+      'institutionId': 'i1',
+      'institutionName': 'Bright Future School',
+      'institutionType': 'SCHOOL',
+      'name': 'Term 1 lunch',
+      'status': 'ACTIVE',
+      'startDate': '2027-01-11',
+      'slots': [
+        {'id': 's1', 'name': 'Lunch', 'prices': [{'effectiveFrom': '2027-01-11', 'priceCents': 2500}], 'currentPriceCents': 2500},
+      ],
+      'payer': 'GUARDIAN',
+      'checklist': {'ready': true, 'activeMembers': 3, 'items': []},
+    };
+
+ServeRegister _register() => ServeRegister.fromJson({
+      'date': _date,
+      'slot': {'id': 's1', 'name': 'Lunch', 'priceCents': 2500},
+      'guardianPays': true,
+      'groups': ['Class 4'],
+      'rows': [
+        {'memberId': 'ama', 'name': 'Ama Owusu', 'group': 'Class 4', 'advanceCents': 5000, 'funding': 'COVERED', 'served': null, 'codes': ['FBMAMA2345', '00492231'], 'hasPhoto': true},
+        {'memberId': 'kojo', 'name': 'Kojo Owusu', 'group': 'Class 4', 'funding': 'NO_FUNDS', 'served': null, 'codes': ['FBMKOJO678'], 'hasPhoto': false},
+        {
+          'memberId': 'efua',
+          'name': 'Efua Mensah',
+          'group': 'Class 4',
+          'funding': 'NO_FUNDS',
+          'codes': ['FBMEFUA999'],
+          'served': {'id': 'x', 'at': '2027-01-13T12:05:00.000Z', 'by': 'Akosua', 'appliedAdvanceCents': 0, 'arrearsCents': 2500},
+        },
+      ],
+      'totals': {'eligible': 3, 'served': 1},
+    });
+
+class _FakeServing implements MealServingRepository {
+  final served = <String>[];
+  bool offline = false;
+
+  @override
+  Future<Map<String, ({String outcome, String? message})>> serveBatch(String programmeId, List<ServeEvent> events) async {
+    if (offline) throw ApiException('No connection', isNetworkError: true);
+    served.addAll(events.map((e) => e.memberId));
+    return {for (final e in events) e.clientEventId: (outcome: 'SERVED', message: null)};
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeCheckIn implements MealCheckInRepository {
+  CheckInMethod current = CheckInMethod.list;
+  final added = <String>[];
+
+  @override
+  Future<CheckInMethod> method() async => current;
+  @override
+  Future<void> setMethod(CheckInMethod m) async => current = m;
+  @override
+  Future<Uint8List> photo(String memberId) async => Uint8List(0);
+  @override
+  Future<List<CheckInDevice>> devices() async => const [CheckInDevice(id: 'd1', name: 'Canteen door', programmeName: 'Term 1 lunch')];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _size(WidgetTester t, double w) async {
+  t.view.physicalSize = Size(w, 1400);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.resetPhysicalSize);
+  addTearDown(t.view.resetDevicePixelRatio);
+}
+
+Widget _serving(_FakeServing repo, MemoryServeQueueStore store, CheckInMethod method) => ProviderScope(
+      overrides: [
+        permissionsProvider.overrideWithValue(const Permissions(isAdmin: false, keys: {'meal_programmes.serve'})),
+        mealServingRepositoryProvider.overrideWithValue(repo),
+        serveQueueStoreProvider.overrideWithValue(store),
+        mealCheckInRepositoryProvider.overrideWithValue(_FakeCheckIn()..current = method),
+        mpProgrammeProvider('p1').overrideWith((ref) async => MpProgramme.fromJson(_programme())),
+        serveRegisterProvider('p1|$_date|s1').overrideWith((ref) async => _register()),
+      ],
+      child: MaterialApp(home: ServingPage(programmeId: 'p1', now: _now)),
+    );
+
+Widget _settings(_FakeCheckIn repo, {required Set<String> keys}) => ProviderScope(
+      overrides: [
+        permissionsProvider.overrideWithValue(Permissions(isAdmin: false, keys: keys)),
+        mealCheckInRepositoryProvider.overrideWithValue(repo),
+        mpInstitutionsProvider.overrideWith((ref) async => const <MpInstitution>[]),
+      ],
+      child: const MaterialApp(home: CheckInSettingsPage()),
+    );
+
+Future<void> _scan(WidgetTester t, String code) async {
+  await t.enterText(find.byKey(const Key('serve-scan')), code);
+  await t.testTextInput.receiveAction(TextInputAction.done);
+  await t.pumpAndSettle();
+}
+
+void main() {
+  group('reading a code', () {
+    test('spaces, dashes and case do not matter', () => expect(checkInCodeKey(' 0049-2231\n'), '00492231'));
+    test('a code inside a link is its last part', () => expect(checkInCodeKey('https://x.example/c/fbmama2345'), 'FBMAMA2345'));
+    test('an unknown method reads as the name list', () {
+      expect(CheckInMethod.fromWire('TELEPATHY'), CheckInMethod.list);
+      expect(CheckInMethod.fromWire(null), CheckInMethod.list);
+      expect(CheckInMethod.fromWire('CARD'), CheckInMethod.card);
+    });
+  });
+
+  group('the name list (the default)', () {
+    testWidgets('has no scan field and serves on a tap', (t) async {
+      final repo = _FakeServing();
+      await t.pumpWidget(_serving(repo, MemoryServeQueueStore(), CheckInMethod.list));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-scan')), findsNothing);
+      expect(find.byKey(const Key('serve-terminal-note')), findsNothing);
+      expect(find.text('Ama Owusu'), findsOneWidget);
+    });
+  });
+
+  for (final method in [CheckInMethod.qr, CheckInMethod.card]) {
+    group('scanning (${method.label})', () {
+      for (final width in [360.0, 1024.0]) {
+        testWidgets('lays out at $width px with the list still there', (t) async {
+          await _size(t, width);
+          await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), method));
+          await t.pumpAndSettle();
+          expect(find.byKey(const Key('serve-scan')), findsOneWidget);
+          expect(find.byKey(const Key('serve-scan-camera')), method == CheckInMethod.qr ? findsOneWidget : findsNothing);
+          expect(find.byKey(const Key('serve-search')), findsOneWidget, reason: 'the name list is always the fallback');
+          expect(t.takeException(), isNull);
+        });
+      }
+
+      testWidgets('a scan serves that person and says who', (t) async {
+        final repo = _FakeServing();
+        await t.pumpWidget(_serving(repo, MemoryServeQueueStore(), method));
+        await t.pumpAndSettle();
+        await _scan(t, method == CheckInMethod.card ? '0049 2231' : 'fbmama2345');
+        expect(repo.served, ['ama']);
+        expect(find.text('Served: Ama Owusu · Class 4'), findsOneWidget);
+        expect(t.widget<TextField>(find.byKey(const Key('serve-scan'))).controller!.text, isEmpty, reason: 'ready for the next one');
+      });
+
+      testWidgets('a scan with no connection is kept, not lost', (t) async {
+        final repo = _FakeServing()..offline = true;
+        final store = MemoryServeQueueStore();
+        await t.pumpWidget(_serving(repo, store, method));
+        await t.pumpAndSettle();
+        await _scan(t, 'FBMKOJO678');
+        expect(repo.served, isEmpty);
+        expect((await store.load()).map((e) => e.memberId), ['kojo']);
+        // Scanned again while still waiting: not a second meal.
+        await _scan(t, 'FBMKOJO678');
+        expect((await store.load()).length, 1);
+        expect(find.text('Kojo Owusu has already had this meal.'), findsOneWidget);
+      });
+
+      testWidgets('someone already served is not served again', (t) async {
+        final repo = _FakeServing();
+        await t.pumpWidget(_serving(repo, MemoryServeQueueStore(), method));
+        await t.pumpAndSettle();
+        await _scan(t, 'FBMEFUA999');
+        expect(repo.served, isEmpty);
+        expect(find.text('Efua Mensah has already had this meal.'), findsOneWidget);
+      });
+
+      testWidgets('an unknown code is said in words and serves nobody', (t) async {
+        final repo = _FakeServing();
+        await t.pumpWidget(_serving(repo, MemoryServeQueueStore(), method));
+        await t.pumpAndSettle();
+        await _scan(t, 'NOT-A-CODE');
+        expect(repo.served, isEmpty);
+        expect(find.text('Not recognised. Find the name on the list below.'), findsOneWidget);
+      });
+    });
+  }
+
+  group('photo check', () {
+    testWidgets('asks before serving someone who has a photo', (t) async {
+      final repo = _FakeServing();
+      await t.pumpWidget(_serving(repo, MemoryServeQueueStore(), CheckInMethod.photo));
+      await t.pumpAndSettle();
+      await t.tap(find.descendant(of: find.byKey(const Key('serve-row-ama')), matching: find.byType(FilledButton)));
+      await t.pumpAndSettle();
+      expect(find.text('Is this Ama Owusu?'), findsOneWidget);
+      expect(repo.served, isEmpty);
+      await t.tap(find.byKey(const Key('serve-photo-yes')));
+      await t.pumpAndSettle();
+      expect(repo.served, ['ama']);
+    });
+
+    testWidgets('saying No serves nobody', (t) async {
+      final repo = _FakeServing();
+      await t.pumpWidget(_serving(repo, MemoryServeQueueStore(), CheckInMethod.photo));
+      await t.pumpAndSettle();
+      await t.tap(find.descendant(of: find.byKey(const Key('serve-row-ama')), matching: find.byType(FilledButton)));
+      await t.pumpAndSettle();
+      await t.tap(find.text('No'));
+      await t.pumpAndSettle();
+      expect(repo.served, isEmpty);
+    });
+
+    testWidgets('nobody is refused a meal for want of a photo', (t) async {
+      final repo = _FakeServing();
+      await t.pumpWidget(_serving(repo, MemoryServeQueueStore(), CheckInMethod.photo));
+      await t.pumpAndSettle();
+      await t.tap(find.descendant(of: find.byKey(const Key('serve-row-kojo')), matching: find.byType(FilledButton)));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Is this'), findsNothing);
+      expect(repo.served, ['kojo']);
+    });
+  });
+
+  group('a terminal', () {
+    testWidgets('the screen says so and still lets staff serve by name', (t) async {
+      await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.terminal));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-terminal-note')), findsOneWidget);
+      expect(find.byKey(const Key('serve-scan')), findsNothing);
+      expect(find.byKey(const Key('serve-search')), findsOneWidget);
+    });
+  });
+
+  group("the store's choice", () {
+    for (final width in [360.0, 1024.0]) {
+      testWidgets('offers every method at $width px', (t) async {
+        await _size(t, width);
+        await t.pumpWidget(_settings(_FakeCheckIn(), keys: {'meal_programmes.view', 'meal_programmes.manage'}));
+        await t.pumpAndSettle();
+        for (final m in CheckInMethod.values) {
+          expect(find.byKey(Key('checkin-${m.wire}')), findsOneWidget);
+        }
+        expect(find.text('In use'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('choosing one saves it and says what to do next', (t) async {
+      await _size(t, 1024);
+      final repo = _FakeCheckIn();
+      await t.pumpWidget(_settings(repo, keys: {'meal_programmes.view', 'meal_programmes.manage'}));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('checkin-CARD')));
+      await t.pumpAndSettle();
+      expect(repo.current, CheckInMethod.card);
+      expect(find.textContaining('enter the number on their card'), findsOneWidget);
+    });
+
+    testWidgets('a terminal says fingerprints stay on the terminal, and lists terminals', (t) async {
+      await _size(t, 1024);
+      await t.pumpWidget(_settings(_FakeCheckIn()..current = CheckInMethod.terminal, keys: {'meal_programmes.view', 'meal_programmes.manage'}));
+      await t.pumpAndSettle();
+      expect(find.textContaining('never receives or stores them'), findsOneWidget);
+      await t.dragUntilVisible(find.text('Canteen door'), find.byType(ListView), const Offset(0, -200));
+      expect(find.text('Canteen door'), findsOneWidget);
+    });
+
+    testWidgets('someone who cannot manage sees the choice but cannot change it', (t) async {
+      await _size(t, 1024);
+      final repo = _FakeCheckIn();
+      await t.pumpWidget(_settings(repo, keys: {'meal_programmes.view'}));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('checkin-QR')));
+      await t.pumpAndSettle();
+      expect(repo.current, CheckInMethod.list);
+      expect(find.textContaining('Only someone who manages'), findsOneWidget);
+    });
+  });
+
+  test('a sheet of QR codes can be made for printing', () async {
+    final bytes = await buildQrSheetPdf('Term 1 lunch', [
+      for (var i = 0; i < 14; i++) QrCodeEntry(memberId: 'm$i', name: 'Pupil $i', group: 'Class 4', code: 'FBMCODE$i'),
+    ]);
+    expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+  });
+
+  test('the check-in page is hidden with the rest of the module', () {
+    expect(kMealProgrammesPaths.contains('/meal-check-in'), isTrue);
+  });
+}

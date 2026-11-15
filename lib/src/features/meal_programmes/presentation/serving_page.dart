@@ -7,9 +7,11 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../roles/data/roles_repository.dart';
+import '../data/meal_checkin.dart';
 import '../data/meal_programmes_models.dart';
 import '../data/meal_programmes_repository.dart';
 import '../data/meal_serving.dart';
+import 'check_in_pages.dart';
 import 'meal_programmes_page.dart';
 
 /// "Serve meals": the live programmes, each with a way into its serving list.
@@ -124,6 +126,66 @@ class _ServingPageState extends ConsumerState<ServingPage> {
   String? _slotId;
   String? _group;
   String _search = '';
+
+  // Scanning (QR code or card). The field keeps the focus, because a card
+  // reader or a handheld scanner types into whatever is focused.
+  final _scanCtl = TextEditingController();
+  final _scanFocus = FocusNode();
+  ({String text, bool ok})? _lastScan;
+
+  @override
+  void dispose() {
+    _scanCtl.dispose();
+    _scanFocus.dispose();
+    super.dispose();
+  }
+
+  /// A code was read. It is matched against the list this device already
+  /// holds, then recorded through the same queue a tap uses, so scanning works
+  /// through an internet drop exactly as tapping does.
+  void _scanned(String raw, MpProgramme p, ServeRegister register, String slotId, List<ServeEvent> waiting) {
+    final key = checkInCodeKey(raw);
+    _scanCtl.clear();
+    _scanFocus.requestFocus();
+    if (key.isEmpty) return;
+    final row = register.rows.where((r) => r.codes.contains(key)).firstOrNull;
+    if (row == null) {
+      setState(() => _lastScan = (text: 'Not recognised. Find the name on the list below.', ok: false));
+      return;
+    }
+    final queued = waiting.any((e) => e.memberId == row.memberId && e.date == _date && e.slotId == slotId);
+    if (row.isServed || queued) {
+      setState(() => _lastScan = (text: '${row.name} has already had this meal.', ok: false));
+      return;
+    }
+    ref.read(serveQueueProvider.notifier).add(programmeId: p.id, memberId: row.memberId, memberName: row.name, date: _date, slotId: slotId);
+    final dish = row.orderedDish == null ? '' : ' · ${row.orderedDish}';
+    setState(() => _lastScan = (text: '${row.name} · ${row.group}$dish', ok: true));
+  }
+
+  /// Photo check: show the picture large and ask before recording the meal.
+  Future<bool> _confirmByPhoto(ServeRow r) async {
+    if (!r.hasPhoto) return true; // nobody is refused a meal for want of a photo
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Is this ${r.name}?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MemberAvatar(memberId: r.memberId, hasPhoto: true, name: r.name, size: 220),
+            const SizedBox(height: 8),
+            Text(r.group, style: const TextStyle(color: AppColors.charcoal500)),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
+          FilledButton(key: const Key('serve-photo-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes, serve')),
+        ],
+      ),
+    );
+    return ok == true;
+  }
 
   String get _date => mpIsoDate(_day);
 
@@ -249,6 +311,8 @@ class _ServingPageState extends ConsumerState<ServingPage> {
     final waiting = mine.where((e) => !e.failed).toList();
     final failed = mine.where((e) => e.failed).toList();
     final today = mpIsoDate(widget.now ?? DateTime.now());
+    // Until it has loaded (or if it cannot be), the name list: it always works.
+    final method = ref.watch(checkInMethodProvider).valueOrNull ?? CheckInMethod.list;
 
     return Align(
       alignment: Alignment.topCenter,
@@ -304,6 +368,31 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                       ),
               )
             else ...[
+              if (method.scans && canServe)
+                _ScanBar(
+                  controller: _scanCtl,
+                  focusNode: _scanFocus,
+                  card: method == CheckInMethod.card,
+                  last: _lastScan,
+                  onCode: (c) => _scanned(c, p, register, slotId, waiting),
+                  onCamera: method == CheckInMethod.qr
+                      ? () async {
+                          final code = await scanWithCamera(context);
+                          if (code != null && mounted) _scanned(code, p, register, slotId, waiting);
+                        }
+                      : null,
+                ),
+              if (method == CheckInMethod.terminal)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Container(
+                    key: const Key('serve-terminal-note'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: const Color(0xFFE3EEF8), borderRadius: BorderRadius.circular(12)),
+                    child: const Text('People check in at the terminal. Pull down to refresh this list. You can still serve someone by name here.'),
+                  ),
+                ),
               _Totals(
                 register: register,
                 waiting: waiting
@@ -366,6 +455,7 @@ class _ServingPageState extends ConsumerState<ServingPage> {
     required bool canServe,
     required bool canReverse,
   }) {
+    final method = ref.watch(checkInMethodProvider).valueOrNull ?? CheckInMethod.list;
     final rows = register.rows
         .where((r) => _group == null || r.group == _group)
         .where((r) => _search.isEmpty || r.name.toLowerCase().contains(_search))
@@ -402,15 +492,17 @@ class _ServingPageState extends ConsumerState<ServingPage> {
             guardianPays: register.guardianPays,
             priceCents: register.priceCents,
             canServe: canServe,
-            onServe: () => ref
-                .read(serveQueueProvider.notifier)
-                .add(
-                  programmeId: p.id,
-                  memberId: r.memberId,
-                  memberName: r.name,
-                  date: _date,
-                  slotId: slotId,
-                ),
+            showPhoto: method == CheckInMethod.photo,
+            onServe: () async {
+              if (method == CheckInMethod.photo && !await _confirmByPhoto(r)) return;
+              ref.read(serveQueueProvider.notifier).add(
+                    programmeId: p.id,
+                    memberId: r.memberId,
+                    memberName: r.name,
+                    date: _date,
+                    slotId: slotId,
+                  );
+            },
             onReverse: canReverse && r.isServed ? () => _reverse(r) : null,
           );
         },
@@ -557,7 +649,11 @@ class _ServeTile extends StatelessWidget {
     required this.canServe,
     required this.onServe,
     this.onReverse,
+    this.showPhoto = false,
   });
+
+  /// Photo check: the person's picture sits beside their name.
+  final bool showPhoto;
   final ServeRow row;
   final bool queued;
   final bool guardianPays;
@@ -584,6 +680,10 @@ class _ServeTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
+          if (showPhoto) ...[
+            MemberAvatar(memberId: r.memberId, hasPhoto: r.hasPhoto, name: r.name, size: 44),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -703,4 +803,87 @@ class _Standing extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color));
+}
+
+/// Where a scan lands. A card reader or a handheld scanner types the code and
+/// presses Enter; the camera button is for a tablet with no scanner.
+class _ScanBar extends StatelessWidget {
+  const _ScanBar({
+    required this.controller,
+    required this.focusNode,
+    required this.card,
+    required this.last,
+    required this.onCode,
+    this.onCamera,
+  });
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool card;
+  final ({String text, bool ok})? last;
+  final ValueChanged<String> onCode;
+  final VoidCallback? onCamera;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = last;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('serve-scan'),
+                  controller: controller,
+                  focusNode: focusNode,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    hintText: card ? 'Tap a card on the reader' : 'Scan a code',
+                    prefixIcon: Icon(card ? Icons.credit_card_rounded : Icons.qr_code_scanner_rounded),
+                    isDense: true,
+                  ),
+                  onSubmitted: onCode,
+                ),
+              ),
+              if (onCamera != null) ...[
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  key: const Key('serve-scan-camera'),
+                  onPressed: onCamera,
+                  icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                  label: const Text('Camera'),
+                ),
+              ],
+            ],
+          ),
+          if (l != null)
+            Container(
+              key: const Key('serve-scan-result'),
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: l.ok ? AppColors.sage100 : const Color(0xFFF8E3E3),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(l.ok ? Icons.check_circle_rounded : Icons.error_outline_rounded, color: l.ok ? AppColors.sage700 : AppColors.danger),
+                  const SizedBox(width: 10),
+                  // Said in words, never by colour alone.
+                  Expanded(
+                    child: Text(
+                      l.ok ? 'Served: ${l.text}' : l.text,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

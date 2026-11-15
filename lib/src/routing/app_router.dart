@@ -69,6 +69,7 @@ import '../features/meal_programmes/presentation/programme_page.dart';
 import '../features/meal_programmes/presentation/serving_page.dart';
 import '../features/meal_programmes/presentation/meal_payments_page.dart';
 import '../features/meal_programmes/presentation/company_pages.dart';
+import '../features/meal_programmes/presentation/check_in_pages.dart';
 import '../features/meal_programmes/presentation/meal_dashboard_page.dart';
 import '../features/meal_programmes/presentation/meal_order_page.dart';
 import '../features/sms/presentation/campaign_report_page.dart';
@@ -625,6 +626,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               pageBuilder: (_, state) => NoTransitionPage(
                   child: _MealProgrammesGate(CompanyAccountPage(
                       programmeId: state.pathParameters['programmeId']!)))),
+          GoRoute(
+              path: '/meal-check-in',
+              pageBuilder: (_, __) => const NoTransitionPage(
+                  child: _MealProgrammesGate(CheckInSettingsPage()))),
           GoRoute(
               path: '/meal-dashboard',
               pageBuilder: (_, __) => const NoTransitionPage(
