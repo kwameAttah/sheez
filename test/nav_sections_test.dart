@@ -48,7 +48,7 @@ void main() {
     });
 
     test('a store with the feature sees it', () {
-      expect(_group(visibleGroupsFor(owner, keys), 'Meal Programmes')?.destinations.length, 3);
+      expect(_group(visibleGroupsFor(owner, keys), 'Meal Programmes')?.destinations.length, 4);
     });
 
     test('a store without the feature does not see it at all', () {
