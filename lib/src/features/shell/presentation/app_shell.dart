@@ -27,10 +27,35 @@ import '../../settings/data/settings_repository.dart';
 import '../../branches/presentation/branch_switcher.dart';
 import 'nav_destinations.dart';
 
-/// Whether the nav chrome is revealed while on the immersive POS screen.
-/// POS hides the rail / bottom bar by default for a full-screen register; the
-/// in-page menu button flips this to bring navigation back.
-final posMenuRevealedProvider = StateProvider<bool>((_) => false);
+/// The full-screen ("immersive") screen whose menu the user brought back, or
+/// null. Immersive screens hide the side menu by default; the slim strip's menu
+/// button sets this to that screen. It is keyed by screen, so going from a
+/// revealed POS to Chat, or leaving and coming back, starts full-screen again.
+final immersiveMenuRevealedOnProvider = StateProvider<String?>((_) => null);
+
+/// Screens that open full-screen with the side menu hidden: the POS (a
+/// full-screen register) and Chat (a full page of conversation).
+const kImmersiveRoutes = <String>['/pos', '/whatsapp'];
+
+/// The immersive screen [location] belongs to, or null.
+String? immersiveRouteFor(String location) {
+  for (final r in kImmersiveRoutes) {
+    if (location == r || location.startsWith('$r/') || location.startsWith('$r?')) {
+      return r;
+    }
+  }
+  // The POS has always matched by prefix (e.g. its sub-pages); keep that.
+  return location.startsWith('/pos') ? '/pos' : null;
+}
+
+/// Whether the menu is hidden on [location] right now. On a phone only the POS
+/// goes full-screen: Chat has no side menu to hide there, and its own app bar
+/// already fills the top.
+bool isImmersive(String location, String? revealedOn, {required bool phone}) {
+  final route = immersiveRouteFor(location);
+  if (route == null || revealedOn == route) return false;
+  return !phone || route == '/pos';
+}
 
 /// Labels of the nav groups the user has collapsed in the rail / drawer.
 /// Defaults to **every** group collapsed; the group containing the active route
@@ -130,13 +155,13 @@ class AppShell extends ConsumerWidget {
     // inherits it (phone / tablet / desktop / immersive POS).
     final content = GuideOverlay(location: location, child: child);
 
-    final onPos = location.startsWith('/pos');
-    final revealed = ref.watch(posMenuRevealedProvider);
-    final immersive = onPos && !revealed;
-    // Leaving POS clears the reveal so the register is immersive again next time.
-    if (!onPos && revealed) {
+    final immersiveRoute = immersiveRouteFor(location);
+    final revealedOn = ref.watch(immersiveMenuRevealedOnProvider);
+    // Leaving the screen the menu was revealed on clears it, so that screen
+    // (and any other immersive one) opens full-screen again next time.
+    if (revealedOn != null && revealedOn != immersiveRoute) {
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => ref.read(posMenuRevealedProvider.notifier).state = false,
+        (_) => ref.read(immersiveMenuRevealedOnProvider.notifier).state = null,
       );
     }
 
@@ -153,15 +178,15 @@ class AppShell extends ConsumerWidget {
             groups: groups,
             location: location,
             auth: auth,
-            immersive: immersive,
+            immersive: isImmersive(location, revealedOn, phone: true),
             platformOnly: platformOnly,
             child: content,
           );
         }
 
-        // Immersive POS on tablet/desktop: collapse the rail to a slim strip
-        // with just a menu button that brings the full rail back.
-        if (immersive) {
+        // Immersive screen (POS, Chat) on tablet/desktop: collapse the rail to
+        // a slim strip with just a menu button that brings the full rail back.
+        if (isImmersive(location, revealedOn, phone: false)) {
           return Scaffold(
             body: Row(
               children: [
@@ -174,8 +199,8 @@ class AppShell extends ConsumerWidget {
                         tooltip: 'Show menu',
                         icon: const Icon(Icons.menu_rounded),
                         onPressed: () => ref
-                            .read(posMenuRevealedProvider.notifier)
-                            .state = true,
+                            .read(immersiveMenuRevealedOnProvider.notifier)
+                            .state = immersiveRoute,
                       ),
                     ],
                   ),

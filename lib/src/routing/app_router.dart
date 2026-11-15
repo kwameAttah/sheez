@@ -810,7 +810,7 @@ class _WhatsappInboxGate extends StatelessWidget {
   Widget build(BuildContext context) => FeatureModuleGate(
         flagKey: 'whatsapp_inbox',
         defaultOn: false,
-        title: 'WhatsApp inbox',
+        title: 'Chat',
         icon: Icons.forum_outlined,
         child: child,
       );

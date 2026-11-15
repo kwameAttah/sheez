@@ -195,7 +195,7 @@ void main() {
     await _size(t, 1280, 800);
     await t.pumpWidget(_app(_FakeRepo(), keys: {'customers.view'}));
     await t.pumpAndSettle();
-    expect(find.text('You do not have access to the WhatsApp inbox'), findsOneWidget);
+    expect(find.text('You do not have access to Chat'), findsOneWidget);
     expect(find.text('Abena Owusu'), findsNothing);
   });
 
