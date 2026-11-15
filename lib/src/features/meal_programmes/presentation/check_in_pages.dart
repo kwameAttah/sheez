@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:qr_flutter/qr_flutter.dart';
@@ -611,36 +610,3 @@ Future<Uint8List> buildQrSheetPdf(String programmeName, List<QrCodeEntry> codes)
   }
   return doc.save();
 }
-
-/// Point the tablet's camera at a QR code. Returns what it read, or null.
-Future<String?> scanWithCamera(BuildContext context) => showDialog<String>(
-      context: context,
-      builder: (ctx) {
-        var done = false;
-        return AlertDialog(
-          title: const Text('Scan a code'),
-          content: SizedBox(
-            width: 320,
-            height: 320,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: MobileScanner(
-                onDetect: (capture) {
-                  final value = capture.barcodes.map((b) => b.rawValue).whereType<String>().firstOrNull;
-                  if (value == null || done) return;
-                  done = true;
-                  Navigator.pop(ctx, value);
-                },
-                errorBuilder: (_, __) => const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text('The camera could not be opened. Allow camera access for this site, or type the name instead.', textAlign: TextAlign.center),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel'))],
-        );
-      },
-    );

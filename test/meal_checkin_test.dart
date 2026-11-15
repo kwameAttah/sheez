@@ -205,6 +205,71 @@ void main() {
     });
   }
 
+  group('the QR scan station', () {
+    testWidgets('shows a viewfinder that answers each scan, and settles again', (t) async {
+      await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.qr));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-qr-station')), findsOneWidget);
+      expect(find.byKey(const Key('serve-scan-viewfinder')), findsOneWidget);
+      expect(find.text('Ready to scan'), findsOneWidget);
+      final finder = find.descendant(of: find.byKey(const Key('serve-scan-viewfinder')), matching: find.byIcon(Icons.check_rounded));
+      expect(finder, findsNothing);
+
+      await t.enterText(find.byKey(const Key('serve-scan')), 'FBMAMA2345');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(finder, findsOneWidget, reason: 'the tick shows inside the viewfinder while the answer plays');
+      await t.pumpAndSettle();
+      expect(finder, findsNothing, reason: 'ready for the next person');
+      expect(find.text('Served: Ama Owusu · Class 4'), findsOneWidget, reason: 'the answer stays in words');
+
+      // The same answer twice still plays (a second person already served).
+      for (var i = 0; i < 2; i++) {
+        await t.enterText(find.byKey(const Key('serve-scan')), 'FBMEFUA999');
+        await t.testTextInput.receiveAction(TextInputAction.done);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 300));
+        expect(
+          find.descendant(of: find.byKey(const Key('serve-scan-viewfinder')), matching: find.byIcon(Icons.close_rounded)),
+          findsOneWidget,
+        );
+        await t.pumpAndSettle();
+      }
+    });
+
+    testWidgets('a card store has no viewfinder', (t) async {
+      await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.card));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-qr-station')), findsNothing);
+      expect(find.byKey(const Key('serve-scan')), findsOneWidget);
+    });
+
+    for (final width in [360.0, 1024.0]) {
+      testWidgets('on a day not served it stays on screen, switched off ($width px)', (t) async {
+        await _size(t, width);
+        await t.pumpWidget(ProviderScope(
+          overrides: [
+            permissionsProvider.overrideWithValue(const Permissions(isAdmin: false, keys: {'meal_programmes.serve'})),
+            mealServingRepositoryProvider.overrideWithValue(_FakeServing()),
+            serveQueueStoreProvider.overrideWithValue(MemoryServeQueueStore()),
+            mealCheckInRepositoryProvider.overrideWithValue(_FakeCheckIn()..current = CheckInMethod.qr),
+            mpProgrammeProvider('p1').overrideWith((ref) async => MpProgramme.fromJson(_programme())),
+            serveRegisterProvider.overrideWith((ref, key) async => _register()),
+          ],
+          // A Sunday.
+          child: MaterialApp(home: ServingPage(programmeId: 'p1', now: DateTime.utc(2027, 1, 17, 12))),
+        ));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('serve-qr-station')), findsOneWidget);
+        expect(find.text('Scanning is off'), findsOneWidget);
+        expect(find.byKey(const Key('serve-scan')), findsNothing);
+        expect(find.byKey(const Key('serve-scan-camera')), findsNothing);
+        expect(t.takeException(), isNull);
+      });
+    }
+  });
+
   group('photo check', () {
     testWidgets('asks before serving someone who has a photo', (t) async {
       final repo = _FakeServing();

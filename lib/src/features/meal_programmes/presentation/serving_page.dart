@@ -14,6 +14,7 @@ import '../data/meal_serving.dart';
 import 'check_in_pages.dart';
 import 'meal_programmes_page.dart';
 import 'programme_page.dart';
+import 'qr_scan_station.dart';
 
 /// "Serve meals": the live programmes, each with a way into its serving list.
 /// This is all a person with only the serve permission ever sees.
@@ -157,7 +158,8 @@ class _ServingPageState extends ConsumerState<ServingPage> {
   // reader or a handheld scanner types into whatever is focused.
   final _scanCtl = TextEditingController();
   final _scanFocus = FocusNode();
-  ({String text, bool ok})? _lastScan;
+  ScanOutcome? _lastScan;
+  int _scanSeq = 0;
 
   @override
   void dispose() {
@@ -170,24 +172,43 @@ class _ServingPageState extends ConsumerState<ServingPage> {
   /// A code was read. It is matched against the list this device already
   /// holds, then recorded through the same queue a tap uses, so scanning works
   /// through an internet drop exactly as tapping does.
-  void _scanned(String raw, MpProgramme p, ServeRegister register, String slotId, List<ServeEvent> waiting) {
+  void _scanned(
+    String raw,
+    MpProgramme p,
+    ServeRegister register,
+    String slotId,
+    List<ServeEvent> waiting, {
+    bool fromCamera = false,
+  }) {
     final key = checkInCodeKey(raw);
     _scanCtl.clear();
-    _scanFocus.requestFocus();
+    // The camera needs no field: focusing it would raise the tablet's keyboard
+    // over the list after every scan.
+    if (!fromCamera) _scanFocus.requestFocus();
     if (key.isEmpty) return;
     final row = register.rows.where((r) => r.codes.contains(key)).firstOrNull;
+    void say(String text, {required bool ok}) => setState(
+          () => _lastScan = (
+            text: text,
+            ok: ok,
+            seq: ++_scanSeq,
+            memberId: row?.memberId,
+            name: row?.name ?? '',
+            hasPhoto: row?.hasPhoto ?? false,
+          ),
+        );
     if (row == null) {
-      setState(() => _lastScan = (text: 'Not recognised. Find the name on the list below.', ok: false));
+      say('Not recognised. Find the name on the list below.', ok: false);
       return;
     }
     final queued = waiting.any((e) => e.memberId == row.memberId && e.date == _date && e.slotId == slotId);
     if (row.isServed || queued) {
-      setState(() => _lastScan = (text: '${row.name} has already had this meal.', ok: false));
+      say('${row.name} has already had this meal.', ok: false);
       return;
     }
     ref.read(serveQueueProvider.notifier).add(programmeId: p.id, memberId: row.memberId, memberName: row.name, date: _date, slotId: slotId);
     final dish = row.orderedDish == null ? '' : ' · ${row.orderedDish}';
-    setState(() => _lastScan = (text: '${row.name} · ${row.group}$dish', ok: true));
+    say('${row.name} · ${row.group}$dish', ok: true);
   }
 
   /// Photo check: show the picture large and ask before recording the meal.
@@ -392,19 +413,27 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                   // still to come or outside the term is not.
                   onChangeDays: canReverse && issue.offWeekday ? () => _changeServingDays(p) : null,
                 ),
-              if (method.scans && serveNow)
+              // QR: the scan station, on screen every day (switched off, with
+              // the reason, on a day that cannot be served).
+              if (method == CheckInMethod.qr && canServe)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: QrScanStation(
+                    controller: _scanCtl,
+                    focusNode: _scanFocus,
+                    last: _lastScan,
+                    offReason: issue == null ? null : 'This day cannot be served, so nothing is scanned.',
+                    onCode: (c) => _scanned(c, p, register, slotId, waiting),
+                    onCameraCode: (c) => _scanned(c, p, register, slotId, waiting, fromCamera: true),
+                  ),
+                ),
+              if (method == CheckInMethod.card && serveNow)
                 _ScanBar(
                   controller: _scanCtl,
                   focusNode: _scanFocus,
-                  card: method == CheckInMethod.card,
+                  card: true,
                   last: _lastScan,
                   onCode: (c) => _scanned(c, p, register, slotId, waiting),
-                  onCamera: method == CheckInMethod.qr
-                      ? () async {
-                          final code = await scanWithCamera(context);
-                          if (code != null && mounted) _scanned(code, p, register, slotId, waiting);
-                        }
-                      : null,
                 ),
               if (method == CheckInMethod.terminal)
                 Padding(
@@ -1304,8 +1333,8 @@ class _Standing extends StatelessWidget {
       Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color));
 }
 
-/// Where a scan lands. A card reader or a handheld scanner types the code and
-/// presses Enter; the camera button is for a tablet with no scanner.
+/// Where a card tap lands: the reader types the number and presses Enter.
+/// (QR codes have their own station, `QrScanStation`.)
 class _ScanBar extends StatelessWidget {
   const _ScanBar({
     required this.controller,
@@ -1313,14 +1342,12 @@ class _ScanBar extends StatelessWidget {
     required this.card,
     required this.last,
     required this.onCode,
-    this.onCamera,
   });
   final TextEditingController controller;
   final FocusNode focusNode;
   final bool card;
-  final ({String text, bool ok})? last;
+  final ScanOutcome? last;
   final ValueChanged<String> onCode;
-  final VoidCallback? onCamera;
 
   @override
   Widget build(BuildContext context) {
@@ -1347,15 +1374,6 @@ class _ScanBar extends StatelessWidget {
                   onSubmitted: onCode,
                 ),
               ),
-              if (onCamera != null) ...[
-                const SizedBox(width: 8),
-                FilledButton.tonalIcon(
-                  key: const Key('serve-scan-camera'),
-                  onPressed: onCamera,
-                  icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                  label: const Text('Camera'),
-                ),
-              ],
             ],
           ),
           if (l != null)
