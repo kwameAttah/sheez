@@ -38,7 +38,7 @@ Map<String, dynamic> _programme() => {
       'checklist': {'ready': true, 'activeMembers': 3, 'items': []},
     };
 
-ServeRegister _register() => ServeRegister.fromJson({
+Map<String, dynamic> _registerJson() => {
       'date': _date,
       'slot': {'id': 's1', 'name': 'Lunch', 'priceCents': 2500},
       'guardianPays': true,
@@ -56,7 +56,9 @@ ServeRegister _register() => ServeRegister.fromJson({
         },
       ],
       'totals': {'eligible': 3, 'served': 1},
-    });
+    };
+
+ServeRegister _register() => ServeRegister.fromJson(_registerJson());
 
 class _FakeServing implements MealServingRepository {
   final served = <String>[];
@@ -461,6 +463,52 @@ void main() {
   });
 
   group('a terminal', () {
+    testWidgets('is a live monitor: it refreshes by itself and announces who the terminal checked in', (t) async {
+      var ama = false;
+      Map<String, dynamic> served(String at) => {'id': 'y', 'at': at, 'by': 'Canteen door', 'appliedAdvanceCents': 2500, 'arrearsCents': 0};
+      ServeRegister reg() {
+        final j = _registerJson();
+        if (ama) (j['rows'] as List).cast<Map<String, dynamic>>().firstWhere((r) => r['memberId'] == 'ama')['served'] = served('2027-01-13T12:10:00.000Z');
+        return ServeRegister.fromJson(j);
+      }
+
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          permissionsProvider.overrideWithValue(const Permissions(isAdmin: false, keys: {'meal_programmes.serve'})),
+          mealServingRepositoryProvider.overrideWithValue(_FakeServing()),
+          serveQueueStoreProvider.overrideWithValue(MemoryServeQueueStore()),
+          mealCheckInRepositoryProvider.overrideWithValue(_FakeCheckIn()..current = CheckInMethod.terminal),
+          mpProgrammeProvider('p1').overrideWith((ref) async => MpProgramme.fromJson(_programme())),
+          serveRegisterProvider.overrideWith((ref, key) async => reg()),
+        ],
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
+          home: ServingPage(programmeId: 'p1', now: _now),
+        ),
+      ));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-terminal-station')), findsOneWidget);
+      expect(find.text('Live from the terminal'), findsOneWidget);
+      expect(t.widget<Text>(find.byKey(const Key('serve-terminal-count'))).data, '1');
+      expect(find.byKey(const Key('serve-scan-result')), findsNothing, reason: 'nobody is announced on opening');
+
+      // The terminal recognises Ama. Nobody touches the tablet.
+      ama = true;
+      await t.pump(const Duration(seconds: 8)); // the timer asks for the list again
+      await t.pump(); // the request starts
+      await t.pump(); // the new list arrives
+      await t.pump(); // the flash starts
+      await t.pump(const Duration(milliseconds: 300));
+      final tick = find.descendant(of: find.byKey(const Key('serve-terminal-panel')), matching: find.byIcon(Icons.check_rounded));
+      expect(tick, findsOneWidget);
+      await t.pumpAndSettle();
+      expect(tick, findsNothing);
+      expect(t.widget<Text>(find.byKey(const Key('serve-terminal-count'))).data, '2');
+      expect(find.text('Served: Ama Owusu · Class 4 · Canteen door'), findsOneWidget);
+      expect(find.byKey(const Key('serve-btn-kojo')), findsOneWidget, reason: 'serve by name is still there');
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('the screen says so and still lets staff serve by name', (t) async {
       await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.terminal));
       await t.pumpAndSettle();

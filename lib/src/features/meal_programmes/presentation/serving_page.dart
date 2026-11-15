@@ -16,6 +16,7 @@ import 'check_in_pages.dart';
 import 'meal_programmes_page.dart';
 import 'programme_page.dart';
 import 'qr_scan_station.dart';
+import 'terminal_monitor_station.dart';
 
 /// "Serve meals": the live programmes, each with a way into its serving list.
 /// This is all a person with only the serve permission ever sees.
@@ -441,14 +442,15 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                   ),
                 ),
               if (method == CheckInMethod.terminal)
+                // Terminal: a live monitor. It refreshes the list by itself and
+                // announces each person the terminal checks in.
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Container(
-                    key: const Key('serve-terminal-note'),
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: const Color(0xFFE3EEF8), borderRadius: BorderRadius.circular(12)),
-                    child: const Text('People check in at the terminal. Pull down to refresh this list. You can still serve someone by name here.'),
+                  child: TerminalMonitorStation(
+                    register: register,
+                    failed: async.hasError,
+                    offReason: issue == null ? null : 'This day cannot be served, so nobody is checked in.',
+                    onRefresh: () => ref.invalidate(serveRegisterProvider(key)),
                   ),
                 ),
               Expanded(

@@ -63,7 +63,12 @@ void main() {
     'payer': 'GUARDIAN',
     'checklist': {'ready': true, 'activeMembers': 7, 'items': []},
   });
-  ServeRegister register(String date) => ServeRegister.fromJson({
+  // Terminal preview: every second refresh, the "terminal" checks one more
+  // person in, so the live monitor has something to announce.
+  var calls = 0;
+  ServeRegister register(String date) {
+    final arrived = method == CheckInMethod.terminal ? (calls++ ~/ 2).clamp(0, _people.length) : 0;
+    return ServeRegister.fromJson({
         'date': date,
         'slot': {'id': 's1', 'name': 'Lunch', 'priceCents': 2500},
         'guardianPays': true,
@@ -76,7 +81,9 @@ void main() {
               'group': p[2],
               'advanceCents': p[4],
               'funding': p[4] == 0 ? 'NO_FUNDS' : 'COVERED',
-              'served': null,
+              'served': _people.indexOf(p) < arrived
+                  ? {'id': 's${p[0]}', 'at': DateTime.utc(2027, 1, 13, 12, 6 + _people.indexOf(p)).toIso8601String(), 'by': 'Canteen door', 'appliedAdvanceCents': 2500, 'arrearsCents': 0}
+                  : null,
               'codes': [p[3]],
             },
           {
@@ -90,6 +97,7 @@ void main() {
         ],
         'totals': {'eligible': 7, 'served': 1},
       });
+  }
   runApp(ProviderScope(
     overrides: [
       permissionsProvider.overrideWithValue(const Permissions(isAdmin: false, keys: {'meal_programmes.serve'})),
