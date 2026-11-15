@@ -51,8 +51,8 @@ class _WhatsappInboxPageState extends ConsumerState<WhatsappInboxPage> {
       return const Scaffold(
         body: EmptyState(
           icon: Icons.lock_outline_rounded,
-          title: 'You do not have access to the WhatsApp inbox',
-          message: 'Ask the store owner to give your role access on the Roles page.',
+          title: 'You do not have access to Chat',
+          message: 'Ask the store owner to tick "Read the WhatsApp Inbox" for your role on the Roles page.',
         ),
       );
     }
@@ -65,7 +65,7 @@ class _WhatsappInboxPageState extends ConsumerState<WhatsappInboxPage> {
         if (!wide) {
           return chatId == null
               ? Scaffold(
-                  appBar: AppBar(title: const Text('WhatsApp inbox')),
+                  appBar: AppBar(title: const Text('Chat')),
                   body: _ChatList(selectedId: null, onOpen: _open, canReply: canReply),
                 )
               : _ThreadPane(
@@ -77,7 +77,7 @@ class _WhatsappInboxPageState extends ConsumerState<WhatsappInboxPage> {
                 );
         }
         return Scaffold(
-          appBar: AppBar(title: const Text('WhatsApp inbox')),
+          appBar: AppBar(title: const Text('Chat')),
           body: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

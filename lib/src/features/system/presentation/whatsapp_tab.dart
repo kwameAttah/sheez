@@ -341,7 +341,7 @@ class _InstanceCardState extends ConsumerState<_InstanceCard> {
                 // Needed once per store before the WhatsApp inbox receives
                 // anything: moves the instance onto the secret webhook address.
                 Tooltip(
-                  message: 'Send this number\'s incoming messages to the WhatsApp inbox',
+                  message: 'Send this number\'s incoming messages to the store\'s Chat (WhatsApp inbox)',
                   child: OutlinedButton.icon(
                     key: const Key('wa-register-webhook'),
                     onPressed: _busy

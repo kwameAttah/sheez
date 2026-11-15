@@ -172,10 +172,12 @@ const _sms = NavDestination(
   selectedIcon: Icons.sms_rounded,
   permission: 'messaging.manage',
 );
-// WhatsApp inbox (`whatsapp_inbox` platform feature, OFF by default). Hidden
-// by [kWhatsappInboxPaths] until the store has it, and by its permission after.
+// Chat: the store's WhatsApp inbox (`whatsapp_inbox` platform feature, OFF by
+// default). Hidden by [kWhatsappInboxPaths] until the store has it, and by its
+// permission after. Called "Chat" in the app; the Roles page still names its
+// two keys "WhatsApp Inbox" (those names are copied into each store once).
 const _whatsappInbox = NavDestination(
-  label: 'WhatsApp inbox',
+  label: 'Chat',
   path: '/whatsapp',
   icon: Icons.forum_outlined,
   selectedIcon: Icons.forum_rounded,
@@ -707,7 +709,9 @@ List<NavGroup> filterPlatformGroupsBySections(Set<String>? readable) {
 /// The full menu, organised into collapsible sections. Source of truth for the
 /// rail and the phone "More" drawer.
 const navGroups = <NavGroup>[
-  NavGroup(label: 'Overview', destinations: [_dashboard]),
+  // Chat sits at the top, not under Marketing: the accounts team reads payment
+  // slips there as much as front-of-house answers customers.
+  NavGroup(label: 'Overview', destinations: [_dashboard, _whatsappInbox]),
   NavGroup(
       label: 'Sales',
       destinations: [_pos, _sales, _tables, _delivery, _abandonedCheckouts]),
@@ -722,11 +726,6 @@ const navGroups = <NavGroup>[
       _customers,
       _coupons,
       _sms,
-      _whatsappInbox,
-      _mealProgrammes,
-      _mealServing,
-      _mealPayments,
-      _mealDashboard,
       _gifts,
       _feedback,
       _publicLinks,
@@ -736,6 +735,16 @@ const navGroups = <NavGroup>[
   NavGroup(
     label: 'Pre-Orders',
     destinations: [_poOrders, _poLinks, _poMenus, _poDishes, _poSettings],
+  ),
+  // Feeding schools and companies is its own line of business, not marketing,
+  // so it gets its own section. It vanishes with the `meal_programmes` flag
+  // (all its paths are in [kMealProgrammesPaths], and an empty section is
+  // dropped). Chat (the WhatsApp inbox) is not in here: it is the store's
+  // general customer channel, used by the accounts team too, so it sits under
+  // Overview.
+  NavGroup(
+    label: 'Meal Programmes',
+    destinations: [_mealProgrammes, _mealServing, _mealPayments, _mealDashboard],
   ),
   NavGroup(
     label: 'Finance',
