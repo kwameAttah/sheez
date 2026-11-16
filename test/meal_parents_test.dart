@@ -19,7 +19,7 @@ const _auntie = '+233279990000';
 Map<String, dynamic> _g(String name, String phone, {bool primary = false}) => {'name': name, 'phone': phone, 'primary': primary};
 
 Map<String, dynamic> _child(String id, String name, String group, List<Map<String, dynamic>> guardians,
-        {String programmeId = 'p1', bool isMain = true, String status = 'ACTIVE', int advance = 0, int arrears = 0}) =>
+        {String programmeId = 'p1', bool isMain = true, String status = 'ACTIVE', int advance = 0, int arrears = 0, bool face = false, String? lastServed}) =>
     {
       'id': id,
       'programmeId': programmeId,
@@ -35,6 +35,10 @@ Map<String, dynamic> _child(String id, String name, String group, List<Map<Strin
       'advanceCents': advance,
       'arrearsCents': arrears,
       'refundHeldCents': 0,
+      'faceEnrolled': face,
+      'faceEnrolledAt': face ? '2026-11-16T09:00:00.000Z' : null,
+      'faceCaptures': face ? 3 : 0,
+      'lastServedDate': lastServed,
     };
 
 final _kofiParents = [_g('Ama Mensah', _mum, primary: true), _g('Yaw Mensah', _dad)];
@@ -56,7 +60,7 @@ final _view = ParentsView.fromJson({
       'otherNames': ['Mrs Mensah'],
       'children': [
         _child('esi', 'Esi Mensah', 'Basic 1', [_g('Ama Mensah', _mum, primary: true)], arrears: 1500),
-        _child('kofi', 'Kofi Mensah', 'Basic 4', _kofiParents, advance: 4000),
+        _child('kofi', 'Kofi Mensah', 'Basic 4', _kofiParents, advance: 4000, face: true, lastServed: '2026-11-13'),
         _child('kofi-old', 'Kofi Mensah', 'Basic 3', [_g('Mrs Mensah', _mum, primary: true)], programmeId: 'p0', status: 'INACTIVE'),
       ],
     },
@@ -65,7 +69,7 @@ final _view = ParentsView.fromJson({
       'phone': _dad,
       'name': 'Yaw Mensah',
       'otherNames': <String>[],
-      'children': [_child('kofi', 'Kofi Mensah', 'Basic 4', _kofiParents, isMain: false, advance: 4000)],
+      'children': [_child('kofi', 'Kofi Mensah', 'Basic 4', _kofiParents, isMain: false, advance: 4000, face: true, lastServed: '2026-11-13')],
     },
     {
       'guardianId': '233501234567',
@@ -74,6 +78,15 @@ final _view = ParentsView.fromJson({
       'otherNames': <String>[],
       'children': [_child('yaa', 'Yaa Boateng', 'Basic 6', [_g('', '+233501234567', primary: true)], programmeId: 'p0', status: 'INACTIVE')],
     },
+  ],
+  // Every child once, current first, by class then name (the server's order).
+  'children': [
+    _child('esi', 'Esi Mensah', 'Basic 1', [_g('Ama Mensah', _mum, primary: true)], arrears: 1500),
+    _child('abena', 'Abena Owusu', 'Basic 2', _abenaParents),
+    _child('kofi', 'Kofi Mensah', 'Basic 4', _kofiParents, advance: 4000, face: true, lastServed: '2026-11-13'),
+    _child('kwame', 'Kwame Asante', 'Basic 4', const []),
+    _child('kofi-old', 'Kofi Mensah', 'Basic 3', [_g('Mrs Mensah', _mum, primary: true)], programmeId: 'p0', status: 'INACTIVE'),
+    _child('yaa', 'Yaa Boateng', 'Basic 6', [_g('', '+233501234567', primary: true)], programmeId: 'p0', status: 'INACTIVE'),
   ],
   'noParent': [
     {'id': 'kwame', 'programmeId': 'p1', 'programmeName': 'Term 3 Lunch', 'institutionName': 'Sunrise Montessori', 'name': 'Kwame Asante', 'group': 'Basic 4'},
@@ -202,6 +215,146 @@ void main() {
     test('numbers are shown the way people say them', () {
       expect(mpLocalPhone('+233241112222'), '024 111 2222');
       expect(mpLocalPhone('+447700900123'), '+447700900123');
+    });
+  });
+
+  group('the Children view: filters', () {
+    List<String> kids(ParentsQuery q, ChildrenShow show) => filterChildren(_view.children, q, show).map((c) => c.id).toList();
+
+    test('current children, in the order given', () {
+      expect(kids(const ParentsQuery(), ChildrenShow.current), ['esi', 'abena', 'kofi', 'kwame']);
+    });
+    test('enrolled and not enrolled split the current children', () {
+      expect(kids(const ParentsQuery(), ChildrenShow.enrolled), ['kofi']);
+      expect(kids(const ParentsQuery(), ChildrenShow.notEnrolled), ['esi', 'abena', 'kwame']);
+    });
+    test('leavers are kept apart, and Everyone shows all', () {
+      expect(kids(const ParentsQuery(), ChildrenShow.left), ['kofi-old', 'yaa']);
+      expect(kids(const ParentsQuery(), ChildrenShow.all), hasLength(6));
+    });
+    test('search finds a child by name, class, or a parent by name or number', () {
+      expect(kids(const ParentsQuery(search: 'esi mensah'), ChildrenShow.all), ['esi']);
+      expect(kids(const ParentsQuery(search: 'basic 4'), ChildrenShow.current), ['kofi', 'kwame']);
+      expect(kids(const ParentsQuery(search: 'yaw'), ChildrenShow.current), ['kofi']);
+      expect(kids(const ParentsQuery(search: '020 555'), ChildrenShow.current), ['kofi']);
+    });
+    test('the programme and class filters apply', () {
+      expect(kids(const ParentsQuery(programmeId: 'p0'), ChildrenShow.all), ['kofi-old', 'yaa']);
+      expect(kids(const ParentsQuery(programmeId: 'p1', group: 'Basic 4'), ChildrenShow.current), ['kofi', 'kwame']);
+    });
+    test('the chips count without the search', () {
+      final counts = childrenShowCounts(_view.children, const ParentsQuery(search: 'zzz'));
+      expect(counts[ChildrenShow.current], 4);
+      expect(counts[ChildrenShow.enrolled], 1);
+      expect(counts[ChildrenShow.notEnrolled], 3);
+      expect(counts[ChildrenShow.left], 2);
+    });
+    test('enrolment and last meal are read from the server', () {
+      final kofi = _view.children.firstWhere((c) => c.id == 'kofi');
+      expect(kofi.faceEnrolled, isTrue);
+      expect(kofi.faceCaptures, 3);
+      expect(kofi.lastServedOn, DateTime(2026, 11, 13));
+      expect(kofi.mainParent!.name, 'Ama Mensah');
+      expect(_view.children.firstWhere((c) => c.id == 'kwame').mainParent, isNull);
+    });
+  });
+
+  group('the Children view: the page', () {
+    for (final w in [360.0, 1280.0]) {
+      testWidgets('lists every child with enrolment and opens one at ${w.toInt()} px', (t) async {
+        await _size(t, w);
+        await t.pumpWidget(_page());
+        await t.pumpAndSettle();
+        await t.tap(find.text('Children 4'));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(find.byKey(const Key('children-list')), findsOneWidget);
+        expect(find.text('1 of 4 children have a face enrolled'), findsOneWidget);
+        expect(find.text('3 still to enroll in the scanner app.'), findsOneWidget);
+        expect(find.byKey(const Key('children-row-kofi')), findsOneWidget);
+        expect(find.byKey(const Key('children-row-kwame')), findsOneWidget);
+        expect(find.text('No parent number'), findsOneWidget);
+        // A leaver is not a current child.
+        expect(find.byKey(const Key('children-row-yaa')), findsNothing);
+        expect(
+          find.descendant(of: find.byKey(const Key('children-row-kofi')), matching: find.text('Face enrolled')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: find.byKey(const Key('children-row-esi')), matching: find.text('Face not enrolled')),
+          findsOneWidget,
+        );
+
+        await t.tap(find.byKey(const Key('children-row-kofi')));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(find.byKey(const Key('children-detail')), findsOneWidget);
+        expect(find.text('Enrolled 16 Nov 2026, 3 captures'), findsOneWidget);
+        expect(find.text('Last meal 13 Nov 2026'), findsWidgets);
+        expect(find.byKey(const Key('children-parent-233241112222')), findsOneWidget);
+        expect(find.byKey(const Key('children-parent-233205556666')), findsOneWidget);
+        expect(find.byKey(const Key('children-edit-kofi')), findsOneWidget);
+
+        // A parent on the child opens that parent in the Parents view.
+        await t.tap(find.byKey(const Key('children-parent-233205556666')));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(find.byKey(const Key('parents-detail-233205556666')), findsOneWidget);
+      });
+    }
+
+    testWidgets('the enrolment filters narrow the list', (t) async {
+      await _size(t, 1280);
+      await t.pumpWidget(_page());
+      await t.pumpAndSettle();
+      await t.tap(find.text('Children 4'));
+      await t.pumpAndSettle();
+      // The chips scroll sideways; bring this one into view first.
+      await t.ensureVisible(find.byKey(const Key('children-show-notEnrolled')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('children-show-notEnrolled')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('children-row-kofi')), findsNothing);
+      expect(find.byKey(const Key('children-row-esi')), findsOneWidget);
+      // The chips scroll sideways; bring this one into view first.
+      await t.ensureVisible(find.byKey(const Key('children-show-left')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('children-show-left')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('children-row-yaa')), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a child with no face says how to enroll, and view-only staff cannot edit', (t) async {
+      await _size(t, 1280);
+      await t.pumpWidget(_page(perms: const Permissions(isAdmin: false, keys: {'meal_programmes.view'})));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Children 4'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('children-row-esi')));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Enroll them in the scanner app'), findsOneWidget);
+      expect(find.text('No meal recorded yet'), findsWidgets);
+      expect(find.byKey(const Key('children-edit-esi')), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets("a parent's children show enrolment and last meal too", (t) async {
+      await _size(t, 1280);
+      await t.pumpWidget(_page());
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('parents-row-233241112222')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('child-scan-kofi')), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const Key('parents-child-kofi')), matching: find.text('Face enrolled')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: find.byKey(const Key('parents-child-esi')), matching: find.text('Face not enrolled')),
+        findsOneWidget,
+      );
+      expect(t.takeException(), isNull);
     });
   });
 

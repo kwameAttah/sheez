@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/theme/app_colors.dart';
@@ -16,7 +17,9 @@ import '../data/meal_programmes_repository.dart';
 import 'meal_programmes_page.dart';
 import 'programme_page.dart';
 
-/// Every parent, one per phone number, and the children linked to them.
+/// Every parent, one per phone number, and the children linked to them; and,
+/// on the same page, every child with whether their face is enrolled with the
+/// scanner app and when they last had a meal.
 ///
 /// Read-only: a link is changed on the child's own record (the member dialog,
 /// opened from here), so there is one place links change. Siblings sit under
@@ -42,6 +45,11 @@ class _MealParentsPageState extends ConsumerState<MealParentsPage> {
   final _search = TextEditingController();
   String? _selected;
   bool _gaps = false;
+
+  /// The Children view is showing instead of the parents list.
+  bool _childrenView = false;
+  ChildrenShow _childShow = ChildrenShow.current;
+  String? _selectedChild;
 
   @override
   void dispose() {
@@ -82,7 +90,8 @@ class _MealParentsPageState extends ConsumerState<MealParentsPage> {
     final wide = MediaQuery.sizeOf(context).width >= _wide;
     final parents = view == null ? const <ParentEntry>[] : filterParents(view.parents, _q);
     final selected = view?.parents.where((p) => p.guardianId == _selected).firstOrNull;
-    final showDetailOnly = !wide && selected != null;
+    final selectedChild = view?.children.where((c) => c.id == _selectedChild).firstOrNull;
+    final showDetailOnly = !wide && (_childrenView ? selectedChild != null : selected != null);
 
     return PopScope(
       // On a phone the detail replaces the list; Back goes back to the list.
@@ -92,6 +101,7 @@ class _MealParentsPageState extends ConsumerState<MealParentsPage> {
         setState(() {
           if (showDetailOnly) {
             _selected = null;
+            _selectedChild = null;
           } else {
             _gaps = false;
           }
@@ -125,7 +135,7 @@ class _MealParentsPageState extends ConsumerState<MealParentsPage> {
                       ),
                     )
                   : const Center(child: CircularProgressIndicator()))
-              : view.parents.isEmpty && view.noParent.isEmpty
+              : view.parents.isEmpty && view.noParent.isEmpty && view.children.isEmpty
                   ? const EmptyState(
                       icon: Icons.family_restroom_outlined,
                       title: 'No parents yet',
@@ -139,14 +149,16 @@ class _MealParentsPageState extends ConsumerState<MealParentsPage> {
                             ? Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  SizedBox(width: 430, child: _listPane(view, parents)),
+                                  SizedBox(width: 430, child: _childrenView ? _childrenPane(view) : _listPane(view, parents)),
                                   const VerticalDivider(width: 1),
-                                  Expanded(child: _detailPane(selected, wide: true)),
+                                  Expanded(
+                                    child: _childrenView ? _childDetailPane(view, selectedChild, wide: true) : _detailPane(selected, wide: true),
+                                  ),
                                 ],
                               )
                             : showDetailOnly
-                                ? _detailPane(selected, wide: false)
-                                : _listPane(view, parents),
+                                ? (_childrenView ? _childDetailPane(view, selectedChild, wide: false) : _detailPane(selected, wide: false))
+                                : (_childrenView ? _childrenPane(view) : _listPane(view, parents)),
                       ),
                     ),
         ),
@@ -173,6 +185,8 @@ class _MealParentsPageState extends ConsumerState<MealParentsPage> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _viewSwitch(view),
+              const SizedBox(height: 12),
               _controls(view, counts),
               const SizedBox(height: 12),
               _Summary(sum: sum),
@@ -204,8 +218,127 @@ class _MealParentsPageState extends ConsumerState<MealParentsPage> {
     );
   }
 
-  Widget _controls(ParentsView view, Map<ParentsShow, int> counts) {
-    final programmes = view.programmes.where((p) => p.status != 'DRAFT' || view.parents.any((x) => x.children.any((c) => c.programmeId == p.id))).toList();
+  /// Parents or Children: two ways to read the same people.
+  Widget _viewSwitch(ParentsView view) => SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<bool>(
+          key: const Key('parents-view'),
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(value: false, icon: const Icon(Icons.family_restroom_outlined, size: 18), label: Text('Parents ${view.parents.length}')),
+            ButtonSegment(value: true, icon: const Icon(Icons.face_outlined, size: 18), label: Text('Children ${view.children.where((c) => c.isActive).length}')),
+          ],
+          selected: {_childrenView},
+          onSelectionChanged: (s) => setState(() {
+            _childrenView = s.single;
+            _gaps = false;
+          }),
+        ),
+      );
+
+  // ── The Children view ─────────────────────────────────────────────────────
+
+  Widget _childrenPane(ParentsView view) {
+    final counts = childrenShowCounts(view.children, _q);
+    final children = filterChildren(view.children, _q, _childShow);
+    final inScope = filterChildren(view.children, _q.copyWith(search: ''), ChildrenShow.current);
+    final enrolled = inScope.where((c) => c.faceEnrolled).length;
+    return ListView.builder(
+      key: const Key('children-list'),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      itemCount: children.length + 1,
+      itemBuilder: (context, i) {
+        if (i == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _viewSwitch(view),
+              const SizedBox(height: 12),
+              _controls(
+                view,
+                const {},
+                hint: 'Search a child, class or parent',
+                chips: [
+                  for (final s in ChildrenShow.values)
+                    if (s == ChildrenShow.current || s == ChildrenShow.all || (counts[s] ?? 0) > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          key: Key('children-show-${s.name}'),
+                          label: Text('${s.label} ${counts[s] ?? 0}'),
+                          selected: _childShow == s,
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => setState(() => _childShow = s),
+                        ),
+                      ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _EnrolmentSummary(total: inScope.length, enrolled: enrolled),
+              const SizedBox(height: 8),
+              if (children.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Center(
+                    child: Text(
+                      _q.search.trim().isNotEmpty ? 'Nobody matches "${_q.search.trim()}".' : 'No children to show here.',
+                      textAlign: TextAlign.center,
+                      style: _muted,
+                    ),
+                  ),
+                ),
+            ],
+          );
+        }
+        final c = children[i - 1];
+        return _ChildTile(
+          child: c,
+          selected: c.id == _selectedChild,
+          onTap: () => setState(() => _selectedChild = c.id),
+        );
+      },
+    );
+  }
+
+  Widget _childDetailPane(ParentsView view, ParentChild? c, {required bool wide}) {
+    if (c == null) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.face_outlined, size: 40, color: AppColors.sage300),
+              SizedBox(height: 10),
+              Text('Choose a child to see their enrolment and meals', style: _muted),
+            ],
+          ),
+        ),
+      );
+    }
+    final canManage = ref.watch(permissionsProvider).can('meal_programmes.manage');
+    return _ChildDetail(
+      key: Key('children-detail-${c.id}'),
+      child: c,
+      onBack: wide ? null : () => setState(() => _selectedChild = null),
+      onEdit: canManage ? () => _editChild(c.programmeId, c.toMember()) : null,
+      onOpenParent: (g) {
+        final digits = g.phone.replaceAll(RegExp(r'\D'), '');
+        final parent = view.parents.where((p) => p.guardianId == digits).firstOrNull;
+        if (parent == null) return;
+        setState(() {
+          _childrenView = false;
+          _selected = parent.guardianId;
+        });
+      },
+    );
+  }
+
+  Widget _controls(ParentsView view, Map<ParentsShow, int> counts, {String hint = 'Search a parent, phone or child', List<Widget>? chips}) {
+    final programmes = view.programmes
+        .where((p) => p.status != 'DRAFT' || view.children.any((c) => c.programmeId == p.id))
+        .toList();
     final current = programmes.where((p) => p.id == _q.programmeId).firstOrNull;
     final groups = parentsGroups(view, _q.programmeId);
     return Column(
@@ -218,7 +351,7 @@ class _MealParentsPageState extends ConsumerState<MealParentsPage> {
           decoration: InputDecoration(
             isDense: true,
             prefixIcon: const Icon(Icons.search_rounded, size: 20),
-            hintText: 'Search a parent, phone or child',
+            hintText: hint,
             suffixIcon: _q.search.isEmpty
                 ? null
                 : IconButton(
@@ -263,7 +396,7 @@ class _MealParentsPageState extends ConsumerState<MealParentsPage> {
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
-            children: [
+            children: chips ?? [
               for (final s in ParentsShow.values)
                 if (s == ParentsShow.current || s == ParentsShow.all || (counts[s] ?? 0) > 0)
                   Padding(
@@ -863,6 +996,8 @@ class _ChildBranch extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 8),
+                _ScanLine(child: c),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(child: _ChildMoney(child: c)),
@@ -966,4 +1101,328 @@ class _StatementDialog extends ConsumerWidget {
       actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
     );
   }
+}
+
+// ── The Children view: pieces ───────────────────────────────────────────────
+
+String _day(DateTime d) => DateFormat('d MMM yyyy').format(d);
+
+/// "today", "yesterday" or the date: how staff say when someone last ate.
+String _lastMeal(DateTime? on, {DateTime? now}) {
+  if (on == null) return 'No meal recorded yet';
+  final today = now ?? DateTime.now();
+  final days = DateTime(today.year, today.month, today.day).difference(DateTime(on.year, on.month, on.day)).inDays;
+  if (days <= 0) return 'Last meal today';
+  if (days == 1) return 'Last meal yesterday';
+  return 'Last meal ${_day(on)}';
+}
+
+/// Whether the child's face is enrolled with the scanner app, and their last
+/// meal: the two things the scanner knows about a child.
+class _ScanLine extends StatelessWidget {
+  const _ScanLine({required this.child});
+  final ParentChild child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = child;
+    return Wrap(
+      key: Key('child-scan-${c.id}'),
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        StatusChip(
+          c.faceEnrolled ? 'Face enrolled' : 'Face not enrolled',
+          tone: c.faceEnrolled ? StatusTone.success : StatusTone.neutral,
+        ),
+        Text(_lastMeal(c.lastServedOn), style: _muted),
+      ],
+    );
+  }
+}
+
+class _EnrolmentSummary extends StatelessWidget {
+  const _EnrolmentSummary({required this.total, required this.enrolled});
+  final int total;
+  final int enrolled;
+
+  @override
+  Widget build(BuildContext context) {
+    final missing = total - enrolled;
+    return Container(
+      key: const Key('children-summary'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.cream50,
+        border: Border.all(color: AppColors.cream300),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            total == 0 ? 'No current children here' : '$enrolled of $total ${total == 1 ? 'child has' : 'children have'} a face enrolled',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          if (total > 0) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: enrolled / total,
+                minHeight: 6,
+                backgroundColor: AppColors.cream200,
+                color: AppColors.sage600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              missing == 0 ? 'Everyone can be recognised by the scanner app.' : '$missing still to enroll in the scanner app.',
+              style: _muted,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ChildTile extends StatelessWidget {
+  const _ChildTile({required this.child, required this.selected, required this.onTap});
+  final ParentChild child;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = child;
+    final parent = c.mainParent;
+    return Material(
+      color: selected ? AppColors.sage50 : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        key: Key('children-row-${c.id}'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Avatar(name: c.name, size: 40, dim: !c.isActive),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            c.name,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: c.isActive ? AppColors.charcoal900 : AppColors.charcoal500,
+                            ),
+                          ),
+                        ),
+                        if (!c.isActive) const StatusChip('Left'),
+                      ],
+                    ),
+                    Text([c.group, c.programmeName].where((x) => x.isNotEmpty).join(' · '), style: _muted),
+                    Text(
+                      parent == null
+                          ? 'No parent number'
+                          : 'Parent: ${parent.name.isEmpty ? mpLocalPhone(parent.phone) : parent.name}',
+                      style: _muted,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 6),
+                    _ScanLine(child: c),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One child: enrolment, last meal, money and the parents linked to them.
+class _ChildDetail extends StatelessWidget {
+  const _ChildDetail({super.key, required this.child, required this.onBack, required this.onEdit, required this.onOpenParent});
+  final ParentChild child;
+  final VoidCallback? onBack;
+  final VoidCallback? onEdit;
+  final ValueChanged<MpGuardian> onOpenParent;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = child;
+    return ListView(
+      key: const Key('children-detail'),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+      children: [
+        if (onBack != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('children-back'),
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+              label: const Text('All children'),
+            ),
+          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Avatar(name: c.name, size: 56, dim: !c.isActive),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(c.name, style: Theme.of(context).textTheme.titleLarge),
+                  Text([c.group, c.programmeName, c.institutionName].where((x) => x.isNotEmpty).join(' · '), style: _muted),
+                  if ((c.externalId ?? '').isNotEmpty) Text('School number ${c.externalId}', style: _muted),
+                  if (!c.isActive) const Padding(padding: EdgeInsets.only(top: 6), child: StatusChip('Left')),
+                ],
+              ),
+            ),
+            if (onEdit != null)
+              OutlinedButton(
+                key: Key('children-edit-${c.id}'),
+                onPressed: onEdit,
+                style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                child: const Text('Edit child'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _Section(
+          title: 'Scanner app',
+          children: [
+            _Fact(
+              key: const Key('children-face'),
+              icon: c.faceEnrolled ? Icons.verified_outlined : Icons.face_retouching_off_outlined,
+              color: c.faceEnrolled ? AppColors.sage600 : AppColors.charcoal500,
+              title: c.faceEnrolled ? 'Face enrolled' : 'Face not enrolled',
+              detail: c.faceEnrolled
+                  ? [
+                      if (c.faceEnrolledAt != null) 'Enrolled ${_day(c.faceEnrolledAt!)}',
+                      c.faceCaptures == 1 ? '1 capture (forward only)' : '${c.faceCaptures} captures',
+                    ].join(', ')
+                  : 'Enroll them in the scanner app: choose their programme, tap Enroll and pick their name. '
+                      'Until then they are served from the name list.',
+            ),
+            _Fact(
+              key: const Key('children-last-meal'),
+              icon: Icons.restaurant_outlined,
+              color: c.lastServedOn == null ? AppColors.charcoal500 : AppColors.sage600,
+              title: _lastMeal(c.lastServedOn),
+              detail: c.lastServedOn == null ? 'Nothing has been recorded for them on this programme.' : 'Recorded by any check-in method, not only the scanner.',
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _Section(title: 'Money', children: [_ChildMoney(child: c)]),
+        const SizedBox(height: 16),
+        _Section(
+          title: c.guardians.length == 1 ? 'Parent' : 'Parents',
+          children: [
+            if (c.guardians.isEmpty)
+              const Text('No parent number on this child. Add one with Edit child.', style: _muted)
+            else
+              for (final g in c.guardians)
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: Key('children-parent-${g.phone.replaceAll(RegExp(r'\D'), '')}'),
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => onOpenParent(g),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          _Avatar(name: g.name.isEmpty ? '?' : g.name, size: 36),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(g.name.isEmpty ? mpLocalPhone(g.phone) : g.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                Text('${mpLocalPhone(g.phone)}, ${g.primary ? 'main parent' : 'second parent'}', style: _muted),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right_rounded, color: AppColors.charcoal500),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: AppColors.cream50,
+          border: Border.all(color: AppColors.cream300),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            ...children,
+          ],
+        ),
+      );
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact({super.key, required this.icon, required this.color, required this.title, required this.detail});
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 22, color: color),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: TextStyle(fontWeight: FontWeight.w600, color: color)),
+                  Text(detail, style: _muted),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
 }

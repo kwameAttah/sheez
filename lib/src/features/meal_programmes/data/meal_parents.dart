@@ -15,6 +15,7 @@ import 'meal_programmes_models.dart';
 int _i(dynamic v) => v is num ? v.toInt() : 0;
 String _s(dynamic v) => v is String ? v : '';
 List<Map<String, dynamic>> _maps(dynamic v) => v is List ? v.whereType<Map<String, dynamic>>().toList() : const [];
+DateTime? _date(dynamic v) => v is String && v.isNotEmpty ? DateTime.tryParse(v) : null;
 
 class ParentChild {
   const ParentChild({
@@ -32,6 +33,10 @@ class ParentChild {
     this.advanceCents = 0,
     this.arrearsCents = 0,
     this.refundHeldCents = 0,
+    this.faceEnrolled = false,
+    this.faceEnrolledAt,
+    this.faceCaptures = 0,
+    this.lastServedOn,
   });
 
   final String id;
@@ -43,6 +48,18 @@ class ParentChild {
   final String? externalId;
   final String status;
   final String notes;
+
+  /// Their face is enrolled with the scanner app, when, and from how many
+  /// captures (one, or three with the head turns).
+  final bool faceEnrolled;
+  final DateTime? faceEnrolledAt;
+  final int faceCaptures;
+
+  /// The day of the last meal recorded for them, by any check-in method.
+  final DateTime? lastServedOn;
+
+  /// The main parent, or null when the child has no parent number.
+  MpGuardian? get mainParent => guardians.isEmpty ? null : guardians.first;
 
   /// Everyone linked to this child, the main parent first.
   final List<MpGuardian> guardians;
@@ -83,6 +100,10 @@ class ParentChild {
         advanceCents: _i(j['advanceCents']),
         arrearsCents: _i(j['arrearsCents']),
         refundHeldCents: _i(j['refundHeldCents']),
+        faceEnrolled: j['faceEnrolled'] == true,
+        faceEnrolledAt: _date(j['faceEnrolledAt'])?.toLocal(),
+        faceCaptures: _i(j['faceCaptures']),
+        lastServedOn: _date(j['lastServedDate']),
       );
 }
 
@@ -159,13 +180,17 @@ class NoParentChild {
 typedef ParentsProgramme = ({String id, String name, String institutionName, String status, bool guardianPays});
 
 class ParentsView {
-  const ParentsView({this.parents = const [], this.noParent = const [], this.programmes = const []});
+  const ParentsView({this.parents = const [], this.children = const [], this.noParent = const [], this.programmes = const []});
   final List<ParentEntry> parents;
+
+  /// Every child on every programme, once each, whoever pays.
+  final List<ParentChild> children;
   final List<NoParentChild> noParent;
   final List<ParentsProgramme> programmes;
 
   factory ParentsView.fromJson(Map<String, dynamic> j) => ParentsView(
         parents: _maps(j['parents']).map(ParentEntry.fromJson).toList(),
+        children: _maps(j['children']).map(ParentChild.fromJson).toList(),
         noParent: _maps(j['noParent']).map(NoParentChild.fromJson).toList(),
         programmes: _maps(j['programmes'])
             .map((p) => (
@@ -191,6 +216,55 @@ enum ParentsShow {
   const ParentsShow(this.label);
   final String label;
 }
+
+/// The quick filters over the Children view.
+enum ChildrenShow {
+  current('Current'),
+  enrolled('Face enrolled'),
+  notEnrolled('Face not enrolled'),
+  left('Left'),
+  all('Everyone');
+
+  const ChildrenShow(this.label);
+  final String label;
+}
+
+bool _childMatchesSearch(ParentChild c, String raw) {
+  final s = raw.trim().toLowerCase();
+  if (s.isEmpty) return true;
+  if (RegExp(r'^[\d\s+()-]+$').hasMatch(s)) {
+    var d = s.replaceAll(RegExp(r'\D'), '');
+    if (d.startsWith('233')) {
+      d = d.substring(3);
+    } else if (d.startsWith('0')) {
+      d = d.substring(1);
+    }
+    return d.isNotEmpty && (c.guardians.any((g) => _phoneTail(g.phone).contains(d)) || (c.externalId ?? '').contains(s));
+  }
+  bool has(String x) => x.toLowerCase().contains(s);
+  return has(c.name) || has(c.group) || has(c.externalId ?? '') || c.guardians.any((g) => has(g.name));
+}
+
+bool _childMatchesShow(ParentChild c, ChildrenShow show) => switch (show) {
+      ChildrenShow.current => c.isActive,
+      ChildrenShow.enrolled => c.isActive && c.faceEnrolled,
+      ChildrenShow.notEnrolled => c.isActive && !c.faceEnrolled,
+      ChildrenShow.left => !c.isActive,
+      ChildrenShow.all => true,
+    };
+
+/// The children the Children view shows: the programme, class and search of
+/// [q], and one of the quick filters. In the server's order (class, name).
+List<ParentChild> filterChildren(List<ParentChild> children, ParentsQuery q, ChildrenShow show) => children
+    .where((c) => q.programmeId == null || c.programmeId == q.programmeId)
+    .where((c) => q.group == null || c.group.toLowerCase() == q.group!.toLowerCase())
+    .where((c) => _childMatchesSearch(c, q.search) && _childMatchesShow(c, show))
+    .toList();
+
+/// How many children each quick filter would show, for the chip counts.
+Map<ChildrenShow, int> childrenShowCounts(List<ParentChild> children, ParentsQuery q) => {
+      for (final s in ChildrenShow.values) s: filterChildren(children, q.copyWith(search: ''), s).length,
+    };
 
 class ParentsQuery {
   const ParentsQuery({this.search = '', this.programmeId, this.group, this.show = ParentsShow.current});
@@ -300,8 +374,11 @@ List<String> parentsGroups(ParentsView v, String? programmeId) {
       if (c.programmeId == programmeId && c.group.isNotEmpty) out.putIfAbsent(c.group.toLowerCase(), () => c.group);
     }
   }
-  for (final c in v.noParent) {
-    if (c.programmeId == programmeId && c.group.isNotEmpty) out.putIfAbsent(c.group.toLowerCase(), () => c.group);
+  for (final g in [
+    ...v.noParent.where((c) => c.programmeId == programmeId).map((c) => c.group),
+    ...v.children.where((c) => c.programmeId == programmeId).map((c) => c.group),
+  ]) {
+    if (g.isNotEmpty) out.putIfAbsent(g.toLowerCase(), () => g);
   }
   final list = out.values.toList()..sort(_naturalCompare);
   return list;
