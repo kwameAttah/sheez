@@ -286,7 +286,8 @@ void main() {
       expect(find.byKey(const Key('parents-edit-kofi')), findsNothing);
       expect(find.byKey(const Key('parents-statement')), findsNothing);
       expect(find.byKey(const Key('parents-chat')), findsNothing);
-      expect(find.byKey(const Key('parents-call')), findsOneWidget);
+      expect(find.byKey(const Key('parents-call')), findsNothing);
+      expect(find.byKey(const Key('parents-copy')), findsOneWidget);
     });
 
     testWidgets('statement and chat appear for those allowed', (t) async {

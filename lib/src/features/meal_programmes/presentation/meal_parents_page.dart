@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/theme/app_colors.dart';
@@ -692,13 +691,6 @@ class _ParentDetail extends ConsumerWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            OutlinedButton.icon(
-              key: const Key('parents-call'),
-              style: compact,
-              onPressed: () => launchUrl(Uri(scheme: 'tel', path: p.phone)),
-              icon: const Icon(Icons.call_outlined, size: 18),
-              label: const Text('Call'),
-            ),
             if (canChat)
               OutlinedButton.icon(
                 key: const Key('parents-chat'),
