@@ -28,7 +28,12 @@ class TerminalMonitorStation extends StatefulWidget {
     required this.onRefresh,
     this.offReason,
     this.every = const Duration(seconds: 8),
+    this.source = 'the terminal',
   });
+
+  /// What records the meals this station watches, as it reads in a sentence:
+  /// "the terminal", or "the scanner app" for the BIO_SCANNER method.
+  final String source;
 
   final ServeRegister register;
 
@@ -206,17 +211,17 @@ class _TerminalMonitorStationState extends State<TerminalMonitorStation> with Ti
   Widget _status() {
     final at = DateFormat('HH:mm:ss').format(_updatedAt);
     final (Color dot, String title, String detail) = _off
-        ? (AppColors.charcoal300, 'Terminal check-in is off', widget.offReason!)
+        ? (AppColors.charcoal300, widget.source == 'the terminal' ? 'Terminal check-in is off' : 'Scanner app check-in is off', widget.offReason!)
         : widget.failed
             ? (
                 AppColors.warning,
                 'Not updating',
-                'The list could not be refreshed, so it may be behind the terminal. Last updated $at. Trying again by itself.',
+                'The list could not be refreshed, so it may be behind ${widget.source}. Last updated $at. Trying again by itself.',
               )
             : (
                 AppColors.success,
-                'Live from the terminal',
-                'People check in at the terminal and appear here by themselves. Updated $at. '
+                'Live from ${widget.source}',
+                'People check in at ${widget.source} and appear here by themselves. Updated $at. '
                     'You can still serve someone by name below.',
               );
     return Column(

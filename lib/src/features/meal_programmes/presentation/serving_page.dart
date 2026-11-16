@@ -441,12 +441,13 @@ class _ServingPageState extends ConsumerState<ServingPage> {
                     onCode: (c) => _scanned(c, p, register, slotId, waiting),
                   ),
                 ),
-              if (method == CheckInMethod.terminal)
-                // Terminal: a live monitor. It refreshes the list by itself and
-                // announces each person the terminal checks in.
+              if (method.watched)
+                // Terminal or scanner app: a live monitor. It refreshes the
+                // list by itself and announces each person checked in there.
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                   child: TerminalMonitorStation(
+                    source: method == CheckInMethod.bioScanner ? 'the scanner app' : 'the terminal',
                     register: register,
                     failed: async.hasError,
                     offReason: issue == null ? null : 'This day cannot be served, so nobody is checked in.',

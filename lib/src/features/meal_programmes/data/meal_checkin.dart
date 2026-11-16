@@ -10,15 +10,18 @@ import '../../../core/providers.dart';
 /// picks, the name list stays reachable, so a lost card or an unrecognised
 /// finger never means a child goes without lunch.
 ///
-/// No fingerprint or face data is held by this app. A terminal does its own
-/// matching and tells the server only the number it knows the person by.
+/// A terminal does its own matching and tells the server only the number it
+/// knows the person by. The scanner app is different: it enrolls faces itself
+/// and keeps their templates on the server, so this app only shows whether a
+/// person is enrolled and can remove it.
 
 enum CheckInMethod {
   list('LIST', 'Name list', 'Staff tap the name on the list.'),
   photo('PHOTO', 'Photo check', "Staff tap the name, see the person's photo, and confirm it is them."),
   qr('QR', 'QR code', 'Each person carries a printed code. Staff scan it with the camera or a scanner.'),
   card('CARD', 'Card', 'Each person carries a card. A reader plugged into the tablet reads its number.'),
-  terminal('TERMINAL', 'Fingerprint or face terminal', 'A terminal at the door recognises the person and records the meal.');
+  terminal('TERMINAL', 'Fingerprint or face terminal', 'A terminal at the door recognises the person and records the meal.'),
+  bioScanner('BIO_SCANNER', 'Bio-scanner app', "Staff scan the person's face with the scanner app on a phone, and the meal is recorded.");
 
   const CheckInMethod(this.wire, this.label, this.blurb);
   final String wire;
@@ -30,6 +33,10 @@ enum CheckInMethod {
       CheckInMethod.values.firstWhere((m) => m.wire == v, orElse: () => CheckInMethod.list);
 
   bool get scans => this == CheckInMethod.qr || this == CheckInMethod.card;
+
+  /// The meal is recorded somewhere else (a terminal, or the scanner app on a
+  /// phone), and the serving screen watches it arrive.
+  bool get watched => this == CheckInMethod.terminal || this == CheckInMethod.bioScanner;
 }
 
 /// What a scanner or reader hands over, made comparable: capitals, letters and
@@ -43,16 +50,20 @@ String checkInCodeKey(String raw) {
 }
 
 class MemberIdentity {
-  const MemberIdentity({this.cardNumber, this.terminalUserId, this.checkInCode, this.hasPhoto = false});
+  const MemberIdentity({this.cardNumber, this.terminalUserId, this.checkInCode, this.hasPhoto = false, this.hasFace = false});
   final String? cardNumber;
   final String? terminalUserId;
   final String? checkInCode;
   final bool hasPhoto;
+
+  /// Their face is enrolled with the scanner app.
+  final bool hasFace;
   factory MemberIdentity.fromJson(Map<String, dynamic> j) => MemberIdentity(
         cardNumber: j['cardNumber'] as String?,
         terminalUserId: j['terminalUserId'] as String?,
         checkInCode: j['checkInCode'] as String?,
         hasPhoto: j['hasPhoto'] == true,
+        hasFace: j['hasFace'] == true,
       );
 }
 
@@ -269,6 +280,9 @@ class MealCheckInRepository {
       );
 
   Future<void> removePhoto(String memberId) => _api.delete('$_b/members/$memberId/photo');
+
+  /// Remove the face the scanner app enrolled. Enrolling happens in that app.
+  Future<void> removeFace(String memberId) => _api.delete('$_b/members/$memberId/face');
 
   Future<List<CheckInDevice>> devices() => _api.get<List<CheckInDevice>>(
         '$_b/check-in/devices',

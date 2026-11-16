@@ -535,6 +535,32 @@ void main() {
       });
     }
 
+    testWidgets('the scanner app can be chosen and says how to set it up', (t) async {
+      await _size(t, 1024);
+      final repo = _FakeCheckIn();
+      await t.pumpWidget(_settings(repo, keys: {'meal_programmes.view', 'meal_programmes.manage'}));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.byKey(const Key('checkin-BIO_SCANNER')));
+      await t.tap(find.byKey(const Key('checkin-BIO_SCANNER')));
+      await t.pumpAndSettle();
+      expect(repo.current, CheckInMethod.bioScanner);
+      expect(find.textContaining('open the scanner app on a phone'), findsOneWidget);
+      // Registered terminals belong to the terminal method only.
+      expect(find.byKey(const Key('checkin-add-terminal')), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('the serving screen watches the scanner app and keeps the name list', (t) async {
+      await _size(t, 1024);
+      await t.pumpWidget(_serving(_FakeServing(), MemoryServeQueueStore(), CheckInMethod.bioScanner));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serve-terminal-station')), findsOneWidget);
+      expect(find.text('Live from the scanner app'), findsOneWidget);
+      expect(find.textContaining('the terminal'), findsNothing);
+      expect(find.byKey(const Key('serve-scan')), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('choosing one saves it and says what to do next', (t) async {
       await _size(t, 1024);
       final repo = _FakeCheckIn();

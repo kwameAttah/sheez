@@ -167,6 +167,11 @@ class _NextSteps extends StatelessWidget {
         'Next: register the terminal below, then on each person enter the number the terminal knows them by. '
             'Fingerprints and faces stay on the terminal. This app never receives or stores them. '
             'Get written agreement from the school and parents before enrolling children on a terminal.',
+      CheckInMethod.bioScanner =>
+        'Next: open the scanner app on a phone and sign in with a staff account from this store. Choose a programme there, '
+            'enroll each person by capturing their face, then use Validate at the serving point. '
+            'Face data is kept with this store so any signed-in phone can recognise the person, also with no connection. '
+            'Get written agreement from the school and parents before enrolling children.',
     };
     return AppCard(
       child: Column(
@@ -436,6 +441,24 @@ class _MemberCheckInDialogState extends ConsumerState<MemberCheckInDialog> {
                       key: const Key('member-terminal'),
                       controller: _terminal,
                       decoration: const InputDecoration(labelText: 'Number on the terminal', helperText: 'The user number the fingerprint or face terminal gave them'),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            id.hasFace ? 'Face enrolled with the scanner app' : 'Face not enrolled. Enroll it in the scanner app.',
+                            key: const Key('member-face'),
+                            style: _muted,
+                          ),
+                        ),
+                        if (id.hasFace)
+                          TextButton(
+                            key: const Key('member-face-remove'),
+                            onPressed: _busy ? null : () => _run(() => repo.removeFace(widget.member.id)),
+                            child: const Text('Remove'),
+                          ),
+                      ],
                     ),
                     if (id.checkInCode != null) ...[
                       const SizedBox(height: 12),
