@@ -622,8 +622,14 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: '/meal-programmes/:programmeId/qr-codes',
               pageBuilder: (_, state) => NoTransitionPage(
-                  child: _MealProgrammesGate(QrCardsPage(
+                  child: _MealProgrammesGate(MealCardsPage(
                       programmeId: state.pathParameters['programmeId']!)))),
+          GoRoute(
+              path: '/meal-programmes/:programmeId/cards',
+              pageBuilder: (_, state) => NoTransitionPage(
+                  child: _MealProgrammesGate(MealCardsPage(
+                      programmeId: state.pathParameters['programmeId']!,
+                      kind: MealCardKind.card)))),
           GoRoute(
               path: '/meal-reports',
               pageBuilder: (_, state) => NoTransitionPage(

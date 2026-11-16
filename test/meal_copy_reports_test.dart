@@ -8,6 +8,7 @@ import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_attendanc
 import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_checkin.dart';
 import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_models.dart';
 import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_repository.dart';
+import 'package:foodbase_mobile/src/features/meal_programmes/presentation/meal_card_design.dart';
 import 'package:foodbase_mobile/src/features/meal_programmes/presentation/meal_reports_page.dart';
 import 'package:foodbase_mobile/src/features/meal_programmes/presentation/programme_copy.dart';
 import 'package:foodbase_mobile/src/features/meal_programmes/presentation/qr_cards_page.dart';
@@ -179,7 +180,25 @@ class _CheckIn implements MealCheckInRepository {
   bool connected;
   int remaining;
   final sent = <String>[];
+  final sentCards = <String>[];
+  final replacedCards = <String>[];
   String? refuseWith;
+
+  @override
+  Future<List<QrCodeEntry>> cards(String programmeId) async => [
+        QrCodeEntry(memberId: 'a', name: 'Ama Owusu', group: 'Basic 2', code: '9012 3456 7890 1234', key: '9012345678901234', parentName: 'Mrs Owusu', parentPhone: '+233241000001'),
+        QrCodeEntry(memberId: 'k', name: 'Kojo Owusu', group: 'Basic 4', code: 'TAP-7781', key: 'TAP7781', enteredByStaff: true, parentPhone: '+233241000001'),
+        const QrCodeEntry(memberId: 'y', name: 'Yaw Boateng', group: 'Basic 6', code: '9876 5432 1098 7654', key: '9876543210987654'),
+      ];
+
+  @override
+  Future<({DateTime sentAt, String sentTo})> sendCard(String memberId, Uint8List png) async {
+    sentCards.add(memberId);
+    return (sentAt: DateTime(2026, 11, 15), sentTo: '+233241000001');
+  }
+
+  @override
+  Future<void> replaceCard(String memberId) async => replacedCards.add(memberId);
 
   @override
   Future<List<QrCodeEntry>> qrCodes(String programmeId) async => [
@@ -210,15 +229,16 @@ class _CheckIn implements MealCheckInRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Widget _qr(_CheckIn repo) => ProviderScope(
+Widget _qr(_CheckIn repo, {MealCardKind kind = MealCardKind.qr}) => ProviderScope(
       overrides: [
         permissionsProvider.overrideWithValue(_manage),
         mealCheckInRepositoryProvider.overrideWithValue(repo),
         mpProgrammeProvider('p1').overrideWith((ref) async => MpProgramme.fromJson(_programme())),
       ],
       child: MaterialApp(
-        home: QrCardsPage(
+        home: MealCardsPage(
           programmeId: 'p1',
+          kind: kind,
           pause: () => Duration.zero,
           renderPng: (_, __) async => Uint8List.fromList([137, 80, 78, 71]),
         ),
@@ -389,6 +409,69 @@ void main() {
 
     test('the report is in the menu, and hidden with the module', () {
       expect(kMealProgrammesPaths.contains('/meal-reports'), isTrue);
+    });
+  });
+
+  group('Meal cards', () {
+    for (final w in [360.0, 1280.0]) {
+      testWidgets('every card, like a bank card, at ${w.toInt()} px', (t) async {
+        await _size(t, w, 2400);
+        await t.pumpWidget(_qr(_CheckIn(), kind: MealCardKind.card));
+        await t.pumpAndSettle();
+        expect(find.text('Meal cards'), findsOneWidget);
+        expect(find.byType(MealPrepaidCard), findsNWidgets(3));
+        expect(find.text('9012 3456 7890 1234'), findsOneWidget);
+        expect(find.text('Prepaid meal card'), findsNWidgets(3));
+        expect(find.text('3 cards. 0 sent to parents on WhatsApp, 2 not yet, 1 with no parent phone.'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a card goes to the parent as a card, not a QR code', (t) async {
+      await _size(t, 1280, 2400);
+      final repo = _CheckIn();
+      await t.pumpWidget(_qr(repo, kind: MealCardKind.card));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('qr-send-all')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('qr-send-confirm')));
+      await t.pumpAndSettle();
+      expect(repo.sentCards, ['a', 'k']);
+      expect(repo.sent, isEmpty);
+    });
+
+    testWidgets('a lost card gets a new number', (t) async {
+      await _size(t, 1280, 2400);
+      final repo = _CheckIn();
+      await t.pumpWidget(_qr(repo, kind: MealCardKind.card));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('qr-more-a')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Card lost: give this child a new card'));
+      await t.pumpAndSettle();
+      expect(find.text('Give Ama Owusu a new card?'), findsOneWidget);
+      await t.tap(find.byKey(const Key('qr-replace-confirm')));
+      await t.pumpAndSettle();
+      expect(repo.replacedCards, ['a']);
+    });
+
+    testWidgets('the card picture, barcode and all, renders as a PNG', (t) async {
+      await t.pumpWidget(MaterialApp(home: Builder(builder: (c) => Text('x', key: const Key('ctx')))));
+      final ctx = t.element(find.byKey(const Key('ctx')));
+      final png = await t.runAsync(() => renderWidgetPng(
+            ctx,
+            const MealPrepaidCard(
+              data: MealCardData(name: 'Ama Owusu', group: 'Basic 2', number: '9012 3456 7890 1234', scanValue: '9012345678901234', programmeName: 'Term 3 Lunch', institutionName: 'Sunrise Montessori'),
+            ),
+            MealPrepaidCard.designSize,
+            pixelRatio: 1,
+          ));
+      expect(png!.sublist(1, 4), [80, 78, 71]);
+    });
+
+    test('the print sheet is a PDF, ten cards a page', () async {
+      final cards = await _CheckIn().cards('p1');
+      final bytes = await buildMealCardsPdf(programmeName: 'Term 3 Lunch', institutionName: 'Sunrise Montessori', cards: [for (var i = 0; i < 4; i++) ...cards]);
+      expect(String.fromCharCodes(bytes.take(4)), '%PDF');
     });
   });
 

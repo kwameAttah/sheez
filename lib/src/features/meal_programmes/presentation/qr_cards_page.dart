@@ -18,6 +18,7 @@ import '../../roles/data/roles_repository.dart';
 import '../data/meal_checkin.dart';
 import '../data/meal_programmes_models.dart';
 import '../data/meal_programmes_repository.dart';
+import 'meal_card_design.dart';
 import 'meal_programmes_page.dart';
 
 /// Everyone's QR code as a card: on screen, as a sheet of cut-out cards to
@@ -30,6 +31,24 @@ import 'meal_programmes_page.dart';
 final qrCodesProvider = FutureProvider.autoDispose.family<List<QrCodeEntry>, String>(
   (ref, programmeId) => ref.watch(mealCheckInRepositoryProvider).qrCodes(programmeId),
 );
+
+/// Everyone's prepaid meal card (numbers made on first ask).
+final mealCardsProvider = FutureProvider.autoDispose.family<List<QrCodeEntry>, String>(
+  (ref, programmeId) => ref.watch(mealCheckInRepositoryProvider).cards(programmeId),
+);
+
+/// The two cards a person can be given: a QR code, or a prepaid meal card with
+/// a barcode. One page shows, prints and sends either.
+enum MealCardKind {
+  qr('QR cards', 'code'),
+  card('Meal cards', 'card');
+
+  const MealCardKind(this.title, this.thing);
+  final String title;
+
+  /// What a lost one is called in "give a new …".
+  final String thing;
+}
 
 final qrWhatsappStatusProvider = FutureProvider.autoDispose<QrWhatsappStatus>(
   (ref) => ref.watch(mealCheckInRepositoryProvider).whatsappStatus(),
@@ -189,8 +208,11 @@ class MealQrBadge extends StatelessWidget {
 
 /// [MealQrBadge] as a PNG, drawn off screen with the page's own theme, so the
 /// picture a parent receives is the card staff see.
-Future<Uint8List> renderQrBadgePng(BuildContext context, QrBadgeData data, {double pixelRatio = 2.5}) async {
-  const size = MealQrBadge.designSize;
+Future<Uint8List> renderQrBadgePng(BuildContext context, QrBadgeData data, {double pixelRatio = 2.5}) =>
+    renderWidgetPng(context, MealQrBadge(data: data), MealQrBadge.designSize, pixelRatio: pixelRatio);
+
+/// [child] at [size], drawn off screen with the page's theme, as a PNG.
+Future<Uint8List> renderWidgetPng(BuildContext context, Widget child, Size size, {double pixelRatio = 2.5}) async {
   final theme = Theme.of(context);
   final boundary = RenderRepaintBoundary();
   final renderView = RenderView(
@@ -208,12 +230,12 @@ Future<Uint8List> renderQrBadgePng(BuildContext context, QrBadgeData data, {doub
   final root = RenderObjectToWidgetAdapter<RenderBox>(
     container: boundary,
     child: MediaQuery(
-      data: const MediaQueryData(size: size),
+      data: MediaQueryData(size: size),
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: Theme(
           data: theme,
-          child: Material(color: Colors.white, child: MealQrBadge(data: data)),
+          child: Material(color: Colors.transparent, child: child),
         ),
       ),
     ),
@@ -329,22 +351,32 @@ class _Run {
 /// Refusals that mean "no more today", not "this one failed".
 const _stopCodes = {'WHATSAPP_DAILY_LIMIT', 'WHATSAPP_QUIET_HOURS', 'WHATSAPP_NOT_CONNECTED'};
 
-class QrCardsPage extends ConsumerStatefulWidget {
-  const QrCardsPage({super.key, required this.programmeId, this.pause, this.renderPng});
+class MealCardsPage extends ConsumerStatefulWidget {
+  const MealCardsPage({super.key, required this.programmeId, this.kind = MealCardKind.qr, this.pause, this.renderPng});
   final String programmeId;
+  final MealCardKind kind;
 
   /// The wait between two sends. Defaults to a random 3 to 8 seconds, so the
   /// sends do not look automated (lib/whatsapp-guard.ts on the server).
   final Duration Function()? pause;
 
-  /// Draws a card as a PNG. Defaults to [renderQrBadgePng].
-  final Future<Uint8List> Function(BuildContext context, QrBadgeData data)? renderPng;
+  /// Draws a card as a PNG. Defaults to rendering the card widget off screen.
+  final Future<Uint8List> Function(BuildContext context, Widget card)? renderPng;
 
   @override
-  ConsumerState<QrCardsPage> createState() => _QrCardsPageState();
+  ConsumerState<MealCardsPage> createState() => _MealCardsPageState();
 }
 
-class _QrCardsPageState extends ConsumerState<QrCardsPage> {
+/// The card [e] is given, drawn for screen, picture and print alike.
+Widget mealCardFor(MealCardKind kind, QrCodeEntry e, MpProgramme p) => kind == MealCardKind.qr
+    ? MealQrBadge(data: QrBadgeData.of(e, p))
+    : MealPrepaidCard(data: mealCardDataOf(e, programmeName: p.name, institutionName: p.institutionName));
+
+class _MealCardsPageState extends ConsumerState<MealCardsPage> {
+  bool get _isQr => widget.kind == MealCardKind.qr;
+  AutoDisposeFutureProvider<List<QrCodeEntry>> get _list =>
+      _isQr ? qrCodesProvider(widget.programmeId) : mealCardsProvider(widget.programmeId);
+
   final _rand = Random();
   final _sent = <String, ({DateTime at, String to})>{};
   String _search = '';
@@ -360,11 +392,17 @@ class _QrCardsPageState extends ConsumerState<QrCardsPage> {
     return s == null ? e : e.copyWith(sentAt: s.at, sentTo: s.to);
   }
 
-  Future<Uint8List> _png(QrBadgeData d) =>
-      widget.renderPng != null ? widget.renderPng!(context, d) : renderQrBadgePng(context, d);
+  Future<Uint8List> _png(QrCodeEntry e, MpProgramme p) {
+    final card = mealCardFor(widget.kind, e, p);
+    return widget.renderPng != null
+        ? widget.renderPng!(context, card)
+        : renderWidgetPng(context, card, _isQr ? MealQrBadge.designSize : MealPrepaidCard.designSize);
+  }
 
   Future<bool> _sendOne(QrCodeEntry e, MpProgramme p) async {
-    final r = await ref.read(mealCheckInRepositoryProvider).sendQr(e.memberId, await _png(QrBadgeData.of(e, p)));
+    final repo = ref.read(mealCheckInRepositoryProvider);
+    final png = await _png(e, p);
+    final r = _isQr ? await repo.sendQr(e.memberId, png) : await repo.sendCard(e.memberId, png);
     if (mounted) setState(() => _sent[e.memberId] = (at: r.sentAt, to: r.sentTo));
     return true;
   }
@@ -439,8 +477,10 @@ class _QrCardsPageState extends ConsumerState<QrCardsPage> {
   Future<void> _print(List<QrCodeEntry> codes, MpProgramme p) async {
     setState(() => _busy = true);
     try {
-      final bytes = await buildQrCardsPdf(programmeName: p.name, institutionName: p.institutionName, codes: codes);
-      const name = 'meal-cards.pdf';
+      final bytes = _isQr
+          ? await buildQrCardsPdf(programmeName: p.name, institutionName: p.institutionName, codes: codes)
+          : await buildMealCardsPdf(programmeName: p.name, institutionName: p.institutionName, cards: codes);
+      final name = _isQr ? 'meal-qr-cards.pdf' : 'meal-cards.pdf';
       await Share.shareXFiles([XFile.fromData(bytes, name: name, mimeType: 'application/pdf')], fileNameOverrides: [name]);
     } catch (e) {
       if (mounted) mpShowError(context, e);
@@ -451,8 +491,8 @@ class _QrCardsPageState extends ConsumerState<QrCardsPage> {
 
   Future<void> _savePicture(QrCodeEntry e, MpProgramme p) async {
     try {
-      final png = await _png(QrBadgeData.of(e, p));
-      final name = '${e.name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')}-meal-card.png';
+      final png = await _png(e, p);
+      final name = '${e.name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')}-${_isQr ? 'meal-code' : 'meal-card'}.png';
       await Share.shareXFiles([XFile.fromData(png, name: name, mimeType: 'image/png')], fileNameOverrides: [name]);
     } catch (err) {
       if (mounted) mpShowError(context, err);
@@ -463,22 +503,26 @@ class _QrCardsPageState extends ConsumerState<QrCardsPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Give ${e.name} a new code?'),
-        content: const Text(
-          'Use this when a card is lost. The old card stops working at once, '
-          'so print or send the new one.',
+        title: Text('Give ${e.name} a new ${widget.kind.thing}?'),
+        content: Text(
+          _isQr
+              ? 'Use this when a card is lost. The old card stops working at once, '
+                  'so print or send the new one.'
+              : 'Use this when the card is lost. It gets a new number and the old card '
+                  'stops working at once, so print or send the new one.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(key: const Key('qr-replace-confirm'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Give a new code')),
+          FilledButton(key: const Key('qr-replace-confirm'), onPressed: () => Navigator.pop(ctx, true), child: Text('Give a new ${widget.kind.thing}')),
         ],
       ),
     );
     if (ok != true) return;
     try {
-      await ref.read(mealCheckInRepositoryProvider).replaceQr(e.memberId);
+      final repo = ref.read(mealCheckInRepositoryProvider);
+      _isQr ? await repo.replaceQr(e.memberId) : await repo.replaceCard(e.memberId);
       _sent.remove(e.memberId);
-      ref.invalidate(qrCodesProvider(widget.programmeId));
+      ref.invalidate(_list);
     } catch (err) {
       if (mounted) mpShowError(context, err);
     }
@@ -488,7 +532,7 @@ class _QrCardsPageState extends ConsumerState<QrCardsPage> {
   Widget build(BuildContext context) {
     final canManage = ref.watch(permissionsProvider).can('meal_programmes.manage');
     final programme = ref.watch(mpProgrammeProvider(widget.programmeId));
-    final codes = ref.watch(qrCodesProvider(widget.programmeId));
+    final codes = ref.watch(_list);
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -496,20 +540,20 @@ class _QrCardsPageState extends ConsumerState<QrCardsPage> {
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.go('/meal-programmes/${widget.programmeId}'),
         ),
-        title: const Text('QR cards'),
+        title: Text(widget.kind.title),
       ),
       body: SafeArea(
         child: !canManage
             ? const EmptyState(
                 icon: Icons.lock_outline_rounded,
-                title: 'Only someone who manages meal programmes can see the QR cards',
+                title: 'Only someone who manages meal programmes can see the cards',
               )
             : AsyncValueView<MpProgramme>(
                 value: programme,
                 onRetry: () => ref.invalidate(mpProgrammeProvider(widget.programmeId)),
                 data: (p) => AsyncValueView<List<QrCodeEntry>>(
                   value: codes,
-                  onRetry: () => ref.invalidate(qrCodesProvider(widget.programmeId)),
+                  onRetry: () => ref.invalidate(_list),
                   data: (list) => _body(p, list.map(_withSent).toList()),
                 ),
               ),
@@ -662,6 +706,7 @@ class _QrCardsPageState extends ConsumerState<QrCardsPage> {
                           childCount: shown.length,
                           (_, i) => _CardTile(
                             key: Key('qr-card-${shown[i].memberId}'),
+                            kind: widget.kind,
                             entry: shown[i],
                             programme: p,
                             person: person,
@@ -746,6 +791,7 @@ class _WhatsappLine extends StatelessWidget {
 class _CardTile extends StatelessWidget {
   const _CardTile({
     super.key,
+    required this.kind,
     required this.entry,
     required this.programme,
     required this.person,
@@ -754,6 +800,7 @@ class _CardTile extends StatelessWidget {
     required this.onSave,
     required this.onReplace,
   });
+  final MealCardKind kind;
   final QrCodeEntry entry;
   final MpProgramme programme;
   final String person;
@@ -797,7 +844,11 @@ class _CardTile extends StatelessWidget {
       children: [
         AspectRatio(
           aspectRatio: MealQrBadge.aspectRatio,
-          child: FittedBox(child: MealQrBadge(data: QrBadgeData.of(e, programme))),
+          child: Tooltip(
+            // A plastic tap card's own number, typed in by staff, is printed as it is.
+            message: e.enteredByStaff ? 'Card number entered by staff' : '',
+            child: FittedBox(child: mealCardFor(kind, e, programme)),
+          ),
         ),
         SizedBox(
           height: 44,
@@ -817,7 +868,7 @@ class _CardTile extends StatelessWidget {
                 onSelected: (v) => v == 'save' ? onSave() : onReplace(),
                 itemBuilder: (_) => [
                   const PopupMenuItem(value: 'save', child: Text('Save the picture')),
-                  PopupMenuItem(value: 'replace', child: Text('Card lost: give this $person a new code')),
+                  PopupMenuItem(value: 'replace', child: Text('Card lost: give this $person a new ${kind.thing}')),
                 ],
               ),
             ],

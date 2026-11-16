@@ -67,11 +67,21 @@ class QrCodeEntry {
     this.parentPhone,
     this.sentAt,
     this.sentTo,
+    this.key,
+    this.enteredByStaff = false,
   });
   final String memberId;
   final String name;
   final String group;
+
+  /// What the card shows: the QR code, or the card number in groups of four.
   final String code;
+
+  /// What a scanner reads (the card number's digits). Null for a QR code.
+  final String? key;
+
+  /// A card number staff typed in (a plastic tap card's own), not one we made.
+  final bool enteredByStaff;
   final String? externalId;
 
   /// The main parent, who a WhatsApp send goes to.
@@ -94,6 +104,8 @@ class QrCodeEntry {
         parentPhone: parentPhone,
         sentAt: sentAt ?? this.sentAt,
         sentTo: sentTo ?? this.sentTo,
+        key: key,
+        enteredByStaff: enteredByStaff,
       );
 
   factory QrCodeEntry.fromJson(Map<String, dynamic> j) => QrCodeEntry(
@@ -106,6 +118,8 @@ class QrCodeEntry {
         parentPhone: j['parentPhone'] as String?,
         sentAt: j['sentAt'] is String ? DateTime.tryParse(j['sentAt'] as String)?.toLocal() : null,
         sentTo: j['sentTo'] as String?,
+        key: j['cardKey'] as String?,
+        enteredByStaff: j['minted'] == false,
       );
 }
 
@@ -214,9 +228,23 @@ class MealCheckInRepository {
         parse: (d) => QrWhatsappStatus.fromJson(d as Map<String, dynamic>),
       );
 
+  /// Everyone's prepaid meal card. Numbers are made on first ask.
+  Future<List<QrCodeEntry>> cards(String programmeId) => _api.get<List<QrCodeEntry>>(
+        '$_b/programmes/$programmeId/cards',
+        parse: (d) => _maps(d).map(QrCodeEntry.fromJson).toList(),
+      );
+
+  Future<void> replaceCard(String memberId) =>
+      _api.post<void>('$_b/members/$memberId/card/replace', parse: (_) {});
+
+  /// Send one person's meal card (a PNG the app drew) to their main parent.
+  Future<({DateTime sentAt, String sentTo})> sendCard(String memberId, Uint8List png) => _send('card/send', memberId, png);
+
   /// Send one person's QR card (a PNG the app drew) to their main parent.
-  Future<({DateTime sentAt, String sentTo})> sendQr(String memberId, Uint8List png) => _api.post(
-        '$_b/members/$memberId/qr-code/send',
+  Future<({DateTime sentAt, String sentTo})> sendQr(String memberId, Uint8List png) => _send('qr-code/send', memberId, png);
+
+  Future<({DateTime sentAt, String sentTo})> _send(String path, String memberId, Uint8List png) => _api.post(
+        '$_b/members/$memberId/$path',
         body: FormData.fromMap({
           'file': MultipartFile.fromBytes(png, filename: 'meal-code.png', contentType: DioMediaType.parse('image/png')),
         }),

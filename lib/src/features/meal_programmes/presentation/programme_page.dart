@@ -57,10 +57,12 @@ class ProgrammePage extends ConsumerWidget {
                 if (p == null) return;
                 if (v == 'duplicate') await duplicateProgramme(context, ref, p);
                 if (v == 'qr' && context.mounted) context.go('/meal-programmes/${p.id}/qr-codes');
+                if (v == 'cards' && context.mounted) context.go('/meal-programmes/${p.id}/cards');
               },
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'duplicate', child: ListTile(leading: Icon(Icons.copy_all_outlined), title: Text('Duplicate'), dense: true)),
                 PopupMenuItem(value: 'qr', child: ListTile(leading: Icon(Icons.qr_code_2_rounded), title: Text('QR cards'), dense: true)),
+                PopupMenuItem(value: 'cards', child: ListTile(leading: Icon(Icons.credit_card_rounded), title: Text('Meal cards'), dense: true)),
               ],
             ),
         ],
@@ -712,6 +714,12 @@ class _MembersCardState extends ConsumerState<_MembersCard> {
                   onPressed: () => context.go('/meal-programmes/${p.id}/qr-codes'),
                   icon: const Icon(Icons.qr_code_2_rounded, size: 18),
                   label: const Text('QR cards'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('mp-meal-cards'),
+                  onPressed: () => context.go('/meal-programmes/${p.id}/cards'),
+                  icon: const Icon(Icons.credit_card_rounded, size: 18),
+                  label: const Text('Meal cards'),
                 ),
               ],
             ],

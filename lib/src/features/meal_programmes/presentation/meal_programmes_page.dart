@@ -188,11 +188,13 @@ class _InstitutionCard extends ConsumerWidget {
                           onSelected: (v) {
                             if (v == 'duplicate') duplicateProgramme(context, ref, p);
                             if (v == 'qr') context.go('/meal-programmes/${p.id}/qr-codes');
+                            if (v == 'cards') context.go('/meal-programmes/${p.id}/cards');
                             if (v == 'report') context.go('/meal-reports?programme=${p.id}');
                           },
                           itemBuilder: (_) => const [
                             PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
                             PopupMenuItem(value: 'qr', child: Text('QR cards')),
+                            PopupMenuItem(value: 'cards', child: Text('Meal cards')),
                             PopupMenuItem(value: 'report', child: Text('Who ate: meal report')),
                           ],
                         )
