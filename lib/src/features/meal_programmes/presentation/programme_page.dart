@@ -58,11 +58,13 @@ class ProgrammePage extends ConsumerWidget {
                 if (v == 'duplicate') await duplicateProgramme(context, ref, p);
                 if (v == 'qr' && context.mounted) context.go('/meal-programmes/${p.id}/qr-codes');
                 if (v == 'cards' && context.mounted) context.go('/meal-programmes/${p.id}/cards');
+                if (v == 'parents' && context.mounted) context.go('/meal-parents?programme=${p.id}');
               },
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'duplicate', child: ListTile(leading: Icon(Icons.copy_all_outlined), title: Text('Duplicate'), dense: true)),
                 PopupMenuItem(value: 'qr', child: ListTile(leading: Icon(Icons.qr_code_2_rounded), title: Text('QR cards'), dense: true)),
                 PopupMenuItem(value: 'cards', child: ListTile(leading: Icon(Icons.credit_card_rounded), title: Text('Meal cards'), dense: true)),
+                PopupMenuItem(value: 'parents', child: ListTile(leading: Icon(Icons.family_restroom_rounded), title: Text('Parents'), dense: true)),
               ],
             ),
         ],
@@ -650,7 +652,7 @@ class _MembersCardState extends ConsumerState<_MembersCard> {
   Future<void> _edit(MpMember? member) async {
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => _MemberDialog(programme: widget.programme, member: member),
+      builder: (_) => MemberDialog(programme: widget.programme, member: member),
     );
     if (saved == true) _refresh(ref, _id);
   }
@@ -867,16 +869,18 @@ class _MemberRow extends StatelessWidget {
   }
 }
 
-class _MemberDialog extends ConsumerStatefulWidget {
-  const _MemberDialog({required this.programme, this.member});
+/// Add or edit one member: name, class, number and parents. Used by the
+/// programme's member list and by the Parents page, so links change in one place.
+class MemberDialog extends ConsumerStatefulWidget {
+  const MemberDialog({super.key, required this.programme, this.member});
   final MpProgramme programme;
   final MpMember? member;
 
   @override
-  ConsumerState<_MemberDialog> createState() => _MemberDialogState();
+  ConsumerState<MemberDialog> createState() => _MemberDialogState();
 }
 
-class _MemberDialogState extends ConsumerState<_MemberDialog> {
+class _MemberDialogState extends ConsumerState<MemberDialog> {
   MpMember? get _m => widget.member;
   late final _name = TextEditingController(text: _m?.name ?? '');
   late final _group = TextEditingController(text: _m?.group ?? '');
@@ -888,6 +892,10 @@ class _MemberDialogState extends ConsumerState<_MemberDialog> {
   );
   bool _saving = false;
   String? _error;
+
+  /// Parents beyond the two the dialog shows (an upload can add up to four).
+  List<MpGuardian> get _extraGuardians =>
+      _m == null ? const [] : _m!.guardians.where((g) => !g.primary).skip(1).toList();
 
   /// Set when the server says this may be someone already on the list.
   String? _maybeDuplicate;
@@ -925,6 +933,8 @@ class _MemberDialogState extends ConsumerState<_MemberDialog> {
           if (confirmNotDuplicate) 'confirmNotDuplicate': true,
         });
       } else {
+        final second = _second.text.trim();
+        final wasSecond = _m!.guardians.where((g) => !g.primary).firstOrNull;
         await repo.updateMember(_m!.id, {
           'name': name,
           'group': group,
@@ -932,7 +942,15 @@ class _MemberDialogState extends ConsumerState<_MemberDialog> {
           'guardians': [
             if (_gPhone.text.trim().isNotEmpty)
               {'name': _gName.text.trim(), 'phone': _gPhone.text.trim(), 'primary': true},
-            if (_second.text.trim().isNotEmpty) {'phone': _second.text.trim()},
+            // The second parent keeps their name while their number is unchanged.
+            if (second.isNotEmpty)
+              {
+                'phone': second,
+                if (wasSecond != null && _samePhone(wasSecond.phone, second) && wasSecond.name.isNotEmpty)
+                  'name': wasSecond.name,
+              },
+            // The dialog shows two numbers; a third or fourth from an upload stays as it was.
+            for (final g in _extraGuardians) {'name': g.name, 'phone': g.phone},
           ],
         });
       }
@@ -1047,6 +1065,14 @@ class _MemberDialogState extends ConsumerState<_MemberDialog> {
                   keyboardType: TextInputType.phone,
                   decoration: const InputDecoration(labelText: 'Second phone (optional)'),
                 ),
+                if (_extraGuardians.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Also linked, kept as they are: '
+                    '${_extraGuardians.map((g) => g.name.isEmpty ? g.phone : '${g.name} ${g.phone}').join(', ')}',
+                    style: const TextStyle(fontSize: 13, color: AppColors.charcoal500),
+                  ),
+                ],
               ],
               if (_maybeDuplicate != null) ...[
                 const SizedBox(height: 14),
@@ -1216,4 +1242,14 @@ class _MemberBalance extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Two ways of writing one Ghana number ("024 111 2222", "+233241112222").
+bool _samePhone(String a, String b) {
+  String tail(String s) {
+    final d = s.replaceAll(RegExp(r'\D'), '');
+    return d.length > 9 ? d.substring(d.length - 9) : d;
+  }
+
+  return tail(a).isNotEmpty && tail(a) == tail(b);
 }

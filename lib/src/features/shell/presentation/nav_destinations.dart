@@ -210,6 +210,15 @@ const _mealPayments = NavDestination(
   selectedIcon: Icons.receipt_long_rounded,
   permission: 'meal_programmes.finance',
 );
+// Every parent and the children linked to their number. Read-only, so anyone
+// who can see the programmes can see it.
+const _mealParents = NavDestination(
+  label: 'Parents',
+  path: '/meal-parents',
+  icon: Icons.family_restroom_outlined,
+  selectedIcon: Icons.family_restroom_rounded,
+  permission: 'meal_programmes.view',
+);
 // Who ate and who did not: anyone who can see the programmes can read it.
 const _mealReports = NavDestination(
   label: 'Meal reports',
@@ -752,7 +761,7 @@ const navGroups = <NavGroup>[
   // Overview.
   NavGroup(
     label: 'Meal Programmes',
-    destinations: [_mealProgrammes, _mealServing, _mealReports, _mealPayments, _mealDashboard],
+    destinations: [_mealProgrammes, _mealParents, _mealServing, _mealReports, _mealPayments, _mealDashboard],
   ),
   NavGroup(
     label: 'Finance',
@@ -806,7 +815,7 @@ const kWhatsappInboxPaths = <String>{'/whatsapp'};
 
 /// Paths of the opt-in Meal programmes module (`meal_programmes` platform
 /// feature, OFF by default). Same gating as the WhatsApp inbox above.
-const kMealProgrammesPaths = <String>{'/meal-programmes', '/meal-serving', '/meal-reports', '/meal-payments', '/meal-dashboard', '/meal-check-in'};
+const kMealProgrammesPaths = <String>{'/meal-programmes', '/meal-parents', '/meal-serving', '/meal-reports', '/meal-payments', '/meal-dashboard', '/meal-check-in'};
 
 /// Paths of the opt-in Finance accounting module (`finance_accounting`
 /// platform feature, OFF by default). Hidden from the nav until the server says
