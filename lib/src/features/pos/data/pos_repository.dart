@@ -132,6 +132,14 @@ class PosRepository {
       final cache = _cache();
       if (!e.isNetworkError || cache == null) rethrow;
       var list = cache.products().map(_productFromCache).toList();
+      // Branch menus: the cache holds the whole catalogue, so drop what this
+      // branch's till does not sell, as the server does online.
+      final hidden = _hiddenCategoryIds(cache);
+      if (hidden.isNotEmpty) {
+        list = list
+            .where((p) => !hidden.contains(p.categoryId ?? p.category?.id))
+            .toList();
+      }
       if (search != null && search.isNotEmpty) {
         final q = search.toLowerCase();
         list = list
@@ -160,8 +168,25 @@ class PosRepository {
     } on ApiException catch (e) {
       final cache = _cache();
       if (!e.isNetworkError || cache == null) rethrow;
-      return cache.categories().map(Category.fromJson).toList();
+      // The API client carries the active branch only while multi-branch is on.
+      final branchId = _api.branchId;
+      return cache
+          .categories()
+          .map(Category.fromJson)
+          .where((c) => c.soldAtBranch(branchId))
+          .toList();
     }
+  }
+
+  /// Cached categories the active branch's till does not sell. Empty for a
+  /// single-location shop.
+  Set<String> _hiddenCategoryIds(CacheStore cache) {
+    final branchId = _api.branchId;
+    if (branchId == null) return const {};
+    return {
+      for (final c in cache.categories().map(Category.fromJson))
+        if (!c.soldAtBranch(branchId)) c.id,
+    };
   }
 
   Future<POSSession?> getCurrentSession() async {

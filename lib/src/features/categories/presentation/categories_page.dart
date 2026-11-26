@@ -6,7 +6,9 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/status_chip.dart';
+import '../../../models/branch.dart';
 import '../../../models/category.dart';
+import '../../branches/data/branches_repository.dart';
 import '../data/categories_repository.dart';
 
 class CategoriesPage extends ConsumerWidget {
@@ -185,7 +187,7 @@ class _CategoriesPager extends ConsumerWidget {
   }
 }
 
-class _CategoryTile extends StatelessWidget {
+class _CategoryTile extends ConsumerWidget {
   const _CategoryTile(
       {required this.category, required this.onEdit, required this.onDelete});
   final Category category;
@@ -193,7 +195,10 @@ class _CategoryTile extends StatelessWidget {
   final VoidCallback onDelete;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final soldAt = ref.watch(isMultiBranchActiveProvider)
+        ? categoryBranchSummary(category, ref.watch(activeBranchesProvider))
+        : null;
     final color = _parseColor(category.color) ?? AppColors.brand400;
     return Container(
       padding: const EdgeInsets.all(14),
@@ -228,6 +233,7 @@ class _CategoryTile extends StatelessWidget {
                       category.group,
                     if (category.productCount != null)
                       '${category.productCount} products',
+                    if (soldAt != null) soldAt,
                   ].join(' · '),
                   style: const TextStyle(
                       fontSize: 12, color: AppColors.charcoal500),
@@ -277,6 +283,8 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
       : widget.existing!.group!.trim();
   bool _addingNewGroup = false;
   final TextEditingController _newGroup = TextEditingController();
+  // Branches whose till sells this category; empty = every branch.
+  late final Set<String> _branchIds = {...?widget.existing?.branchIds};
   bool _submitting = false;
   String? _error;
 
@@ -308,20 +316,27 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
     });
     final repo = ref.read(categoriesRepositoryProvider);
     final group = _resolvedGroup();
+    // Only a shop with branches is offered the choice; anyone else sends
+    // nothing, so what is stored is left alone.
+    final branchIds = ref.read(isMultiBranchActiveProvider)
+        ? _branchIds.toList()
+        : null;
     try {
       if (widget.existing == null) {
         await repo.create(
             name: _name.text.trim(),
             description: _description.text.trim(),
             color: _color,
-            group: group.isEmpty ? null : group);
+            group: group.isEmpty ? null : group,
+            branchIds: branchIds);
       } else {
         await repo.update(widget.existing!.id,
             name: _name.text.trim(),
             description: _description.text.trim(),
             color: _color,
             // '' clears the group server-side.
-            group: group);
+            group: group,
+            branchIds: branchIds);
       }
       ref.invalidate(categoriesListProvider);
       if (mounted) Navigator.pop(context);
@@ -341,7 +356,9 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
         top: 20,
         bottom: MediaQuery.of(context).viewInsets.bottom + 20,
       ),
-      child: Column(
+      // Scrolls: with the branch choice the form is taller than a small phone.
+      child: SingleChildScrollView(
+          child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -409,6 +426,17 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
             }),
             onSelectNew: () => setState(() => _addingNewGroup = true),
           ),
+          if (ref.watch(isMultiBranchActiveProvider)) ...[
+            const SizedBox(height: 18),
+            _BranchPicker(
+              branches: ref.watch(activeBranchesProvider),
+              selected: _branchIds,
+              onAll: () => setState(_branchIds.clear),
+              onToggle: (id) => setState(() {
+                if (!_branchIds.remove(id)) _branchIds.add(id);
+              }),
+            ),
+          ],
           const SizedBox(height: 24),
           SizedBox(
             height: 50,
@@ -424,7 +452,67 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
             ),
           ),
         ],
-      ),
+      )),
+    );
+  }
+}
+
+/// "Main branch only", or null when the category is sold at every branch.
+String? categoryBranchSummary(Category category, List<Branch> branches) {
+  if (category.branchIds.isEmpty) return null;
+  final names = [
+    for (final b in branches)
+      if (category.branchIds.contains(b.id)) b.name,
+  ];
+  if (names.isEmpty) return 'Other branches only';
+  return '${names.join(', ')} only';
+}
+
+/// "Sold at" picker for the category editor: every branch, or the ones ticked.
+/// The till of a branch lists only the categories sold there.
+class _BranchPicker extends StatelessWidget {
+  const _BranchPicker({
+    required this.branches,
+    required this.selected,
+    required this.onAll,
+    required this.onToggle,
+  });
+
+  final List<Branch> branches;
+  final Set<String> selected;
+  final VoidCallback onAll;
+  final ValueChanged<String> onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Sold at', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 2),
+        const Text(
+          'The till of a branch shows only the categories sold there.',
+          style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('All branches'),
+              selected: selected.isEmpty,
+              onSelected: (_) => onAll(),
+            ),
+            for (final b in branches)
+              FilterChip(
+                label: Text(b.name),
+                selected: selected.contains(b.id),
+                onSelected: (_) => onToggle(b.id),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

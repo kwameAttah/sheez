@@ -38,6 +38,12 @@ class BranchSwitcher extends ConsumerWidget {
       ref.invalidate(topProductsProvider);
       ref.invalidate(salesListProvider);
       ref.invalidate(currentSessionProvider);
+      // Each branch's till has its own menu (categories limited to branches).
+      ref.invalidate(posGroupProvider);
+      ref.invalidate(posCategoryProvider);
+      ref.invalidate(posCategoriesProvider);
+      ref.invalidate(posCatalogProvider);
+      ref.invalidate(posProductsProvider);
       ref.invalidate(stockLevelsProvider);
       ScaffoldMessenger.of(context)
         ..clearSnackBars()

@@ -25,6 +25,7 @@ class CategoriesRepository {
     String? color,
     int? sortOrder,
     String? group,
+    List<String>? branchIds,
   }) =>
       _api.post<Category>(
         '/categories',
@@ -34,6 +35,7 @@ class CategoriesRepository {
           if (color != null) 'color': color,
           if (sortOrder != null) 'sortOrder': sortOrder,
           if (group != null) 'group': group,
+          if (branchIds != null && branchIds.isNotEmpty) 'branchIds': branchIds,
         },
         parse: (d) => Category.fromJson(d as Map<String, dynamic>),
       );
@@ -47,6 +49,9 @@ class CategoriesRepository {
     bool? isActive,
     // Pass '' to clear the group; the server trims empty -> null.
     String? group,
+    // The branches whose till sells it; an empty list means every branch.
+    // Leave null to keep what is stored.
+    List<String>? branchIds,
   }) =>
       _api.put<Category>(
         '/categories/$id',
@@ -57,6 +62,7 @@ class CategoriesRepository {
           if (sortOrder != null) 'sortOrder': sortOrder,
           if (isActive != null) 'isActive': isActive,
           if (group != null) 'group': group,
+          if (branchIds != null) 'branchIds': branchIds,
         },
         parse: (d) => Category.fromJson(d as Map<String, dynamic>),
       );
