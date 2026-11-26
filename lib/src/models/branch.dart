@@ -11,6 +11,7 @@ class Branch {
     this.address,
     this.phone,
     this.email,
+    this.kitchenDisplay = true,
   });
 
   final String id;
@@ -21,6 +22,11 @@ class Branch {
   final String? phone;
   final String? email;
 
+  /// Whether orders taken at this branch go to the Kitchen Display. Off for a
+  /// counter that sells straight over it (a pastry shop beside a restaurant).
+  /// Absent reads as on.
+  final bool kitchenDisplay;
+
   factory Branch.fromJson(Map<String, dynamic> json) => Branch(
         id: json['id'].toString(),
         name: (json['name'] ?? '').toString(),
@@ -29,6 +35,7 @@ class Branch {
         address: asStringOrNull(json['address']),
         phone: asStringOrNull(json['phone']),
         email: asStringOrNull(json['email']),
+        kitchenDisplay: asBool(json['kitchenDisplay'], true),
       );
 }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/feature_flags/feature_flags_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_card.dart';
@@ -275,6 +276,12 @@ class _BranchTile extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     _chip(branch.code, AppColors.cream200, AppColors.charcoal600),
+                    if (!branch.kitchenDisplay &&
+                        ref.watch(kitchenOrdersEnabledProvider)) ...[
+                      const SizedBox(width: 6),
+                      _chip('No kitchen', AppColors.cream200,
+                          AppColors.charcoal600),
+                    ],
                     if (!branch.isActive) ...[
                       const SizedBox(width: 6),
                       _chip('Inactive', const Color(0xFFF6D9D9), AppColors.danger),
@@ -340,6 +347,11 @@ void _openEditor(BuildContext context, WidgetRef ref, Branch? existing) {
   final codeCtrl = TextEditingController(text: existing?.code ?? '');
   final addressCtrl = TextEditingController(text: existing?.address ?? '');
   final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
+  // Only offered for a branch that exists, in a store that has a kitchen
+  // display at all.
+  final kitchenOffered =
+      existing != null && ref.read(kitchenOrdersEnabledProvider);
+  bool kitchenDisplay = existing?.kitchenDisplay ?? true;
   bool saving = false;
 
   showDialog<void>(
@@ -357,7 +369,13 @@ void _openEditor(BuildContext context, WidgetRef ref, Branch? existing) {
               await repo.update(existing.id,
                   name: name,
                   address: addressCtrl.text.trim(),
-                  phone: phoneCtrl.text.trim());
+                  phone: phoneCtrl.text.trim(),
+                  // Sent only when it changed, so an untouched branch keeps
+                  // no value (absent = on).
+                  kitchenDisplay:
+                      kitchenOffered && kitchenDisplay != existing.kitchenDisplay
+                          ? kitchenDisplay
+                          : null);
             } else {
               await repo.create(
                   name: name,
@@ -412,6 +430,19 @@ void _openEditor(BuildContext context, WidgetRef ref, Branch? existing) {
                   controller: phoneCtrl,
                   decoration: const InputDecoration(labelText: 'Phone'),
                 ),
+                if (kitchenOffered) ...[
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Send orders to the kitchen display'),
+                    subtitle: Text(kitchenDisplay
+                        ? 'Sales at this branch appear on the kitchen display.'
+                        : 'Sales at this branch are handed over at the '
+                            'counter and never reach the kitchen display.'),
+                    value: kitchenDisplay,
+                    onChanged: (v) => setState(() => kitchenDisplay = v),
+                  ),
+                ],
               ],
             ),
           ),

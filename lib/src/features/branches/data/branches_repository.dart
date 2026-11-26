@@ -69,6 +69,7 @@ class BranchesRepository {
     String? phone,
     String? email,
     bool? isActive,
+    bool? kitchenDisplay,
   }) =>
       _api.patch<Branch>(
         '/branches/$id',
@@ -78,6 +79,7 @@ class BranchesRepository {
           if (phone != null) 'phone': phone,
           if (email != null) 'email': email,
           if (isActive != null) 'isActive': isActive,
+          if (kitchenDisplay != null) 'kitchenDisplay': kitchenDisplay,
         },
         parse: (d) => Branch.fromJson(d as Map<String, dynamic>),
       );
