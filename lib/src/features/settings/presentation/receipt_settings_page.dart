@@ -18,6 +18,7 @@ import '../data/settings_repository.dart';
 // from the same receipt HTML the app prints (native keeps `PdfPreview`).
 import '../../pos/presentation/receipt_preview_stub.dart'
     if (dart.library.js_interop) '../../pos/presentation/receipt_preview_web.dart';
+import 'pos_branch_scope.dart';
 import 'settings_shell.dart';
 
 /// Sample sale used to render the live preview.
@@ -97,15 +98,22 @@ class ReceiptSettingsPage extends ConsumerWidget {
       body: AsyncValueView<StoreSettings>(
         value: settings,
         onRetry: () => ref.invalidate(storeSettingsProvider),
-        data: (s) => _ReceiptEditor(settings: s),
+        // A store with branches chooses who the layouts are for: every branch
+        // or the active one (pos_branch_scope.dart).
+        data: (s) => PosScopedSettings(
+          settings: s,
+          builder: (editing, scope) =>
+              _ReceiptEditor(settings: editing, scope: scope),
+        ),
       ),
     );
   }
 }
 
 class _ReceiptEditor extends ConsumerStatefulWidget {
-  const _ReceiptEditor({required this.settings});
+  const _ReceiptEditor({required this.settings, required this.scope});
   final StoreSettings settings;
+  final PosSettingsScope? scope;
 
   @override
   ConsumerState<_ReceiptEditor> createState() => _ReceiptEditorState();
@@ -120,15 +128,24 @@ class _ReceiptEditorState extends ConsumerState<_ReceiptEditor> {
 
   ReceiptConfig get _cfg => _templates.forCopy(_copy);
 
-  void _update(ReceiptConfig cfg) =>
-      setState(() => _templates = _templates.withCopy(_copy, cfg));
+  void _update(ReceiptConfig cfg) {
+    setState(() => _templates = _templates.withCopy(_copy, cfg));
+    // Unsaved: the branch choice will not switch away and lose it.
+    settingsUnsavedChanges.value = true;
+  }
+
+  @override
+  void dispose() {
+    settingsUnsavedChanges.value = false;
+    super.dispose();
+  }
 
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      await ref
-          .read(settingsRepositoryProvider)
-          .update({'receiptTemplates': _templates.toJson()});
+      await persistPosSettings(
+          ref, widget.scope, {'receiptTemplates': _templates.toJson()});
+      settingsUnsavedChanges.value = false;
       ref.invalidate(storeSettingsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -239,6 +256,10 @@ class _ReceiptEditorState extends ConsumerState<_ReceiptEditor> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (widget.scope != null) ...[
+          PosBranchScopeCard(scope: widget.scope),
+          const SizedBox(height: 16),
+        ],
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

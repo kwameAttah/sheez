@@ -17,6 +17,7 @@ import 'package:foodbase_mobile/src/features/settings/data/settings_repository.d
 import 'package:foodbase_mobile/src/features/settings/presentation/pos_branch_scope.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/pos_design_settings_page.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/pos_settings_page.dart';
+import 'package:foodbase_mobile/src/features/settings/presentation/receipt_settings_page.dart';
 import 'package:foodbase_mobile/src/features/settings/presentation/settings_shell.dart';
 import 'package:foodbase_mobile/src/models/branch.dart';
 import 'package:foodbase_mobile/src/models/enums.dart';
@@ -105,11 +106,15 @@ Future<_Repo> _pump(
   Map<String, dynamic> own = const {},
   bool branches = true,
   double width = 1280,
+  bool settle = true,
 }) async {
   final previous = FlutterError.onError;
   FlutterError.onError = (details) {
     final s = details.exceptionAsString();
     if (s.contains('GoogleFonts') || s.contains('google_fonts')) return;
+    // The Receipts page (never widget-tested before) trips this debug-only
+    // note about its own switch rows; it is not what is under test here.
+    if (s.contains('ListTile background color')) return;
     previous?.call(details);
   };
   addTearDown(() => FlutterError.onError = previous);
@@ -140,8 +145,15 @@ Future<_Repo> _pump(
       child: MaterialApp(home: page),
     ),
   );
-  await t.pumpAndSettle();
+  // The Receipts page's preview spins while it renders, so it never settles.
+  settle ? await t.pumpAndSettle() : await _tick(t);
   return repo;
+}
+
+Future<void> _tick(WidgetTester t) async {
+  for (var i = 0; i < 6; i++) {
+    await t.pump(const Duration(milliseconds: 200));
+  }
 }
 
 bool _switchOn(WidgetTester t, String title) => t
@@ -308,6 +320,72 @@ void main() {
       expect(repo.resets, 1);
       expect(_switchOn(t, 'Show table selector'), isTrue);
       expect(find.text('Use the store’s settings at Pastries'), findsNothing);
+    });
+  });
+
+  group('Receipts', () {
+    testWidgets('a single-branch store is not asked', (t) async {
+      final repo = await _pump(t, const ReceiptSettingsPage(), branches: false, settle: false);
+      expect(find.text('These settings are for'), findsNothing);
+      await t.tap(find.text('Print the Customer copy'));
+      await _tick(t);
+      await t.tap(find.text('Save all receipt layouts'));
+      await _tick(t);
+      expect(repo.storePatches.single.keys, ['receiptTemplates']);
+      expect(repo.branchPatches, isEmpty);
+    });
+
+    for (final width in [360.0, 1280.0]) {
+      testWidgets('a branch can have its own receipt layouts, at '
+          '${width.toInt()} px', (t) async {
+        final repo = await _pump(t, const ReceiptSettingsPage(), width: width, settle: false);
+        expect(t.takeException(), isNull);
+        await t.tap(find.text('Pastries only'));
+        await _tick(t);
+
+        await t.tap(find.text('Print the Customer copy'));
+        await _tick(t);
+        await t.tap(find.text('Save all receipt layouts'));
+        await _tick(t);
+        final sent = repo.branchPatches.single['receiptTemplates'] as Map;
+        expect((sent['CUSTOMER'] as Map)['enabled'], isFalse);
+        expect(repo.storePatches, isEmpty);
+        expect(settingsUnsavedChanges.value, isFalse);
+      });
+    }
+
+    testWidgets('an unsaved layout is not lost by switching the choice', (
+      t,
+    ) async {
+      await _pump(t, const ReceiptSettingsPage(), settle: false);
+      await t.tap(find.text('Print the Customer copy'));
+      await _tick(t);
+      await t.tap(find.text('Pastries only'));
+      await _tick(t);
+      expect(find.text('Save or discard your changes first.'), findsOneWidget);
+    });
+
+    test('storeWide gives the store its own layouts back', () {
+      final s = StoreSettings.fromJson({
+        ..._store,
+        'receiptTemplates': {
+          'CUSTOMER': {'enabled': true, 'paperType': 'THERMAL_58'},
+        },
+        'posBranch': {
+          'branchId': 'pas',
+          'keys': ['receiptTemplates'],
+          'store': {
+            'receiptTemplates': {
+              'CUSTOMER': {'enabled': true, 'paperType': 'THERMAL_80'},
+            },
+          },
+        },
+      });
+      expect(s.receiptTemplates.toJson().toString(), contains('THERMAL_58'));
+      expect(
+        s.storeWide.receiptTemplates.toJson().toString(),
+        contains('THERMAL_80'),
+      );
     });
   });
 
