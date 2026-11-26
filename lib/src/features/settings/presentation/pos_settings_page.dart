@@ -46,16 +46,17 @@ class _PosForm extends ConsumerStatefulWidget {
 }
 
 class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
-  late OrderType _defaultOrderType = widget.settings.posDefaultOrderType;
   late PaymentMethod _defaultPayment = widget.settings.posDefaultPayment;
   late String _soundName = widget.settings.posOnlineOrderSoundName;
   late OnlineOrderAlertStyle _alertStyle =
       widget.settings.posOnlineOrderAlertStyle;
 
+  // Not offered here, because this till has nothing for them to act on: a
+  // walk-in sale has no order-type picker, table selector or kitchen-notes
+  // box. (`posShowOrderType`, `posShowTableSelect`, `posShowKitchenNotes`,
+  // `posDefaultOrderType` are still stored and accepted by the server.) Put a
+  // switch back only together with the control it switches.
   late final Map<String, bool> _toggles = {
-    'posShowOrderType': widget.settings.posShowOrderType,
-    'posShowTableSelect': widget.settings.posShowTableSelect,
-    'posShowKitchenNotes': widget.settings.posShowKitchenNotes,
     'posShowCustomer': widget.settings.posShowCustomer,
     'posShowPaymentMethod': widget.settings.posShowPaymentMethod,
     'posShowSplitPayment': widget.settings.posShowSplitPayment,
@@ -79,7 +80,6 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
 
   @override
   Map<String, Object?> buildPatch() => {
-    'posDefaultOrderType': _defaultOrderType.wire,
     'posDefaultPayment': _defaultPayment.wire,
     'posOnlineOrderSoundName': _soundName,
     'posOnlineOrderAlertStyle': _alertStyle.wire,
@@ -87,8 +87,13 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
   };
 
   @override
-  Future<void> persist(Map<String, Object?> patch) =>
-      persistPosSettings(ref, widget.scope, patch);
+  Future<void> persist(Map<String, Object?> patch) => persistPosSettings(
+    ref,
+    widget.scope,
+    // For one branch, send only what was changed: a setting that was merely
+    // on the page must not be recorded as that branch's own.
+    widget.scope == PosSettingsScope.branch ? changedSince(patch) : patch,
+  );
 
   Widget _switch(String key, String title, {String? subtitle}) {
     return SettingsSwitch(
@@ -118,20 +123,9 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
         PosBranchScopeCard(scope: widget.scope),
         SettingsSection(
           title: 'Defaults',
-          description: 'What a new sale starts with. Cashiers can change both.',
+          description: 'What a new sale starts with. Cashiers can change it.',
           children: [
             const SizedBox(height: 8),
-            SettingsDropdown<OrderType>(
-              label: 'Default order type',
-              value: _defaultOrderType,
-              options: OrderType.values,
-              labelOf: (t) => t.label,
-              onChanged: (t) {
-                _defaultOrderType = t;
-                changed();
-              },
-            ),
-            const SizedBox(height: 16),
             SettingsDropdown<PaymentMethod>(
               label: 'Default payment',
               value: _defaultPayment,
@@ -163,9 +157,6 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
           title: 'On the selling screen',
           description: 'What the cashier sees while ringing up a sale.',
           children: [
-            _switch('posShowOrderType', 'Show order type on POS'),
-            _switch('posShowTableSelect', 'Show table selector'),
-            _switch('posShowKitchenNotes', 'Show kitchen notes'),
             _switch('posShowCustomer', 'Show customer field'),
             _switch('posShowPaymentMethod', 'Show payment method'),
             _switch('posShowSplitPayment', 'Allow split payments'),

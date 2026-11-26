@@ -582,6 +582,13 @@ mixin SettingsAreaFormState<T extends ConsumerStatefulWidget>
 
   bool get dirty => !_sameMap(buildPatch(), _baseline);
 
+  /// Only the entries of [patch] that differ from what was last saved.
+  Map<String, Object?> changedSince(Map<String, Object?> patch) => {
+    for (final e in patch.entries)
+      if (!_baseline.containsKey(e.key) || _baseline[e.key] != e.value)
+        e.key: e.value,
+  };
+
   /// Call after any edit (`setState` is included).
   void changed() {
     if (!mounted) return;

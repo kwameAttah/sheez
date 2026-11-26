@@ -34,7 +34,7 @@ const _store = <String, dynamic>{
   'id': 'store',
   'name': 'Sheez Cafeteria',
   'currencySymbol': 'GH₵',
-  'posShowTableSelect': true,
+  'posShowCustomer': true,
   'posShowKitchenNotes': true,
   'posDefaultOrderType': 'DINE_IN',
   'offlineModeEnabled': true,
@@ -181,25 +181,25 @@ void main() {
 
     test('the settings are the branch’s; storeWide takes its own back out', () {
       final s = StoreSettings.fromJson({
-        ..._atPastry({'posShowTableSelect': false, 'posItemStyle': 'TILES'}),
+        ..._atPastry({'posShowCustomer': false, 'posItemStyle': 'TILES'}),
         // The store never set an item style.
         'posBranch': {
           'branchId': 'pas',
-          'keys': ['posShowTableSelect', 'posItemStyle'],
-          'store': {'posShowTableSelect': true, 'posItemStyle': null},
+          'keys': ['posShowCustomer', 'posItemStyle'],
+          'store': {'posShowCustomer': true, 'posItemStyle': null},
         },
       });
-      expect(s.posShowTableSelect, isFalse);
+      expect(s.posShowCustomer, isFalse);
       expect(s.posDesign.itemStyle, PosItemStyle.tiles);
-      expect(s.posBranch!.keys, {'posShowTableSelect', 'posItemStyle'});
-      expect(s.storeWide.posShowTableSelect, isTrue);
+      expect(s.posBranch!.keys, {'posShowCustomer', 'posItemStyle'});
+      expect(s.storeWide.posShowCustomer, isTrue);
       expect(s.storeWide.posDesign.itemStyle, PosItemStyle.cards);
       expect(s.storeWide.posShowKitchenNotes, isTrue);
     });
 
     test('a branch with nothing of its own opens on All branches', () {
       final same = StoreSettings.fromJson(_atPastry({}));
-      final own = StoreSettings.fromJson(_atPastry({'posShowTableSelect': false}));
+      final own = StoreSettings.fromJson(_atPastry({'posShowCustomer': false}));
       expect(resolvePosSettingsScope(null, same), PosSettingsScope.store);
       expect(resolvePosSettingsScope(null, own), PosSettingsScope.branch);
       expect(
@@ -220,11 +220,11 @@ void main() {
       final repo = await _pump(t, const PosSettingsPage(), branches: false);
       expect(find.text('These settings are for'), findsNothing);
 
-      await t.tap(find.text('Show table selector'));
+      await t.tap(find.text('Show customer field'));
       await t.pumpAndSettle();
       await t.tap(find.text('Save changes'));
       await t.pumpAndSettle();
-      expect(repo.storePatches.single['posShowTableSelect'], isFalse);
+      expect(repo.storePatches.single['posShowCustomer'], isFalse);
       expect(repo.branchPatches, isEmpty);
     });
 
@@ -233,7 +233,7 @@ void main() {
         await _pump(
           t,
           const PosSettingsPage(),
-          own: {'posShowTableSelect': false},
+          own: {'posShowCustomer': false},
           width: width,
         );
         expect(t.takeException(), isNull);
@@ -249,11 +249,11 @@ void main() {
       final repo = await _pump(t, const PosSettingsPage());
       expect(find.text('Changes you save here apply at every branch.'), findsOneWidget);
 
-      await t.tap(find.text('Show table selector'));
+      await t.tap(find.text('Show customer field'));
       await t.pumpAndSettle();
       await t.tap(find.text('Save changes'));
       await t.pumpAndSettle();
-      expect(repo.storePatches.single['posShowTableSelect'], isFalse);
+      expect(repo.storePatches.single['posShowCustomer'], isFalse);
       expect(repo.branchPatches, isEmpty);
     });
 
@@ -265,11 +265,13 @@ void main() {
       await t.pumpAndSettle();
       expect(find.textContaining('apply at Pastries only'), findsOneWidget);
 
-      await t.tap(find.text('Show table selector'));
+      await t.tap(find.text('Show customer field'));
       await t.pumpAndSettle();
       await t.tap(find.text('Save changes'));
       await t.pumpAndSettle();
-      expect(repo.branchPatches.single['posShowTableSelect'], isFalse);
+      // Only the switch that was touched: nothing else on the page becomes
+      // one of the branch's own settings.
+      expect(repo.branchPatches.single, {'posShowCustomer': false});
       expect(repo.storePatches, isEmpty);
     });
 
@@ -277,15 +279,15 @@ void main() {
       await _pump(
         t,
         const PosSettingsPage(),
-        own: {'posShowTableSelect': false},
+        own: {'posShowCustomer': false},
       );
       // The branch has a setting of its own, so the page opens on the branch.
-      expect(_switchOn(t, 'Show table selector'), isFalse);
+      expect(_switchOn(t, 'Show customer field'), isFalse);
       expect(find.textContaining('its own 1 setting'), findsOneWidget);
 
       await t.tap(find.text('All branches'));
       await t.pumpAndSettle();
-      expect(_switchOn(t, 'Show table selector'), isTrue);
+      expect(_switchOn(t, 'Show customer field'), isTrue);
       expect(
         find.textContaining('except that Pastries keeps its own 1 setting'),
         findsOneWidget,
@@ -294,7 +296,7 @@ void main() {
 
     testWidgets('switching with unsaved changes is refused', (t) async {
       final repo = await _pump(t, const PosSettingsPage());
-      await t.tap(find.text('Show table selector'));
+      await t.tap(find.text('Show customer field'));
       await t.pumpAndSettle();
       await t.tap(find.text('Pastries only'));
       await t.pumpAndSettle();
@@ -309,7 +311,7 @@ void main() {
       final repo = await _pump(
         t,
         const PosSettingsPage(),
-        own: {'posShowTableSelect': false},
+        own: {'posShowCustomer': false},
       );
       await t.tap(find.text('Use the store’s settings at Pastries'));
       await t.pumpAndSettle();
@@ -318,7 +320,7 @@ void main() {
       await t.pumpAndSettle();
 
       expect(repo.resets, 1);
-      expect(_switchOn(t, 'Show table selector'), isTrue);
+      expect(_switchOn(t, 'Show customer field'), isTrue);
       expect(find.text('Use the store’s settings at Pastries'), findsNothing);
     });
   });
