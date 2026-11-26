@@ -94,6 +94,11 @@ class AppShell extends ConsumerWidget {
     // Keep the active-branch → x-branch-id header synced while signed in (also
     // triggers the branch list/config load that the switcher renders from).
     ref.watch(branchHeaderSyncProvider);
+    // A branch may have its own POS settings, so the settings are the active
+    // branch's: load them again whenever that branch changes.
+    ref.listen(branchHeaderSyncProvider, (prev, next) {
+      if (prev != next) ref.invalidate(storeSettingsProvider);
+    });
     // Same for the x-acting-tenant header (platform staff acting on another
     // tenant); also restores an unexpired support session on boot.
     ref.watch(actingTenantHeaderSyncProvider);

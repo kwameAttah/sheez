@@ -71,6 +71,9 @@ class _FakeRepo implements SettingsRepository {
   @override
   Future<StoreSettings> uploadLogo(String logo) async =>
       throw UnimplementedError();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _SignedIn extends AuthController {

@@ -112,6 +112,7 @@ class StoreSettings {
     this.storefrontOrderTypes = const {},
     this.passwordExpiryDays = 0,
     this.customDomainHost,
+    this.posBranch,
   });
 
   final String id;
@@ -264,6 +265,15 @@ class StoreSettings {
   /// so the admin's QR / share / copy links point at the tenant's branded host.
   final String? customDomainHost;
 
+  /// Set for a multi-branch store: these settings are the ACTIVE branch's, and
+  /// this says which POS settings the branch set for itself. Null for a
+  /// single-branch store.
+  final PosBranchSettings? posBranch;
+
+  /// The store's own settings, without the active branch's POS exceptions.
+  /// What Settings → POS edits under "All branches".
+  StoreSettings get storeWide => posBranch?.storeWide ?? this;
+
   factory StoreSettings.fromJson(Map<String, dynamic> json) => StoreSettings(
         id: (json['id'] ?? '').toString(),
         name: (json['name'] ?? 'goFoodBase').toString(),
@@ -333,6 +343,7 @@ class StoreSettings {
             _parseStorefrontOrderTypes(json['storefrontOrderTypes']),
         passwordExpiryDays: asInt(json['passwordExpiryDays']),
         customDomainHost: asStringOrNull(json['customDomainHost']),
+        posBranch: PosBranchSettings.fromSettingsJson(json),
       );
 
   /// Used by the receipt settings live preview to swap in the in-progress
@@ -404,7 +415,57 @@ class StoreSettings {
         storefrontOrderTypes: storefrontOrderTypes,
         passwordExpiryDays: passwordExpiryDays,
         customDomainHost: customDomainHost,
+        posBranch: posBranch,
       );
+}
+
+/// Which POS settings the active branch set for itself (Settings → POS, "this
+/// branch only"). A branch holds only what differs from the store; everything
+/// else follows the store. Mirrors `posBranch` from `GET /api/settings`
+/// (server `lib/branch-pos-settings.ts`).
+class PosBranchSettings {
+  const PosBranchSettings({
+    required this.branchId,
+    required this.keys,
+    required this.storeWide,
+  });
+
+  final String branchId;
+
+  /// The settings this branch set for itself.
+  final Set<String> keys;
+
+  /// The store's settings with this branch's exceptions taken back out.
+  final StoreSettings storeWide;
+
+  static PosBranchSettings? fromSettingsJson(Map<String, dynamic> json) {
+    final raw = json['posBranch'];
+    if (raw is! Map) return null;
+    final branchId = (raw['branchId'] ?? '').toString();
+    if (branchId.isEmpty) return null;
+    final keys = <String>{
+      if (raw['keys'] case final List<dynamic> ks)
+        for (final k in ks)
+          if (k is String) k,
+    };
+    final store = raw['store'] is Map ? raw['store'] as Map : const {};
+    // Put the store's value back for each exception; one the store never set
+    // (null) is removed, so it reads as its default.
+    final base = Map<String, dynamic>.of(json)..remove('posBranch');
+    for (final k in keys) {
+      final v = store[k];
+      if (v == null) {
+        base.remove(k);
+      } else {
+        base[k] = v;
+      }
+    }
+    return PosBranchSettings(
+      branchId: branchId,
+      keys: keys,
+      storeWide: StoreSettings.fromJson(base),
+    );
+  }
 }
 
 /// How the POS shows a new online order (Settings → POS → New-order alerts).

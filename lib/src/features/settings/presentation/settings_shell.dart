@@ -555,6 +555,11 @@ mixin SettingsAreaFormState<T extends ConsumerStatefulWidget>
   /// only once they differ from the saved look).
   void afterSave() {}
 
+  /// Sends the patch. Store-wide by default; the POS pages send it for one
+  /// branch when the shop chose "this branch only".
+  Future<void> persist(Map<String, Object?> patch) =>
+      ref.read(settingsRepositoryProvider).update(patch);
+
   late Map<String, Object?> _baseline;
   bool saving = false;
   bool justSaved = false;
@@ -590,7 +595,7 @@ mixin SettingsAreaFormState<T extends ConsumerStatefulWidget>
     final patch = buildPatch();
     setState(() => saving = true);
     try {
-      await ref.read(settingsRepositoryProvider).update(patch);
+      await persist(patch);
       afterSave();
       _baseline = buildPatch();
       settingsUnsavedChanges.value = false;

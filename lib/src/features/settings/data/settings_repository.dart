@@ -36,6 +36,22 @@ class SettingsRepository {
         parse: (d) => StoreSettings.fromJson(d as Map<String, dynamic>),
       );
 
+  /// Save POS settings for the ACTIVE branch only (a multi-branch store). The
+  /// store's own values are untouched; the branch keeps what differs.
+  Future<StoreSettings> updateBranchPos(Map<String, dynamic> patch) =>
+      _api.put<StoreSettings>(
+        '/settings/branch-pos',
+        body: patch,
+        parse: (d) => StoreSettings.fromJson(d as Map<String, dynamic>),
+      );
+
+  /// The active branch follows the store's POS settings again.
+  Future<StoreSettings> resetBranchPos() => _api.post<StoreSettings>(
+        '/settings/branch-pos/reset',
+        body: const <String, dynamic>{},
+        parse: (d) => StoreSettings.fromJson(d as Map<String, dynamic>),
+      );
+
   /// Upload a new store logo. [logo] is a data URL (or bare base64); the
   /// server stores the image in the media library and saves only its URL, so
   /// the logo also shows up on the Media page and counts toward the store's

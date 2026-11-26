@@ -7,6 +7,7 @@ import '../../../models/store_settings.dart';
 import 'alert_style_picker.dart';
 import 'customer_display_preview.dart';
 import 'customer_display_setup.dart';
+import 'pos_branch_scope.dart';
 import 'pos_design_settings_page.dart';
 import 'settings_fields.dart';
 import 'settings_shell.dart';
@@ -19,14 +20,25 @@ class PosSettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return SettingsAreaPage(
       title: 'POS',
-      builder: (s, discard) => _PosForm(settings: s, onDiscard: discard),
+      // A store with branches chooses who the change is for; the form then
+      // edits the store's own settings or the active branch's.
+      builder: (s, discard) => PosScopedSettings(
+        settings: s,
+        builder: (editing, scope) =>
+            _PosForm(settings: editing, scope: scope, onDiscard: discard),
+      ),
     );
   }
 }
 
 class _PosForm extends ConsumerStatefulWidget {
-  const _PosForm({required this.settings, required this.onDiscard});
+  const _PosForm({
+    required this.settings,
+    required this.scope,
+    required this.onDiscard,
+  });
   final StoreSettings settings;
+  final PosSettingsScope? scope;
   final VoidCallback onDiscard;
 
   @override
@@ -74,6 +86,10 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
     ..._toggles,
   };
 
+  @override
+  Future<void> persist(Map<String, Object?> patch) =>
+      persistPosSettings(ref, widget.scope, patch);
+
   Widget _switch(String key, String title, {String? subtitle}) {
     return SettingsSwitch(
       title: title,
@@ -99,6 +115,7 @@ class _PosFormState extends ConsumerState<_PosForm> with SettingsAreaFormState {
       onSave: save,
       onDiscard: widget.onDiscard,
       children: [
+        PosBranchScopeCard(scope: widget.scope),
         SettingsSection(
           title: 'Defaults',
           description: 'What a new sale starts with. Cashiers can change both.',

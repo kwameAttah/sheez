@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/pos_design.dart';
 import '../../../models/store_settings.dart';
+import 'pos_branch_scope.dart';
 import 'pos_design_section.dart';
 import 'settings_shell.dart';
 
@@ -27,14 +28,26 @@ class PosDesignSettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return SettingsAreaPage(
       title: 'POS design',
-      builder: (s, discard) => _PosDesignForm(settings: s, onDiscard: discard),
+      builder: (s, discard) => PosScopedSettings(
+        settings: s,
+        builder: (editing, scope) => _PosDesignForm(
+          settings: editing,
+          scope: scope,
+          onDiscard: discard,
+        ),
+      ),
     );
   }
 }
 
 class _PosDesignForm extends ConsumerStatefulWidget {
-  const _PosDesignForm({required this.settings, required this.onDiscard});
+  const _PosDesignForm({
+    required this.settings,
+    required this.scope,
+    required this.onDiscard,
+  });
   final StoreSettings settings;
+  final PosSettingsScope? scope;
   final VoidCallback onDiscard;
 
   @override
@@ -63,11 +76,17 @@ class _PosDesignFormState extends ConsumerState<_PosDesignForm>
   void afterSave() => _saved = _design;
 
   @override
+  Future<void> persist(Map<String, Object?> patch) =>
+      persistPosSettings(ref, widget.scope, patch);
+
+  @override
   Widget build(BuildContext context) {
     return SettingsSplitBody(
-      intro:
-          'How the selling screen looks on every till in this shop. Only the '
-          'look changes: prices, the cart and checkout stay the same.',
+      intro: widget.scope == PosSettingsScope.branch
+          ? 'How the selling screen looks on the tills of this branch. Only '
+              'the look changes: prices, the cart and checkout stay the same.'
+          : 'How the selling screen looks on every till in this shop. Only the '
+              'look changes: prices, the cart and checkout stay the same.',
       previewNote: 'Your own menu, drawn the way the till will draw it.',
       dirty: dirty,
       saving: saving,
@@ -75,6 +94,7 @@ class _PosDesignFormState extends ConsumerState<_PosDesignForm>
       onSave: save,
       onDiscard: widget.onDiscard,
       controls: [
+        PosBranchScopeCard(scope: widget.scope),
         SettingsSection(
           title: 'Look',
           children: [

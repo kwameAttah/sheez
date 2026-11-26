@@ -209,7 +209,9 @@ class _SettingsToggleState extends ConsumerState<_SettingsToggle> {
       case 'deliveryStatusSmsEnabled':
         return s.deliveryStatusSmsEnabled;
       case 'posShowSmsReceipt':
-        return s.posShowSmsReceipt;
+        // This switch saves store-wide, so show the store's value, not a
+        // branch's own (Settings → POS, "this branch only").
+        return s.storeWide.posShowSmsReceipt;
       default:
         return false;
     }

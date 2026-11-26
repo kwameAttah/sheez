@@ -66,6 +66,9 @@ class _Repo implements SettingsRepository {
   @override
   Future<StoreSettings> uploadLogo(String logo) async =>
       StoreSettings.fromJson(_s);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _SignedIn extends AuthController {
