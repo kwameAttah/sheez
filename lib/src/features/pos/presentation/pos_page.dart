@@ -656,8 +656,8 @@ class CartPanel extends ConsumerWidget {
                       final line = cart.lines[i];
                       return _CartLineTile(
                         line: line,
-                        onAdd: () => notifier.increment(line.product.id),
-                        onRemove: () => notifier.decrement(line.product.id),
+                        onAdd: () => notifier.increment(line.key),
+                        onRemove: () => notifier.decrement(line.key),
                       );
                     },
                   ),
@@ -772,6 +772,12 @@ class _CartLineTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
+        // A line with options or a note is taller: keep its buttons level with
+        // the dish's name rather than floating in the middle. A plain line is
+        // unchanged.
+        crossAxisAlignment: line.isPlain
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Column(
@@ -785,24 +791,67 @@ class _CartLineTile extends StatelessWidget {
                 // catalog price.
                 MoneyText(line.unitPrice,
                     size: 13, weight: FontWeight.w400, color: AppColors.charcoal500),
+                // What the customer chose and wrote online: the cashier packs
+                // from this screen once the order is on the register.
+                if (line.modifierNames.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  for (final name in line.modifierNames)
+                    Text(
+                      '+ $name',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: AppColors.charcoal500,
+                      ),
+                    ),
+                ],
+                if (line.note != null) ...[
+                  const SizedBox(height: 3),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.sticky_note_2_outlined,
+                          size: 14, color: AppColors.warning),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          line.note!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            height: 1.35,
+                            color: AppColors.charcoal700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
-          _StepperButton(icon: Icons.remove_rounded, onTap: onRemove),
-          SizedBox(
-            width: 32,
-            child: Text('${line.quantity}',
-                textAlign: TextAlign.center,
-                style: AppTypography.mono(size: 15, weight: FontWeight.w700)),
-          ),
-          _StepperButton(icon: Icons.add_rounded, onTap: onAdd),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 70,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: MoneyText(line.lineTotal, size: 14),
-            ),
+          // One group, centred within itself, so the total stays level with
+          // the buttons on a tall line too.
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _StepperButton(icon: Icons.remove_rounded, onTap: onRemove),
+              SizedBox(
+                width: 32,
+                child: Text('${line.quantity}',
+                    textAlign: TextAlign.center,
+                    style:
+                        AppTypography.mono(size: 15, weight: FontWeight.w700)),
+              ),
+              _StepperButton(icon: Icons.add_rounded, onTap: onAdd),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 70,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: MoneyText(line.lineTotal, size: 14),
+                ),
+              ),
+            ],
           ),
         ],
       ),

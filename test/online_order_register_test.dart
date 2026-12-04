@@ -91,7 +91,7 @@ void main() {
       expect(c.state.lines.single.product.trackStock, isFalse);
     });
 
-    test('repeat lines of one product merge into a single cart line', () {
+    test('repeat lines of one product stay one cart line per order line', () {
       final o = order(items: [
         {
           'id': 'i1',
@@ -112,9 +112,10 @@ void main() {
       ], subtotal: 120);
       final c = controllerWith(o, [product('p1', 40)]);
 
-      expect(c.state.lines.length, 1);
-      expect(c.state.lines.single.quantity, 3);
+      expect(c.state.lines.length, 2);
+      expect([for (final l in c.state.lines) l.quantity], [1, 2]);
       expect(c.state.subtotal, 120);
+      expect(c.state.activeTab.isEditedFromOnlineOrder, isFalse);
     });
 
     test('takes over an empty register instead of leaving a stray tab', () {
@@ -131,7 +132,7 @@ void main() {
       final c = container.read(cartControllerProvider.notifier);
 
       c.openOnlineOrder(o, [product('p1', 40)]);
-      c.increment('p1');
+      c.increment(c.state.lines.single.key);
       c.openOnlineOrder(o, [product('p1', 40)]);
 
       expect(c.state.tabs.where((t) => t.isOnlineOrder).length, 1);
@@ -187,7 +188,7 @@ void main() {
 
       // Cashier strips the order down to a ₵40 line at quantity… nothing else,
       // then removes it and adds a ₵5 item instead.
-      c.remove('p1');
+      c.remove(c.state.lines.single.key);
       c.add(product('p2', 5));
       final totals = OnlineOrderTotals.of(c.state.activeTab);
 
@@ -199,9 +200,10 @@ void main() {
     test('an edit back to the original line-up is not an edit', () {
       final c = controllerWith(order(), [product('p1', 40)]);
 
-      c.increment('p1');
+      final key = c.state.lines.single.key;
+      c.increment(key);
       expect(c.state.activeTab.isEditedFromOnlineOrder, isTrue);
-      c.decrement('p1');
+      c.decrement(key);
 
       expect(c.state.activeTab.isEditedFromOnlineOrder, isFalse);
     });
@@ -242,7 +244,7 @@ void main() {
       final o = order(paymentStatus: 'COMPLETED', amountPaid: 40);
       final c = controllerWith(o, [product('p1', 40), product('p2', 8)]);
 
-      c.remove('p1');
+      c.remove(c.state.lines.single.key);
       c.add(product('p2', 8));
       final totals = OnlineOrderTotals.of(c.state.activeTab);
 
@@ -278,12 +280,144 @@ void main() {
     });
   });
 
+  group('options and notes the customer chose', () {
+    // Jollof ₵50 plain, and Jollof with Extra chicken (+₵15) and a note.
+    Map<String, dynamic> plainJollof() => {
+          'id': 'i1',
+          'productId': 'p1',
+          'productName': 'Jollof',
+          'quantity': 1,
+          'unitPrice': 50,
+          'total': 50,
+        };
+    Map<String, dynamic> jollofWithChicken() => {
+          'id': 'i2',
+          'productId': 'p1',
+          'productName': 'Jollof',
+          'quantity': 1,
+          'unitPrice': 65,
+          'total': 65,
+          'notes': '  No pepper  ',
+          'modifiers': [
+            {
+              'groupName': 'Extras',
+              'modifierName': 'Extra chicken',
+              'priceAdjustment': 15,
+            },
+          ],
+        };
+    DeliveryOrder twoJollofs() =>
+        order(items: [plainJollof(), jollofWithChicken()], subtotal: 115);
+    final jollof = product('p1', 50, name: 'Jollof');
+
+    test('the same dish twice stays two lines, each as the customer ordered it',
+        () {
+      final c = controllerWith(twoJollofs(), [jollof]);
+      final lines = c.state.lines;
+
+      expect(lines.length, 2);
+      expect(lines[0].unitPrice, 50);
+      expect(lines[0].modifierNames, isEmpty);
+      expect(lines[0].note, isNull);
+      expect(lines[0].isPlain, isTrue);
+      expect(lines[1].unitPrice, 65);
+      expect(lines[1].modifierNames, ['Extra chicken']);
+      expect(lines[1].note, 'No pepper', reason: 'trimmed for display');
+      expect(lines[1].isPlain, isFalse);
+      // The lines now add up to what the order says (merged, they read ₵100).
+      expect(c.state.subtotal, 115);
+      expect(c.state.activeTab.isEditedFromOnlineOrder, isFalse);
+      expect(c.state.activeTab.settleItems, isNull,
+          reason: 'untouched: settled verbatim');
+    });
+
+    test('+ on the plate with options grows that plate only', () {
+      final c = controllerWith(twoJollofs(), [jollof]);
+
+      c.increment(c.state.lines[1].key);
+
+      expect([for (final l in c.state.lines) l.quantity], [1, 2]);
+      expect(c.state.lines[1].modifierNames, ['Extra chicken']);
+      final totals = OnlineOrderTotals.of(c.state.activeTab);
+      expect(totals.isEdited, isTrue);
+      expect(totals.subtotal, 50 + 2 * 65);
+    });
+
+    test('one more from the grid joins the plain plate at its quoted price', () {
+      final c = controllerWith(twoJollofs(), [jollof]);
+
+      // The menu price has moved to ₵55 since the customer ordered.
+      c.add(product('p1', 55, name: 'Jollof'));
+
+      expect(c.state.lines.length, 2);
+      expect([for (final l in c.state.lines) l.quantity], [2, 1]);
+      expect(c.state.subtotal, 2 * 50 + 65);
+    });
+
+    test('with no plain plate, one more from the grid is a new plain line', () {
+      final c = controllerWith(
+          order(items: [jollofWithChicken()], subtotal: 65), [jollof]);
+
+      c.add(product('p1', 55, name: 'Jollof'));
+
+      expect(c.state.lines.length, 2);
+      final added = c.state.lines[1];
+      expect(added.orderItemId, isNull);
+      expect(added.unitPrice, 55, reason: 'added at the counter: today’s price');
+      expect(added.isPlain, isTrue);
+      expect(c.state.lines[0].quantity, 1,
+          reason: 'the customer’s plate with options is left alone');
+    });
+
+    test('removing one plate leaves the other', () {
+      final c = controllerWith(twoJollofs(), [jollof]);
+
+      c.decrement(c.state.lines[0].key);
+
+      expect(c.state.lines.single.modifierNames, ['Extra chicken']);
+      expect(c.state.subtotal, 65);
+    });
+
+    test('the settle call names each order line, so the server keeps its options',
+        () {
+      final c =
+          controllerWith(twoJollofs(), [jollof, product('p2', 8, name: 'Coke')]);
+
+      c.increment(c.state.lines[1].key);
+      c.add(product('p2', 8, name: 'Coke'));
+
+      expect(
+        [for (final i in c.state.activeTab.settleItems!) i.toJson()],
+        [
+          {'orderItemId': 'i1', 'productId': 'p1', 'quantity': 1},
+          {'orderItemId': 'i2', 'productId': 'p1', 'quantity': 2},
+          {'productId': 'p2', 'quantity': 1},
+        ],
+      );
+    });
+
+    test('a walk-in sale is keyed by product, as it always was', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final c = container.read(cartControllerProvider.notifier);
+
+      c.add(product('p2', 8));
+      c.add(product('p2', 8));
+      c.increment('p2');
+      c.decrement('p2');
+
+      expect(c.state.lines.single.key, 'p2');
+      expect(c.state.lines.single.quantity, 2);
+      expect(c.state.activeTab.settleItems, isNull);
+    });
+  });
+
   group('resetting an edit', () {
     test('restores exactly the customer’s order', () {
       final c = controllerWith(order(), [product('p1', 40), product('p2', 8)]);
 
       c.add(product('p2', 8));
-      c.increment('p1');
+      c.increment(c.state.lines.first.key);
       c.resetOnlineOrder([product('p1', 40), product('p2', 8)]);
 
       expect(c.state.activeTab.isEditedFromOnlineOrder, isFalse);

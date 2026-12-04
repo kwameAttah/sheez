@@ -464,13 +464,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     Future<Sale> charge({required bool closeUnfinishedKitchen}) =>
         ref.read(onlineOrdersRepositoryProvider).settle(
               order.id,
-              items: tab.isEditedFromOnlineOrder
-                  ? [
-                      for (final l in tab.lines)
-                        SettleItemInput(
-                            productId: l.product.id, quantity: l.quantity)
-                    ]
-                  : null,
+              items: tab.settleItems,
               payments: payments,
               paymentMethod: single ? _method : null,
               // Cash carries the TENDER (the server derives change from it);

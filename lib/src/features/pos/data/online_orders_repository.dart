@@ -18,11 +18,21 @@ export '../application/online_order_alert_controller.dart'
 /// One line of a cashier-edited online order. Quantity only — the server owns
 /// pricing (see [OnlineOrdersRepository.settle]).
 class SettleItemInput {
-  const SettleItemInput({required this.productId, required this.quantity});
+  const SettleItemInput({
+    required this.productId,
+    required this.quantity,
+    this.orderItemId,
+  });
   final String productId;
   final int quantity;
 
+  /// The order line this register line came from (null when added at the
+  /// counter). The server prices it from that line and keeps its options and
+  /// note, so the same dish twice with different options stays two lines.
+  final String? orderItemId;
+
   Map<String, dynamic> toJson() => {
+        if (orderItemId != null) 'orderItemId': orderItemId,
         'productId': productId,
         'quantity': quantity,
       };

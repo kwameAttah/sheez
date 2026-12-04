@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/delivery.dart';
 import '../../../models/product.dart';
+import '../data/online_orders_repository.dart' show SettleItemInput;
 
 /// A line in the POS cart. (Modifier selection is added with the modifiers
 /// feature in Phase 2; the data model already supports it.)
@@ -10,9 +11,32 @@ class CartLine {
     required this.product,
     required this.quantity,
     this.quotedUnitPrice,
+    this.orderItemId,
+    this.modifierNames = const [],
+    this.note,
   });
   final Product product;
   final int quantity;
+
+  /// The online order line this cart line came from; null for a line added at
+  /// the counter. Sent back when settling an edited order, so the server prices
+  /// the line from THAT order line and keeps its options and note.
+  final String? orderItemId;
+
+  /// The options the customer chose online ("Extra chicken"), in their order.
+  /// Their price is already inside [quotedUnitPrice].
+  final List<String> modifierNames;
+
+  /// What the customer wrote for this item ("no pepper"), if anything.
+  final String? note;
+
+  /// Identifies the line in the cart. A counter line is keyed by its product, as
+  /// it always was; an online order line by the order line, because the same
+  /// dish can be ordered twice with different options and must stay two lines.
+  String get key => orderItemId != null ? 'order-line:$orderItemId' : product.id;
+
+  /// No options and no note: one more from the product grid can join it.
+  bool get isPlain => modifierNames.isEmpty && (note?.trim() ?? '').isEmpty;
 
   /// Per-unit price the customer was QUOTED when they placed this line online
   /// (already includes modifier adjustments). Null for walk-in lines, which
@@ -30,6 +54,9 @@ class CartLine {
         product: product,
         quantity: quantity ?? this.quantity,
         quotedUnitPrice: quotedUnitPrice,
+        orderItemId: orderItemId,
+        modifierNames: modifierNames,
+        note: note,
       );
 }
 
@@ -55,30 +82,37 @@ class PosTab {
   int get itemCount => lines.fold(0, (sum, l) => sum + l.quantity);
   bool get isOnlineOrder => onlineOrder != null;
 
-  /// Quantity per product currently in the cart (the shape the settle endpoint
-  /// takes, and what an edit is measured against).
-  Map<String, int> get quantitiesByProduct {
-    final out = <String, int>{};
-    for (final l in lines) {
-      out[l.product.id] = (out[l.product.id] ?? 0) + l.quantity;
-    }
-    return out;
-  }
-
   /// True when the cashier has changed what the customer ordered. Drives whether
   /// the settle call sends an item list at all: an untouched order is settled
   /// verbatim from its own stored snapshots (unchanged behaviour, exact totals).
+  ///
+  /// Measured per ORDER line: every line the customer ordered is still there at
+  /// its quantity, and nothing was added at the counter.
   bool get isEditedFromOnlineOrder {
     final order = onlineOrder;
     if (order == null) return false;
-    final ordered = onlineOrderQuantities(order);
-    final current = quantitiesByProduct;
-    if (ordered.length != current.length) return true;
-    for (final entry in ordered.entries) {
-      if (current[entry.key] != entry.value) return true;
+    final ordered = onlineOrderLineQuantities(order);
+    if (lines.length != ordered.length) return true;
+    for (final l in lines) {
+      final id = l.orderItemId;
+      if (id == null || ordered[id] != l.quantity) return true;
     }
     return false;
   }
+
+  /// The line-up the settle call sends: null for an untouched order, which the
+  /// server settles verbatim from its own snapshots; otherwise one entry per
+  /// line, naming the order line it came from (quantities only, never a price).
+  List<SettleItemInput>? get settleItems => isEditedFromOnlineOrder
+      ? [
+          for (final l in lines)
+            SettleItemInput(
+              productId: l.product.id,
+              quantity: l.quantity,
+              orderItemId: l.orderItemId,
+            ),
+        ]
+      : null;
 
   PosTab copyWith({String? label, List<CartLine>? lines}) => PosTab(
         id: id,
@@ -88,18 +122,18 @@ class PosTab {
       );
 }
 
-/// Ordered quantity per product, summing repeat lines of the same product (an
-/// order can carry the same dish twice with different modifiers). Rounded to
-/// whole units — the register sells in whole units.
-Map<String, int> onlineOrderQuantities(DeliveryOrder order) {
-  final out = <String, int>{};
-  for (final item in order.items) {
-    final id = item.productId;
-    if (id == null || id.isEmpty) continue;
-    out[id] = (out[id] ?? 0) + item.quantity.round();
-  }
-  return out;
-}
+/// The order lines the register can serve: catalog lines (a gift package has no
+/// product) with a whole quantity above zero, the register selling whole units.
+Iterable<DeliveryOrderItem> registerOrderLines(DeliveryOrder order) =>
+    order.items.where((item) =>
+        (item.productId ?? '').isNotEmpty && item.quantity.round() > 0);
+
+/// Ordered quantity per ORDER line (not per product: the same dish can be on
+/// the order twice with different options). Rounded to whole units.
+Map<String, int> onlineOrderLineQuantities(DeliveryOrder order) => {
+      for (final item in registerOrderLines(order))
+        item.id: item.quantity.round(),
+    };
 
 /// Money for a tab that came from an online order.
 ///
@@ -241,9 +275,14 @@ class CartController extends Notifier<CartState> {
     );
   }
 
+  /// One more of [product] from the grid. It joins a PLAIN line of that product
+  /// (on an online order, that keeps the price the customer was quoted), never
+  /// one the customer chose options for or wrote a note on: those are their
+  /// plate, not "one more".
   void add(Product product) {
     _updateActive((lines) {
-      final idx = lines.indexWhere((l) => l.product.id == product.id);
+      final idx =
+          lines.indexWhere((l) => l.product.id == product.id && l.isPlain);
       if (idx >= 0) {
         final copy = [...lines];
         copy[idx] = copy[idx].copyWith(quantity: copy[idx].quantity + 1);
@@ -253,9 +292,10 @@ class CartController extends Notifier<CartState> {
     });
   }
 
-  void increment(String productId) {
+  /// [key] is [CartLine.key]: the product id for a counter line.
+  void increment(String key) {
     _updateActive((lines) {
-      final idx = lines.indexWhere((l) => l.product.id == productId);
+      final idx = lines.indexWhere((l) => l.key == key);
       if (idx < 0) return lines;
       final copy = [...lines];
       copy[idx] = copy[idx].copyWith(quantity: copy[idx].quantity + 1);
@@ -263,20 +303,20 @@ class CartController extends Notifier<CartState> {
     });
   }
 
-  void decrement(String productId) {
+  void decrement(String key) {
     _updateActive((lines) {
-      final idx = lines.indexWhere((l) => l.product.id == productId);
+      final idx = lines.indexWhere((l) => l.key == key);
       if (idx < 0) return lines;
       final next = lines[idx].quantity - 1;
-      if (next <= 0) return lines.where((l) => l.product.id != productId).toList();
+      if (next <= 0) return lines.where((l) => l.key != key).toList();
       final copy = [...lines];
       copy[idx] = copy[idx].copyWith(quantity: next);
       return copy;
     });
   }
 
-  void remove(String productId) {
-    _updateActive((lines) => lines.where((l) => l.product.id != productId).toList());
+  void remove(String key) {
+    _updateActive((lines) => lines.where((l) => l.key != key).toList());
   }
 
   void clear() => _updateActive((_) => const []);
@@ -360,9 +400,10 @@ class CartController extends Notifier<CartState> {
   /// Cart lines for an online order, resolved against the live catalog so the
   /// cashier gets real products (stock, category, image) to work with.
   ///
-  /// Repeat lines of the same product are merged — the cart is keyed by product,
-  /// and so is the settle payload — taking the first line's quoted price, which
-  /// is the same one the server picks when it re-prices.
+  /// ONE cart line per order line, never merged: the same dish ordered twice
+  /// with different options is two plates, each with its own options, note and
+  /// quoted price. The settle payload names each line's order line, so the
+  /// server prices it the same way.
   ///
   /// A product that has since been deleted or deactivated is stood up from the
   /// order's own snapshot rather than dropped: the cashier can still settle the
@@ -370,26 +411,19 @@ class CartController extends Notifier<CartState> {
   /// paid for would be worse than showing one that no longer sells.
   List<CartLine> _linesFor(DeliveryOrder order, List<Product> catalog) {
     final byId = {for (final p in catalog) p.id: p};
-    final lines = <CartLine>[];
-    final indexByProduct = <String, int>{};
-    for (final item in order.items) {
-      final productId = item.productId;
-      if (productId == null || productId.isEmpty) continue;
-      final quantity = item.quantity.round();
-      if (quantity <= 0) continue;
-      final at = indexByProduct[productId];
-      if (at != null) {
-        lines[at] = lines[at].copyWith(quantity: lines[at].quantity + quantity);
-        continue;
-      }
-      indexByProduct[productId] = lines.length;
-      lines.add(CartLine(
-        product: byId[productId] ?? _snapshotProduct(productId, item),
-        quantity: quantity,
-        quotedUnitPrice: item.unitPrice,
-      ));
-    }
-    return lines;
+    String? note(String? n) => (n?.trim().isEmpty ?? true) ? null : n!.trim();
+    return [
+      for (final item in registerOrderLines(order))
+        CartLine(
+          product: byId[item.productId] ??
+              _snapshotProduct(item.productId!, item),
+          quantity: item.quantity.round(),
+          quotedUnitPrice: item.unitPrice,
+          orderItemId: item.id,
+          modifierNames: item.modifierNames,
+          note: note(item.notes),
+        ),
+    ];
   }
 
   Product _snapshotProduct(String productId, DeliveryOrderItem item) => Product(
