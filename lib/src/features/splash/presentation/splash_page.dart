@@ -58,7 +58,7 @@ class _SplashPageState extends ConsumerState<SplashPage> {
                 children: [
                   Image.asset(
                     'assets/sheez-logo.png',
-                    width: 240,
+                    width: 170,
                     fit: BoxFit.contain,
                   ),
                   const SizedBox(height: 18),

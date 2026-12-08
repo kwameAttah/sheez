@@ -74,9 +74,10 @@
     }
     #fb-splash-spin {
       width: 34px; height: 34px; border-radius: 50%;
-      border: 3px solid #e5e7eb; border-top-color: #e67e3a;
+      border: 3px solid #e5e7eb; border-top-color: #3fa35c;
       animation: fb-spin .9s linear infinite;
     }
+    #fb-splash-logo { width: 112px; height: 112px; object-fit: contain; margin-bottom: 4px; }
     #fb-splash-label { font-size: 15px; color: #374151; font-weight: 600; }
     #fb-splash-sub { font-size: 12.5px; color: #9ca3af; }
     @keyframes fb-spin { to { transform: rotate(360deg); } }
@@ -86,7 +87,7 @@
        the first-frame handler. */
     #fb-splash-bar { width: min(220px, 60vw); height: 3px; border-radius: 2px; background: #f3f4f6; overflow: hidden; }
     #fb-splash-fill {
-      height: 100%; width: 0; border-radius: 2px; background: #e67e3a;
+      height: 100%; width: 0; border-radius: 2px; background: #3fa35c;
       animation: fb-fill 28s cubic-bezier(0.08, 0.72, 0.28, 1) forwards;
       transition: width .25s ease;
     }
@@ -96,6 +97,7 @@
 </head>
 <body>
   <div id="fb-splash" role="status" aria-live="polite">
+    <img id="fb-splash-logo" src="icons/Icon-192.png" alt="" width="112" height="112">
     <div id="fb-splash-spin" aria-hidden="true"></div>
     <div id="fb-splash-label">Sheez</div>
     <div id="fb-splash-bar"><div id="fb-splash-fill"></div></div>

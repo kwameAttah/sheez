@@ -23,7 +23,7 @@ import { smsConfigService } from './sms-config.service.js';
  *      restores the pending balance so the next sweep retries it.
  *
  * All amounts are pesewas (integer). The balance/ledger live natively under
- * `tenants/{id}/...` in the Foodbase Firestore.
+ * `tenants/{id}/...` in the Sheez Firestore.
  */
 
 export type PayoutStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'REVERSED';

@@ -56,7 +56,7 @@ Map<String, dynamic> _journalJson(String id, String status, String source) => {
       ],
       'totalCents': 123456789,
       'createdById': 'system',
-      'createdByName': 'FoodBase (automatic)',
+      'createdByName': 'Sheez (automatic)',
       'createdAt': '2026-11-03T10:00:00Z',
       'meta': {'countedCashCents': 99000, 'expectedCashCents': 100000, 'differenceCents': -1000, 'posExpectedCashCents': 95000},
     };

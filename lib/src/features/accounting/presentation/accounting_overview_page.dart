@@ -116,7 +116,7 @@ class _SetupCardState extends ConsumerState<_SetupCard> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'FoodBase will create a standard restaurant chart of accounts and, from the '
+                'Sheez will create a standard restaurant chart of accounts and, from the '
                 'start date you choose, post every sale, void, till close and expense into it '
                 'automatically. Nothing before the start date is touched. You can add opening '
                 'balances afterwards with a manual journal.',

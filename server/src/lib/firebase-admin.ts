@@ -1,7 +1,7 @@
 /**
  * Firebase Admin SDK — connects to the asetena-ride project, named
  * database "rides". This is where sheez-firebase stores restaurant
- * settlement + earnings + payouts documents, so foodBase/server reads/writes
+ * settlement + earnings + payouts documents, so Sheez/server reads/writes
  * the SAME records the Asetena checkout flow and Cloud Functions see.
  *
  * Configured via env:

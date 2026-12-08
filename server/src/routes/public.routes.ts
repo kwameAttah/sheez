@@ -909,7 +909,7 @@ router.post(
     }
 
     const result = await paystackService.initializeTransaction({
-      email: input.email || `order-${order.orderNumber}@foodbase.app`,
+      email: input.email || `order-${order.orderNumber}@sheez-app.web.app`,
       amount: chargedAmount,
       reference,
       callbackUrl,

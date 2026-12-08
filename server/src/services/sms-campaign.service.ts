@@ -415,7 +415,7 @@ async function computeCampaignCost(input: {
   const { totalParts, totalCost, minParts, maxParts } = priceAudience(
     recipients,
     input.message,
-    store.name || 'Foodbase',
+    store.name || 'Sheez',
     costPerSms,
     footerEnabled,
     config.provider,
@@ -899,7 +899,7 @@ export const smsCampaignService = {
       (config as { smsOptOutFooterEnabled?: boolean }).smsOptOutFooterEnabled !== false;
 
     const store = await settingsService.get();
-    const storeName = store.name || 'Foodbase';
+    const storeName = store.name || 'Sheez';
     const couponCode = campaign.coupon?.code || undefined;
 
     // Swap every link (the {{order_url}} tag + any literal URL) for a tracked

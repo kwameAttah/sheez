@@ -197,7 +197,7 @@ class _BrandBar extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Image.asset('assets/sheez-logo.png',
-                    height: 28, fit: BoxFit.contain),
+                    height: 52, fit: BoxFit.contain),
                 TextButton(
                   onPressed: () => context.go('/login'),
                   child: const Text('Sign in',

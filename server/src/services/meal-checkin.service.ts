@@ -39,7 +39,7 @@ import { isWithinQuietHours, warmupDailyCap, whatsappSentToday } from '../lib/wh
  * its own matching and tells us only "user 42 was recognised".
  *
  * The BIO_SCANNER method is the exception, decided by the owner on 2026-11-16
- * with the school's and parents' consent on file: the Foodbase scanner app
+ * with the school's and parents' consent on file: the Sheez scanner app
  * enrolls a face on a phone and keeps its TEMPLATES (lists of numbers from the
  * app's face model, not pictures) here, so any phone signed in to the store can
  * recognise the person, also with no connection. They live in their own

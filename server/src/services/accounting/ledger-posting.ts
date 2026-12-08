@@ -131,7 +131,7 @@ export interface Actor {
   name: string;
 }
 
-export const SYSTEM_ACTOR: Actor = { id: 'system', name: 'FoodBase (automatic)' };
+export const SYSTEM_ACTOR: Actor = { id: 'system', name: 'Sheez (automatic)' };
 
 export interface JournalInput {
   date: string;

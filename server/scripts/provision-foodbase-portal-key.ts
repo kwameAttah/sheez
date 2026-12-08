@@ -8,10 +8,10 @@
  *   npx tsx scripts/provision-foodbase-portal-key.ts 2>/tmp/p.err \
  *     | gcloud secrets versions add FOODBASE_API_KEY_V2 --project super-app-admins --data-file=-
  *
- * If super@foodbase.com is missing it's created with a random password (the
+ * If super@sheez-app.web.app is missing it's created with a random password (the
  * portal uses the minted JWT, not password login — reset later if you want
  * interactive password access). Requires sheez ADC + SUPER_ADMIN_JWT_SECRET
- * reachable via env or the sibling ../foodBase/server/.env.
+ * reachable via env or the sibling ../Sheez/server/.env.
  */
 import path from 'path';
 import crypto from 'crypto';
@@ -26,7 +26,7 @@ import jwt from 'jsonwebtoken';
 import { FieldValue } from 'firebase-admin/firestore';
 import { appDb } from '../src/lib/firestore.js';
 
-const EMAIL = (process.env.SUPERADMIN_EMAIL || 'super@foodbase.com').toLowerCase().trim();
+const EMAIL = (process.env.SUPERADMIN_EMAIL || 'super@sheez-app.web.app').toLowerCase().trim();
 const NAME = process.env.SUPERADMIN_NAME || 'Super Admin';
 const ROLE = process.env.SUPERADMIN_ROLE || 'OWNER';
 const TEN_YEARS_SECONDS = 10 * 365 * 24 * 60 * 60;
@@ -34,7 +34,7 @@ const TEN_YEARS_SECONDS = 10 * 365 * 24 * 60 * 60;
 function readSecret(): string {
   if (process.env.SUPER_ADMIN_JWT_SECRET) return process.env.SUPER_ADMIN_JWT_SECRET;
   const candidates = [
-    path.resolve(__dirname, '..', '..', '..', 'foodBase', 'server', '.env'),
+    path.resolve(__dirname, '..', '..', '..', 'Sheez', 'server', '.env'),
     path.resolve(__dirname, '..', '.env'),
   ];
   for (const p of candidates) {

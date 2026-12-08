@@ -7,7 +7,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../models/accounting.dart';
 
 /// Shared building blocks for the Accounting screens. On screen, finance keeps
-/// the existing FoodBase look (cream background, terracotta, serif titles,
+/// the existing Sheez look (cream background, terracotta, serif titles,
 /// rounded cards, tabular numerals) — PRD 6.8.
 
 class AccountingPage extends StatelessWidget {

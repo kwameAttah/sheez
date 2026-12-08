@@ -281,7 +281,7 @@ export const financeTransactionService = {
     // books set up; never throws — the delete has already happened.
     await ledgerAutoPostService.onFinanceTransactionDeleted(
       id,
-      actor ?? { id: 'system', name: 'FoodBase (automatic)' },
+      actor ?? { id: 'system', name: 'Sheez (automatic)' },
     );
     return { message: 'Transaction deleted' };
   },

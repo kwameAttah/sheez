@@ -33,6 +33,13 @@ fi
 # registration that fixed the storefront's 2-minute white screen).
 echo "→ installing scripts/web_index.html -> web/index.html"
 cp scripts/web_index.html web/index.html
+# Same arrangement for the favicon, PWA icons and manifest (regenerate the
+# icons from the logo with tool/gen_icons.py).
+echo "→ installing scripts/web_icons + scripts/web_manifest.json -> web/"
+mkdir -p web/icons
+cp scripts/web_icons/favicon.png web/favicon.png
+cp scripts/web_icons/icons/*.png web/icons/
+cp scripts/web_manifest.json web/manifest.json
 
 echo "→ flutter build web --dart-define=APP_VERSION=$VERSION"
 flutter build web --dart-define=APP_VERSION="$VERSION" "$@"

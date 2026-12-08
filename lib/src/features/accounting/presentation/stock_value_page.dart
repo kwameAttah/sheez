@@ -32,7 +32,7 @@ class _StockValuePageState extends ConsumerState<StockValuePage> {
       builder: (ctx) => AlertDialog(
         title: const Text('Track stock value in the books?'),
         content: const Text(
-          'FoodBase will value the stock you have now at each item\'s cost price and post it as opening stock. '
+          'Sheez will value the stock you have now at each item\'s cost price and post it as opening stock. '
           'From then on, every sale moves what the item cost out of stock and into Food cost, and damaged '
           'stock and count differences post to Wastage.\n\n'
           'Check your cost prices first: the opening value uses them. This cannot be switched off afterwards.',

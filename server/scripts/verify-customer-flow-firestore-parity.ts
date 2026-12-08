@@ -4,7 +4,7 @@
  * in Firestore and must be backfilled before we cut public.routes.ts off
  * Postgres.
  *
- * Usage (from foodBase/server):
+ * Usage (from Sheez/server):
  *   GOOGLE_APPLICATION_CREDENTIALS=path/to/sa.json \
  *   CENTRAL_DATABASE_URL=postgres://... \
  *   DATABASE_URL=postgres://... \

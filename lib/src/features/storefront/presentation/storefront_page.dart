@@ -502,7 +502,7 @@ class _WelcomeView extends ConsumerWidget {
         style: Sf.body(12, color: Sf.ink400),
         children: [
           TextSpan(
-            text: 'sheez',
+            text: 'Sheez',
             style: Sf.body(12, weight: FontWeight.w700, color: brand.brand500),
           ),
         ],

@@ -389,12 +389,12 @@ class _RailHeader extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Only render the wide logo lockup when the rail is expanded;
+          // Only render the logo when the rail is expanded;
           // collapsed, the strip is too narrow for it, so we hide it.
           if (extended)
             Image.asset(
               'assets/sheez-logo.png',
-              height: 28,
+              height: 64,
               fit: BoxFit.contain,
             ),
           if (extended) const SizedBox(height: 12),

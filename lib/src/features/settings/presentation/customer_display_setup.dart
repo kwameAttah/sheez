@@ -13,11 +13,11 @@ class CustomerDisplaySetup extends ConsumerWidget {
   const CustomerDisplaySetup({super.key});
 
   static const _steps = [
-    'Download the Foodbase POS app for Android using the button below '
+    'Download the Sheez POS app for Android using the button below '
         '(open this page on the dual-screen terminal, or transfer the file to it).',
     'On the terminal, open the downloaded file and install it. If prompted, '
         'allow installs from this source.',
-    'Open the Foodbase app on the terminal and sign in with this same account.',
+    'Open the Sheez app on the terminal and sign in with this same account.',
     'Start a sale — the order and total appear automatically on the '
         'customer-facing screen while you ring up items on the main screen.',
   ];
@@ -166,8 +166,8 @@ class _DownloadButton extends StatelessWidget {
         onPressed: onPressed,
         icon: const Icon(Icons.download_rounded, size: 20),
         label: Text(version.isEmpty
-            ? 'Download Foodbase for Android'
-            : 'Download Foodbase for Android (v$version)'),
+            ? 'Download Sheez for Android'
+            : 'Download Sheez for Android (v$version)'),
       ),
     );
   }

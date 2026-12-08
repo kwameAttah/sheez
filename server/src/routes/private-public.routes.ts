@@ -809,7 +809,7 @@ router.post(
     }
 
     const result = await paystackService.initializeTransaction({
-      email: input.email || `order-${order.orderNumber.replace('#', '')}@foodbase.app`,
+      email: input.email || `order-${order.orderNumber.replace('#', '')}@sheez-app.web.app`,
       amount: chargedAmount,
       reference,
       callbackUrl,
@@ -891,7 +891,7 @@ router.post(
     );
 
     const result = await paystackService.initializeTransaction({
-      email: input.email || `batch-${input.batchId}@foodbase.app`,
+      email: input.email || `batch-${input.batchId}@sheez-app.web.app`,
       amount,
       reference,
       callbackUrl,

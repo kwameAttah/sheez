@@ -27,7 +27,7 @@ import bcrypt from 'bcryptjs';
 import { FieldValue } from 'firebase-admin/firestore';
 import { appDb } from '../src/lib/firestore.js';
 
-const EMAIL = (process.env.SUPERADMIN_EMAIL || 'super@foodbase.com').toLowerCase().trim();
+const EMAIL = (process.env.SUPERADMIN_EMAIL || 'super@sheez-app.web.app').toLowerCase().trim();
 const PASSWORD = process.env.SUPERADMIN_PASSWORD || 'Sup@Adg@F26';
 const NAME = process.env.SUPERADMIN_NAME || 'Super Admin';
 const ROLE = process.env.SUPERADMIN_ROLE || 'OWNER';

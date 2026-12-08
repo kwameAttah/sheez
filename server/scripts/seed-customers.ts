@@ -21,7 +21,7 @@
  * either `gcloud auth application-default login` (account owusuphilip98@gmail.com)
  * or `GOOGLE_APPLICATION_CREDENTIALS` pointing at a sheez service-account JSON.
  *
- * Usage (from foodBase-flutter/server):
+ * Usage (from Sheez-flutter/server):
  *   npx tsx scripts/seed-customers.ts --tenant=smoovie --file=~/Downloads/contacts.clean.csv
  *   npx tsx scripts/seed-customers.ts --tenant=smoovie --file=./contacts.clean.csv --group="Imported contacts"
  *   npx tsx scripts/seed-customers.ts --tenant=smoovie --file=./contacts.clean.csv --dry-run

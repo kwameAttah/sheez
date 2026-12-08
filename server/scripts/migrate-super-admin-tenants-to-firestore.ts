@@ -2,7 +2,7 @@
  * One-time migration: copy tenant rows from central Postgres into the
  * Firestore `tenants/{id}` doc. Idempotent — safe to re-run.
  *
- * Usage (from foodBase/server):
+ * Usage (from Sheez/server):
  *   GOOGLE_APPLICATION_CREDENTIALS=path/to/sa.json \
  *   CENTRAL_DATABASE_URL=postgres://... \
  *     yarn tsx scripts/migrate-super-admin-tenants-to-firestore.ts

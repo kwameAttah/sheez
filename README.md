@@ -1,6 +1,6 @@
-# Foodbase Mobile
+# Sheez Mobile
 
-The **tenant** Foodbase app, built with **Flutter** for **mobile, tablet and
+The **tenant** Sheez app, built with **Flutter** for **mobile, tablet and
 desktop** (Android, iOS, web, Windows, macOS, Linux).
 
 This is a **client rewrite** of the React tenant web app (`../client`). It talks

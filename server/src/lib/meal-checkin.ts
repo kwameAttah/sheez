@@ -6,7 +6,7 @@
  *   QR        scan the person's printed QR code
  *   CARD      tap or swipe a card whose number is on the person's record
  *   TERMINAL  a fingerprint or face terminal recognises the person and tells us who
- *   BIO_SCANNER  the Foodbase scanner app on a phone recognises the person's face
+ *   BIO_SCANNER  the Sheez scanner app on a phone recognises the person's face
  *
  * The store picks ONE as its way of checking in. Whatever it picks, the name
  * list stays reachable: a lost card or an unrecognised finger must never mean a

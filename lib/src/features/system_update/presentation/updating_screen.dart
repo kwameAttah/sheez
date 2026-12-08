@@ -281,7 +281,7 @@ class _Mark extends StatelessWidget {
                 ),
                 child: Image.asset(
                   'assets/sheez-logo.png',
-                  width: 190,
+                  width: 150,
                   fit: BoxFit.contain,
                 ),
               ),

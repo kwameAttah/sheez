@@ -125,7 +125,7 @@ void main() {
       ],
       'totalCents': 1000,
       'createdById': 'system',
-      'createdByName': 'FoodBase (automatic)',
+      'createdByName': 'Sheez (automatic)',
       'meta': {'differenceCents': -1000},
     });
     expect(j.isPending, isTrue);

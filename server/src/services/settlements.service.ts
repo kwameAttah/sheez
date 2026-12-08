@@ -1,7 +1,7 @@
 /**
  * Settlements service — thin wrapper around @hirobase/payments-core.
  *
- * Each foodBase tenant maps 1:1 to a restaurant doc in the asetena-ride
+ * Each Sheez tenant maps 1:1 to a restaurant doc in the asetena-ride
  * "rides" Firestore (same entity Asetena consumers see and order from).
  * `req.tenantId` from our JWT is used as the Firestore doc ID.
  *

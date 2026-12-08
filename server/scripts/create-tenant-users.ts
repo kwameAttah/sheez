@@ -13,7 +13,7 @@
  * Credentials: needs sheez Firestore + Auth admin access (ADC or
  * GOOGLE_APPLICATION_CREDENTIALS). Repo tsx transform is CJS — no top-level await.
  *
- * Usage (from foodBase-flutter/server):
+ * Usage (from Sheez-flutter/server):
  *   npx tsx scripts/create-tenant-users.ts --tenant=smoovie \
  *     --user="owner@x.com,OWNER,Smoovie Owner" \
  *     --user="mgr@x.com,MANAGER" \
