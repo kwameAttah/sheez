@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/async_value_view.dart';
@@ -139,6 +141,10 @@ class _CheckInMethodPickerState extends ConsumerState<CheckInMethodPicker> {
         if (!canManage) const Text('Only someone who manages meal programmes can change this.', style: _muted),
         const SizedBox(height: 8),
         _NextSteps(method: current),
+        if (current == CheckInMethod.bioScanner) ...[
+          const SizedBox(height: 12),
+          const ScannerAppCard(),
+        ],
         if (current == CheckInMethod.terminal && canManage) ...[
           const SizedBox(height: 12),
           const _Terminals(),
@@ -177,6 +183,81 @@ class _NextSteps extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [const Text('What to do next', style: _h), const SizedBox(height: 4), Text(text)],
+      ),
+    );
+  }
+}
+
+/// Where staff get the SheezScan Android app, and how to install it. The app
+/// is not on Google Play, so the phone has to be told to allow the install.
+class ScannerAppCard extends StatelessWidget {
+  const ScannerAppCard({super.key});
+
+  static const _steps = [
+    'On the Android phone, open this page and press "Download SheezScan". '
+        'Or press "Copy link" here and send the link to the phone.',
+    'Open the downloaded file, "sheezscan.apk". If the phone says it cannot install '
+        'apps from this source, press Settings, allow it, then go back.',
+    'Press Install. If Play Protect asks, choose "Install anyway".',
+    'Open SheezScan and sign in with a staff account from this store.',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Get the SheezScan app', style: _h),
+          const SizedBox(height: 4),
+          const Text(
+            'SheezScan is the scanner app for Android phones. It is installed from this page, not from Google Play. '
+            'There is no iPhone version yet.',
+            style: _muted,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                key: const Key('scanner-app-download'),
+                onPressed: () => launchUrl(Uri.parse(AppConfig.scannerApkUrl), mode: LaunchMode.externalApplication),
+                icon: const Icon(Icons.download_rounded),
+                label: const Text('Download SheezScan'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('scanner-app-copy-link'),
+                onPressed: () async {
+                  await Clipboard.setData(const ClipboardData(text: AppConfig.scannerApkUrl));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copied')));
+                  }
+                },
+                icon: const Icon(Icons.link_rounded),
+                label: const Text('Copy link'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text('To install it', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          for (var i = 0; i < _steps.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 22, child: Text('${i + 1}.', style: const TextStyle(fontWeight: FontWeight.w700))),
+                  Expanded(child: Text(_steps[i])),
+                ],
+              ),
+            ),
+          const Text(
+            'To update the app later, download it again and install it over the old one.',
+            style: _muted,
+          ),
+        ],
       ),
     );
   }

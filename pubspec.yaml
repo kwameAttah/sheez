@@ -1,7 +1,7 @@
 name: sheez_app
 description: "Sheez tenant POS & management app (mobile / tablet / desktop)."
 publish_to: "none"
-version: 1.0.157+158
+version: 1.0.158+159
 
 environment:
   # Uses modern Flutter APIs (Color.withValues, Switch.activeThumbColor), which

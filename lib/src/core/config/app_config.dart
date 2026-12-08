@@ -59,6 +59,14 @@ class AppConfig {
     defaultValue: 'Delicious Delicacies',
   );
 
+  /// Where the SheezScan Android app (face check-in for meal programmes) is
+  /// downloaded from. Replace the file at this address to ship a new build.
+  static const String scannerApkUrl = String.fromEnvironment(
+    'SCANNER_APK_URL',
+    defaultValue:
+        'https://storage.googleapis.com/sheez-app.firebasestorage.app/downloads/sheezscan.apk',
+  );
+
   /// The base origin customer-facing links are built on. Prefers the tenant's
   /// active custom domain ([customHost], e.g. `app.acme.com`) so shared links
   /// stay on the tenant's branded host; otherwise the shared public site.

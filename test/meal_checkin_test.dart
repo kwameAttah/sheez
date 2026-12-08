@@ -545,6 +545,8 @@ void main() {
       await t.pumpAndSettle();
       expect(repo.current, CheckInMethod.bioScanner);
       expect(find.textContaining('open the scanner app on a phone'), findsOneWidget);
+      expect(find.byKey(const Key('scanner-app-download')), findsOneWidget);
+      expect(find.text('To install it'), findsOneWidget);
       // Registered terminals belong to the terminal method only.
       expect(find.byKey(const Key('checkin-add-terminal')), findsNothing);
       expect(t.takeException(), isNull);
