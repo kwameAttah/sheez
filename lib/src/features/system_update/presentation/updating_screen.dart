@@ -198,21 +198,6 @@ class _UpdatingScreenState extends State<UpdatingScreen>
                 ),
               ),
             ),
-            const Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: EdgeInsets.only(bottom: 24),
-                child: Text(
-                  'powered by Hirobase',
-                  style: TextStyle(
-                    color: AppColors.charcoal400,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-              ),
-            ),
           ],
         ),
       ),

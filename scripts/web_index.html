@@ -178,7 +178,8 @@
     from customers staring at a white screen for ~2 minutes after scanning a
     store's QR code:
 
-    1. Public routes (/order, /p, /apply) never register the SW. Its fetch
+    1. Public routes (/order, /p, /apply, and the storefront at the bare root)
+       never register the SW. Its fetch
        handler bypasses them anyway, so for a customer it protects nothing —
        but its install used to download the ENTIRE build in the background,
        saturating the connection main.dart.js needed. Keep this list in sync
@@ -229,6 +230,11 @@
       window.addEventListener('flutter-first-frame', function () {
         var idle = window.requestIdleCallback || function (f) { setTimeout(f, 2000); };
         idle(function () {
+          // The bare root is the public storefront: a customer who is still
+          // there once the app has drawn gets no worker (rule 1). Staff who
+          // open the root are redirected to /login or their dashboard before
+          // the first frame, so they still get one.
+          if (location.pathname === '/') return;
           // Same URL shape the stock loader used, so existing registrations
           // (and the update flow's reg.update() discovery) carry over as-is.
           navigator.serviceWorker

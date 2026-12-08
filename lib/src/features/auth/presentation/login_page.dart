@@ -7,18 +7,22 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/app_theme.dart';
-import '../data/auth_repository.dart';
 import '../application/auth_controller.dart';
 
-// The Sheez logo's own colours. The login page is the one screen built around
-// the logo, so it uses these rather than the app-wide terracotta.
-const _green = Color(0xFF2E7D4A); // logo green, deepened for white-on-green text
-const _greenDeep = Color(0xFF1C5632);
-const _greenLogo = Color(0xFF48A060);
+// The Sheez logo's own colours. The login page is built from the logo — its
+// yellow dome under a green arc — so it uses these, not the app-wide palette.
+const _leaf = Color(0xFF2E7D4A); // logo green, deepened so white text reads on it
+const _leafDeep = Color(0xFF17402A);
+const _leafLogo = Color(0xFF48A060);
 const _sun = Color(0xFFF0C850);
+const _mint = Color(0xFFEEF6EF); // page
+const _field = Color(0xFFF3F8F4); // input fill
+const _ink = Color(0xFF1F2A24);
+const _inkSoft = Color(0xFF5B6B61);
 
-/// Below this width the brand panel collapses into a header above the form.
-const _wideBreakpoint = 920.0;
+/// Below this width the sheet goes edge-to-edge-ish and sits near the top, so
+/// the on-screen keyboard can't cover the fields.
+const _narrowBreakpoint = 600.0;
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -96,103 +100,194 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
-  Future<void> _forgotPassword() async {
-    final email = _email.text.trim();
-    if (email.isEmpty) {
-      setState(() => _error = 'Enter your email first, then tap reset.');
-      return;
-    }
-    await ref.read(authRepositoryProvider).requestPasswordReset(email);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'If $email has an account, a reset link is on its way.',
-          ),
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final wide = size.width >= _wideBreakpoint;
+    final narrow = size.width < _narrowBreakpoint;
+    final still = MediaQuery.disableAnimationsOf(context);
+
+    final sheet = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: _sheet(narrow),
+    );
+
     return Scaffold(
-      backgroundColor: AppColors.cream50,
-      body: wide ? _wideLayout() : _narrowLayout(size),
-    );
-  }
-
-  /// Desktop / tablet-landscape: brand panel on the left, form on the right.
-  Widget _wideLayout() {
-    return Row(
-      children: [
-        const Expanded(flex: 5, child: _BrandPanel()),
-        Expanded(
-          flex: 6,
-          child: Stack(
-            children: [
-              Center(
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 40, vertical: 72),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 400),
-                    child: _form(),
-                  ),
-                ),
-              ),
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 20),
-                  child: _footer(),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Phone / narrow window: a green header carrying the logo, then the form.
-  Widget _narrowLayout(Size size) {
-    return SingleChildScrollView(
-      controller: _scroll,
-      // Generous bottom room so any focused field can scroll up clear of the
-      // on-screen keyboard (which Flutter web can't measure).
-      padding: EdgeInsets.only(bottom: size.height * 0.5),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      backgroundColor: _mint,
+      body: Stack(
         children: [
-          const _BrandHeader(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: _form(),
-              ),
+          // The one page-load moment: the sun rises behind the form.
+          Positioned.fill(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: still ? 1 : 0, end: 1),
+              duration: const Duration(milliseconds: 900),
+              curve: Curves.easeOutCubic,
+              builder: (_, rise, __) =>
+                  CustomPaint(painter: _SunriseBackdrop(rise: rise)),
             ),
           ),
-          const SizedBox(height: 28),
-          Center(child: _footer()),
+          SafeArea(
+            child: narrow
+                ? SingleChildScrollView(
+                    controller: _scroll,
+                    // Generous bottom room so a focused field can scroll up
+                    // clear of the on-screen keyboard (which Flutter web
+                    // can't measure).
+                    padding: EdgeInsets.fromLTRB(
+                        16, 28, 16, size.height * 0.5),
+                    child: Center(child: sheet),
+                  )
+                : Center(
+                    child: SingleChildScrollView(
+                      controller: _scroll,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 24, vertical: 48),
+                      child: sheet,
+                    ),
+                  ),
+          ),
+          if (!narrow)
+            Positioned(
+              right: 20,
+              bottom: 14,
+              child: Text(
+                'v${AppConfig.appVersion}',
+                style: TextStyle(
+                  color: _leafDeep.withValues(alpha: 0.55),
+                  fontSize: 12,
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _footer() {
-    return Text(
-      'powered by Hirobase  ·  v${AppConfig.appVersion}',
-      style: const TextStyle(
-        color: AppColors.charcoal400,
-        fontSize: 12,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.2,
+  /// The white form sheet: logo, heading, fields, actions.
+  Widget _sheet(bool narrow) {
+    final pad = narrow ? 24.0 : 36.0;
+    return Container(
+      padding: EdgeInsets.fromLTRB(pad, narrow ? 28 : 36, pad, narrow ? 20 : 24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: _leafDeep.withValues(alpha: 0.14),
+            blurRadius: 48,
+            offset: const Offset(0, 24),
+          ),
+        ],
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(child: _LogoTile(size: narrow ? 132 : 148)),
+            SizedBox(height: narrow ? 22 : 28),
+            Text(
+              'Staff sign in',
+              style: AppTypography.display(size: 30, color: _leafDeep),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Use the email and password for your Sheez Cafeteria account.',
+              style: TextStyle(color: _inkSoft, fontSize: 15, height: 1.4),
+            ),
+            const SizedBox(height: 24),
+            if (_error != null) _errorBanner(_error!),
+            TextFormField(
+              controller: _email,
+              focusNode: _emailFocus,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
+              autofillHints: const [AutofillHints.username],
+              cursorColor: _leaf,
+              style: const TextStyle(color: _ink),
+              decoration: _fieldDecoration(
+                label: 'Email',
+                icon: Icons.mail_outline_rounded,
+              ),
+              validator: (v) => (v == null || !v.contains('@'))
+                  ? 'Enter a valid email'
+                  : null,
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _password,
+              focusNode: _passwordFocus,
+              obscureText: _obscure,
+              autofillHints: const [AutofillHints.password],
+              onFieldSubmitted: (_) => _submit(),
+              cursorColor: _leaf,
+              style: const TextStyle(color: _ink),
+              decoration: _fieldDecoration(
+                label: 'Password',
+                icon: Icons.lock_outline_rounded,
+                suffix: IconButton(
+                  tooltip: _obscure ? 'Show password' : 'Hide password',
+                  color: _inkSoft,
+                  icon: Icon(
+                    _obscure
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                ),
+              ),
+              validator: (v) =>
+                  (v == null || v.isEmpty) ? 'Enter your password' : null,
+            ),
+            const SizedBox(height: 22),
+            SizedBox(
+              height: 54,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _leaf,
+                  disabledBackgroundColor: _leafLogo.withValues(alpha: 0.55),
+                  foregroundColor: Colors.white,
+                  shape: const StadiumBorder(),
+                  textStyle: const TextStyle(
+                      fontWeight: FontWeight.w600, fontSize: 16),
+                ),
+                onPressed: _submitting ? null : _submit,
+                child: _submitting
+                    ? const SizedBox(
+                        height: 22,
+                        width: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Sign in'),
+              ),
+            ),
+            // The bare root is the public menu — but not on a tenant's custom
+            // domain, where it just returns here.
+            if (!AppConfig.isCustomHost) ...[
+              const SizedBox(height: 10),
+              Center(
+                child: TextButton(
+                  style: TextButton.styleFrom(foregroundColor: _inkSoft),
+                  onPressed: _submitting ? null : () => context.go('/'),
+                  child: const Text('Back to the menu'),
+                ),
+              ),
+            ],
+            if (narrow) ...[
+              const SizedBox(height: 6),
+              Center(
+                child: Text(
+                  'v${AppConfig.appVersion}',
+                  style: const TextStyle(color: _inkSoft, fontSize: 12),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -203,122 +298,22 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     Widget? suffix,
   }) {
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: color, width: width),
         );
     return InputDecoration(
       labelText: label,
-      prefixIcon: Icon(icon),
+      labelStyle: const TextStyle(color: _inkSoft),
+      floatingLabelStyle: const TextStyle(color: _leaf),
+      prefixIcon: Icon(icon, color: _inkSoft),
       suffixIcon: suffix,
-      floatingLabelStyle: const TextStyle(color: _green),
-      enabledBorder: border(AppColors.cream300, 1.2),
-      focusedBorder: border(_green, 1.8),
-    );
-  }
-
-  Widget _form() {
-    return Form(
-      key: _formKey,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Welcome back', style: AppTypography.display(size: 32)),
-          const SizedBox(height: 6),
-          const Text(
-            'Sign in to manage Sheez Cafeteria.',
-            style: TextStyle(color: AppColors.charcoal500, fontSize: 15),
-          ),
-          const SizedBox(height: 28),
-          if (_error != null) _errorBanner(_error!),
-          TextFormField(
-            controller: _email,
-            focusNode: _emailFocus,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
-            autofillHints: const [AutofillHints.username],
-            cursorColor: _green,
-            decoration: _fieldDecoration(
-              label: 'Email',
-              icon: Icons.mail_outline_rounded,
-            ),
-            validator: (v) =>
-                (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
-          ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _password,
-            focusNode: _passwordFocus,
-            obscureText: _obscure,
-            autofillHints: const [AutofillHints.password],
-            onFieldSubmitted: (_) => _submit(),
-            cursorColor: _green,
-            decoration: _fieldDecoration(
-              label: 'Password',
-              icon: Icons.lock_outline_rounded,
-              suffix: IconButton(
-                tooltip: _obscure ? 'Show password' : 'Hide password',
-                icon: Icon(
-                  _obscure
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                ),
-                onPressed: () => setState(() => _obscure = !_obscure),
-              ),
-            ),
-            validator: (v) =>
-                (v == null || v.isEmpty) ? 'Enter your password' : null,
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              style: TextButton.styleFrom(foregroundColor: _green),
-              onPressed: _submitting ? null : _forgotPassword,
-              child: const Text('Forgot password?'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 52,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _green,
-                disabledBackgroundColor: _greenLogo.withValues(alpha: 0.55),
-                foregroundColor: Colors.white,
-                textStyle:
-                    const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-              ),
-              onPressed: _submitting ? null : _submit,
-              child: _submitting
-                  ? const SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text('Sign in'),
-            ),
-          ),
-          // The bare root is the public menu — but not on a tenant's custom
-          // domain, where it just returns here.
-          if (!AppConfig.isCustomHost) ...[
-            const SizedBox(height: 20),
-            Center(
-              child: TextButton.icon(
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.charcoal600,
-                ),
-                onPressed: _submitting ? null : () => context.go('/'),
-                icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                label: const Text('Back to the menu'),
-              ),
-            ),
-          ],
-        ],
-      ),
+      filled: true,
+      fillColor: _field,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      enabledBorder: border(Colors.transparent, 0),
+      focusedBorder: border(_leaf, 2),
+      errorBorder: border(AppColors.danger, 1.4),
+      focusedErrorBorder: border(AppColors.danger, 2),
     );
   }
 
@@ -350,9 +345,52 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 }
 
+/// The logo's geometry at page scale: its yellow dome rising from the bottom
+/// edge, under its thin green arc. [rise] runs 0 → 1 as the sun comes up.
+class _SunriseBackdrop extends CustomPainter {
+  const _SunriseBackdrop({required this.rise});
 
-/// The logo on a white tile, so its transparent edges and green lettering
-/// stay crisp on the green brand surfaces.
+  final double rise;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shortest = size.shortestSide;
+    final radius = (size.width * 0.34).clamp(180.0, 460.0);
+    // Resting place: the dome's centre sits on the bottom edge, so exactly a
+    // half-disc shows — like the logo. It starts fully below the edge.
+    final centre = Offset(
+      size.width / 2,
+      size.height + radius * (1 - rise) + shortest * 0.02,
+    );
+
+    canvas.drawCircle(centre, radius, Paint()..color = _sun);
+
+    // The arc: a larger concentric stroke, heavier on the left and tapering
+    // off to the right, as in the logo.
+    final arcRadius = radius * 1.34;
+    final rect = Rect.fromCircle(center: centre, radius: arcRadius);
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..color = _leafLogo.withValues(alpha: 0.9 * rise);
+    const pi = 3.1415926535;
+    // Drawn as short segments so the stroke can taper.
+    const steps = 48;
+    const start = pi * 1.04, sweep = pi * 0.9;
+    for (var i = 0; i < steps; i++) {
+      final t = i / steps;
+      arc.strokeWidth = (shortest * 0.012).clamp(5.0, 12.0) * (1 - 0.72 * t);
+      canvas.drawArc(
+          rect, start + sweep * t, sweep / steps * 1.15, false, arc);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SunriseBackdrop old) => old.rise != rise;
+}
+
+/// The logo on its own raised white tile. The sheet behind it is white too, so
+/// a tight contact shadow plus a wide green-tinted one lift it clear.
 class _LogoTile extends StatelessWidget {
   const _LogoTile({required this.size});
 
@@ -367,183 +405,25 @@ class _LogoTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(size * 0.22),
-        boxShadow: const [
+        border: Border.all(color: _leafLogo.withValues(alpha: 0.10)),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x33000000),
-            blurRadius: 28,
-            offset: Offset(0, 12),
+            color: _leafDeep.withValues(alpha: 0.10),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+          BoxShadow(
+            color: _leafDeep.withValues(alpha: 0.22),
+            blurRadius: 36,
+            spreadRadius: -6,
+            offset: const Offset(0, 18),
           ),
         ],
       ),
-      child: Image.asset('assets/sheez-logo.png', fit: BoxFit.contain),
-    );
-  }
-}
-
-/// Green surface with the logo's sun and arc echoed as soft shapes.
-class _BrandBackdrop extends StatelessWidget {
-  const _BrandBackdrop({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRect(
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [_green, _greenDeep],
-          ),
-        ),
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            // The sun, rising from the bottom-right corner.
-            Positioned(
-              right: -150,
-              bottom: -190,
-              child: Container(
-                width: 460,
-                height: 460,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _sun.withValues(alpha: 0.22),
-                ),
-              ),
-            ),
-            // The arc, top-left.
-            Positioned(
-              left: -170,
-              top: -170,
-              child: Container(
-                width: 420,
-                height: 420,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    width: 2,
-                  ),
-                ),
-              ),
-            ),
-            child,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Wide layout's left half.
-class _BrandPanel extends StatelessWidget {
-  const _BrandPanel();
-
-  static const _points = [
-    'Take orders at the counter and online',
-    'Keep the kitchen in step with every order',
-    'See the day’s sales at a glance',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return _BrandBackdrop(
-      child: SizedBox.expand(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(48),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const _LogoTile(size: 148),
-                  const SizedBox(height: 40),
-                  Text(
-                    'Sheez Cafeteria',
-                    style: AppTypography.display(
-                      size: 44,
-                      color: Colors.white,
-                      height: 1.1,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Orders, kitchen and sales — all in one place.',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.86),
-                      fontSize: 17,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  for (final point in _points)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Padding(
-                            padding: EdgeInsets.only(top: 1),
-                            child: Icon(
-                              Icons.check_circle_rounded,
-                              color: _sun,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              point,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                height: 1.35,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Narrow layout's header: the same green surface, with a rounded lower edge.
-class _BrandHeader extends StatelessWidget {
-  const _BrandHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
-      child: _BrandBackdrop(
-        child: SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const _LogoTile(size: 112),
-                const SizedBox(height: 16),
-                Text(
-                  'Sheez Cafeteria',
-                  style: AppTypography.display(size: 26, color: Colors.white),
-                ),
-              ],
-            ),
-          ),
-        ),
+      child: Image.asset(
+        'assets/sheez-logo.png',
+        fit: BoxFit.contain,
+        semanticLabel: 'Sheez Cafeteria',
       ),
     );
   }
