@@ -83,7 +83,7 @@ class GiftSectionTitle extends StatelessWidget {
 }
 
 /// A labeled text field styled to match the warm market-table inputs (cream
-/// fill, terracotta focus ring), with optional leading icon and inline error.
+/// fill, green focus ring), with optional leading icon and inline error.
 class GiftField extends StatelessWidget {
   const GiftField({
     super.key,
@@ -207,7 +207,7 @@ class GiftChoiceChip extends StatelessWidget {
   }
 }
 
-/// Filter pill used on the browse screen (terracotta when active — the gift
+/// Filter pill used on the browse screen (green when active — the gift
 /// filter mirrors the food menu's category pills, not the plum accent).
 class GiftFilterPill extends StatelessWidget {
   const GiftFilterPill({
@@ -267,7 +267,7 @@ class GiftStepperButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onTap;
 
-  /// When true the button uses the terracotta gradient (the "+" affordance).
+  /// When true the button uses the green gradient (the "+" affordance).
   final bool filled;
 
   @override
@@ -305,7 +305,7 @@ class GiftStepperButton extends StatelessWidget {
   }
 }
 
-/// The terracotta "Save N%" badge shown on discounted package cards.
+/// The green "Save N%" badge shown on discounted package cards.
 class GiftSaveBadge extends StatelessWidget {
   const GiftSaveBadge({super.key, required this.percent});
 

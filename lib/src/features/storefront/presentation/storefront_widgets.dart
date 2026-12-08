@@ -29,7 +29,7 @@ class SfPriceText extends StatelessWidget {
   );
 }
 
-/// Primary terracotta gradient CTA with optional loading state.
+/// Primary green gradient CTA with optional loading state.
 class SfPrimaryButton extends StatelessWidget {
   const SfPrimaryButton({
     super.key,

@@ -21,24 +21,24 @@ import 'settings_shell.dart';
 /// form decides when it is saved.
 
 /// Curated storefront-friendly brand colours; the first is the storefront
-/// default (terracotta). Shared with the Storefront design card so both
+/// default (green). Shared with the Storefront design card so both
 /// offer the same palette.
 const kStorefrontColorPresets = <String>[
-  '#EE8420', // terracotta (default)
+  '#2F8F4E', // Sheez green (default)
   '#E4572E',
   '#C0492F',
   '#D81E5B',
   '#7A4FB5',
   '#3E7CB1',
   '#2A9D8F',
-  '#43936C',
+  '#EE8420',
   '#6E9A77',
   '#D68910',
   '#1F2933',
 ];
 
 /// Brand-colour picker for the public storefront. A row of preset swatches plus
-/// a "Default" chip (clears back to the standard terracotta) and an optional
+/// a "Default" chip (clears back to the standard green) and an optional
 /// hex field for a custom colour. Reports the chosen `#RRGGBB` (or null) via
 /// [onChanged]; the parent form persists it as `primaryColor`. Self-contained
 /// so it holds its own selection state without rebuilding the whole form.
@@ -120,7 +120,7 @@ class _BrandColorFieldState extends State<BrandColorField> {
             maxLength: 7,
             decoration: const InputDecoration(
               labelText: 'Custom hex',
-              hintText: '#EE8420',
+              hintText: '#2F8F4E',
               counterText: '',
               isDense: true,
             ),

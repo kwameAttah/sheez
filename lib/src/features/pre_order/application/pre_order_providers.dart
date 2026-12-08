@@ -54,7 +54,7 @@ final preOrderMenuProvider = FutureProvider.autoDispose
 );
 
 /// Resolved tenant brand palette for the link. Derives from the config's
-/// `store.primaryColor`; falls back to the default terracotta until the config
+/// `store.primaryColor`; falls back to the default green until the config
 /// loads (or when the tenant set no colour) via [BrandPalette.fromHex]'s null
 /// handling.
 final preOrderBrandPaletteProvider =

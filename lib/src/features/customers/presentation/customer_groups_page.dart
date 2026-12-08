@@ -178,7 +178,7 @@ Color? parseGroupColor(String? hex) {
 }
 
 const _palette = [
-  '#e67e3a', '#677a54', '#3b7bc2', '#c23b3b',
+  '#2e7d4a', '#677a54', '#3b7bc2', '#c23b3b',
   '#d9a441', '#8f3d27', '#506141', '#454545',
 ];
 

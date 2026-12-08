@@ -90,7 +90,7 @@ interface EmailVars {
 /** The built-in branded HTML used when the tenant hasn't set a custom message. */
 function defaultHtml(v: EmailVars, kind: 'CONFIRM' | 'CANCEL'): string {
   const track = v.trackUrl
-    ? `<div style="margin:24px 0"><a href="${v.trackUrl}" style="display:inline-block;background:#e04818;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600">Track your order</a></div>`
+    ? `<div style="margin:24px 0"><a href="${v.trackUrl}" style="display:inline-block;background:#2E7D4A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600">Track your order</a></div>`
     : '';
   const lead =
     kind === 'CANCEL'
@@ -347,7 +347,7 @@ export const privateOrderEmailService = {
       )
       .join('');
     const track = trackUrl
-      ? `<div style="margin:24px 0"><a href="${trackUrl}" style="display:inline-block;background:#e04818;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600">Track your orders</a></div>`
+      ? `<div style="margin:24px 0"><a href="${trackUrl}" style="display:inline-block;background:#2E7D4A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600">Track your orders</a></div>`
       : '';
     const html = `
   <div style="max-width:520px;margin:0 auto;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;padding:8px">

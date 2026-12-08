@@ -149,7 +149,7 @@ List<SettingsArea> settingsAreas(
       summary:
           '${brand == null ? 'Standard colour' : 'Custom colour'}, '
           '${hasPhoto ? 'with a welcome photo' : 'no welcome photo'}.',
-      swatch: brand ?? const Color(0xFFEE8420),
+      swatch: brand ?? const Color(0xFF2F8F4E),
     ),
     const SettingsArea(
       icon: Icons.receipt_long_rounded,

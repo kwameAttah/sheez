@@ -127,7 +127,7 @@ class StoreSettings {
   final String? logo;
 
   /// Tenant brand colour for the public storefront, stored as a `#RRGGBB` hex
-  /// string. Null means the storefront uses its default terracotta palette.
+  /// string. Null means the storefront uses its default green palette.
   final String? primaryColor;
 
   /// Media-library image URL shown full-bleed (behind a readability scrim) on

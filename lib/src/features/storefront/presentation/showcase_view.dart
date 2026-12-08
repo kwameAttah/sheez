@@ -82,7 +82,7 @@ class _ShowcaseViewState extends ConsumerState<ShowcaseView> {
                             margin: EdgeInsets.zero,
                             shadow: const [
                               BoxShadow(
-                                color: Color(0x29342818),
+                                color: Color(0x29183424),
                                 blurRadius: 30,
                                 offset: Offset(0, 14),
                               ),
@@ -756,7 +756,7 @@ class _FeaturedCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x29342818),
+            color: Color(0x29183424),
             blurRadius: 26,
             offset: Offset(0, 12),
           ),
@@ -774,7 +774,7 @@ class _FeaturedCard extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   stops: [.4, 1],
-                  colors: [Color(0x002A2118), Color(0xD92A2118)],
+                  colors: [Color(0x001F2A24), Color(0xD92A2118)],
                 ),
               ),
             ),
@@ -1052,7 +1052,7 @@ class _ChipsBar extends SliverPersistentHeaderDelegate {
         boxShadow: overlapsContent || shrinkOffset > 0
             ? const [
                 BoxShadow(
-                  color: Color(0x14342818),
+                  color: Color(0x14183424),
                   blurRadius: 12,
                   offset: Offset(0, 6),
                 ),

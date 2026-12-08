@@ -907,7 +907,7 @@ const sfAccentRotation = <Color>[
   Color(0xFF683FA1), // plum
   Color(0xFF4D7C0F), // olive
   Color(0xFF5E8567), // sage
-  Color(0xFFB8520B), // rust
+  Color(0xFF1C5A30), // rust
   Color(0xFF4F6475), // slate
 ];
 

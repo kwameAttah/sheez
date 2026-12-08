@@ -56,7 +56,7 @@ class PreOrderStore {
   final String name;
   final String currencySymbol;
 
-  /// Tenant brand colour as `#RRGGBB` (or null → default terracotta). Kept as a
+  /// Tenant brand colour as `#RRGGBB` (or null → default green). Kept as a
   /// String; resolved to a [BrandPalette] by `preOrderBrandPaletteProvider`.
   final String? primaryColor;
 

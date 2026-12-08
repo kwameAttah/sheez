@@ -237,7 +237,7 @@ class _StatusBadgeState extends State<_StatusBadge>
           );
     final ringColor = widget.pending ? brand.brand400 : Sf.sage600;
     final glow = widget.pending
-        ? const Color(0x52D8650F)
+        ? const Color(0x5225703D)
         : const Color(0x66456B50);
 
     return SizedBox(

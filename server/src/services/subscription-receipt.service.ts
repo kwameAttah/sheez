@@ -363,7 +363,7 @@ function emailHtml(data: ReceiptData): string {
           <td style="padding:6px 0;text-align:right">${data.receiptNumber}</td></tr>
     </table>
     <p style="color:#6D6D6D;font-size:13px;margin:0">Your PDF receipt is attached.${
-      data.isTest ? ' <strong style="color:#E04818">(TEST MODE — no real money moved.)</strong>' : ''
+      data.isTest ? ' <strong style="color:#2E7D4A">(TEST MODE — no real money moved.)</strong>' : ''
     }</p>
     <p style="color:#9b9b9b;font-size:12px;margin:16px 0 0">${escapeHtml(
       data.footerNote || `Thank you for subscribing to ${data.businessName}.`,

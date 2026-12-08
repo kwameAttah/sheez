@@ -240,7 +240,7 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         home: BrandScope(
-          palette: BrandPalette.terracotta,
+          palette: BrandPalette.sheez,
           child: Scaffold(
             body: StorefrontMenuStage(
               slug: 'demo',

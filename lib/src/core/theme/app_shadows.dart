@@ -29,7 +29,7 @@ class AppShadows {
     ),
   ];
 
-  /// `shadow-warm` — terracotta-tinted glow used on primary/hover states.
+  /// `shadow-warm` — green-tinted glow used on primary/hover states.
   static List<BoxShadow> warm = [
     BoxShadow(
       color: AppColors.brand500.withValues(alpha: 0.15),

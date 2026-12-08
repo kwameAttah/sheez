@@ -1,4 +1,4 @@
 {
   "_comment": "Version FLOOR for pinned devices. The service worker serves an immutable snapshot until the app posts SHEEZ_DO_UPDATE ('Update now') — which is unreachable if the pinned build cannot finish booting. Such a device is invisible to every deploy. Raising minVersion here tells the newly-installed worker to promote ITSELF past any snapshot older than this, which is the only way to rescue a device without touching it. Set it to a version that is known good and already deployed; leave it alone otherwise, because it overrides per-tenant pinning for everyone below it. Served no-store (the `**` rule in firebase.json), so a change takes effect on the device's next navigation.",
-  "minVersion": "1.0.154"
+  "minVersion": "1.0.155"
 }

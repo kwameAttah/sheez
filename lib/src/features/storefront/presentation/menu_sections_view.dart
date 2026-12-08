@@ -623,7 +623,7 @@ class _SectionTileState extends State<_SectionTile> {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             stops: [.3, 1],
-                            colors: [Color(0x002A2118), Color(0xD12A2118)],
+                            colors: [Color(0x001F2A24), Color(0xD12A2118)],
                           ),
                         ),
                       ),
@@ -1093,7 +1093,7 @@ class _PinnedBar extends SliverPersistentHeaderDelegate {
         boxShadow: overlapsContent || shrinkOffset > 0
             ? const [
                 BoxShadow(
-                  color: Color(0x14342818),
+                  color: Color(0x14183424),
                   blurRadius: 12,
                   offset: Offset(0, 6),
                 ),

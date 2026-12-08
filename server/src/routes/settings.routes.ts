@@ -53,10 +53,10 @@ export const updateSettingsSchema = z.object({
   email: z.string().email().optional(),
   currency: z.string().optional(),
   currencySymbol: z.string().optional(),
-  // Storefront brand colour (hex like '#EE8420'); null clears back to default.
+  // Storefront brand colour (hex like '#2F8F4E'); null clears back to default.
   primaryColor: z
     .string()
-    .regex(/^#[0-9a-fA-F]{6}$/, 'Must be a 6-digit hex colour like #EE8420')
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Must be a 6-digit hex colour like #2F8F4E')
     .nullable()
     .optional(),
   // Storefront/pre-order landing background image (media-library URL); null

@@ -146,7 +146,7 @@ class _StorefrontPageState extends ConsumerState<StorefrontPage> {
   @override
   Widget build(BuildContext context) {
     // Resolve the tenant brand palette once and expose it to every storefront
-    // view/widget via BrandScope. Falls back to the default terracotta while
+    // view/widget via BrandScope. Falls back to the default green while
     // branding loads or when the tenant set no colour.
     final palette = ref.watch(brandPaletteProvider(widget.slug));
     return BrandScope(

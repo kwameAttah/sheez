@@ -8,7 +8,7 @@ import '../theme/app_theme.dart';
 /// spinners on every data screen. Each widget builds a dummy layout that
 /// [Skeletonizer] paints as shimmering "bones".
 ///
-/// The shimmer is brand-tinted (cream bones, soft terracotta highlight) so it
+/// The shimmer is brand-tinted (cream bones, soft green highlight) so it
 /// reads as part of Sheez rather than a generic grey loader.
 /// The brand-tinted shimmer used by every skeleton in the app. Exposed so
 /// screens with bespoke loading layouts (e.g. the dashboard stat grid) match.

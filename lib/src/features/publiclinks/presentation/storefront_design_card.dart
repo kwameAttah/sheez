@@ -140,7 +140,7 @@ class _DesignEditorState extends ConsumerState<_DesignEditor> {
       menuSource: _source,
       itemStyle: _itemStyle,
       categoryStyle: _categoryStyle,
-      primaryColor: _color ?? '#EE8420',
+      primaryColor: _color ?? '#2F8F4E',
     ),
   );
 

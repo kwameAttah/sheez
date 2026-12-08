@@ -132,7 +132,7 @@ export interface UpdateSettingsInput {
   email?: string;
   /** Media URL, or null to clear it. */
   logo?: string | null;
-  // Tenant brand colour for the public storefront (hex, e.g. '#EE8420'). Null =
+  // Tenant brand colour for the public storefront (hex, e.g. '#2F8F4E'). Null =
   // fall back to the storefront's default terracotta.
   primaryColor?: string | null;
   // Public URL of a media-library image shown full-bleed (behind a readability

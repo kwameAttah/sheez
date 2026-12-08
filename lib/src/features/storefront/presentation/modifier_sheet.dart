@@ -619,7 +619,7 @@ class _CloseButton extends StatelessWidget {
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: Color(0x29342818),
+            color: Color(0x29183424),
             blurRadius: 10,
             offset: Offset(0, 3),
           ),

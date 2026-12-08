@@ -1,29 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Design tokens for the customer storefront — the "warm market table" system.
+/// Design tokens for the customer storefront — the Sheez leaf-and-sun system.
 /// Single source of truth shared by every storefront screen; mirrors
 /// `design/storefront-prototype.html`.
 class Sf {
   const Sf._();
 
   // ---- palette ----
-  static const cream50 = Color(0xFFFBF6EE);
-  static const cream100 = Color(0xFFF5ECDD);
-  static const cream200 = Color(0xFFEAD9C2);
-  static const cream300 = Color(0xFFE0CBAE);
+  static const cream50 = Color(0xFFF7FAF5);
+  static const cream100 = Color(0xFFEEF4EC);
+  static const cream200 = Color(0xFFDCE8DA);
+  static const cream300 = Color(0xFFCADBC9);
   static const surface = Color(0xFFFFFFFF);
 
-  static const ink900 = Color(0xFF2A2118);
-  static const ink700 = Color(0xFF4A3E32);
-  static const ink600 = Color(0xFF6F6256);
-  static const ink400 = Color(0xFF9C8E7E);
+  static const ink900 = Color(0xFF1F2A24);
+  static const ink700 = Color(0xFF3A4A40);
+  static const ink600 = Color(0xFF5B6B61);
+  static const ink400 = Color(0xFF8C9A90);
 
-  static const brand50 = Color(0xFFFDEFDD);
-  static const brand400 = Color(0xFFF4A24C);
-  static const brand500 = Color(0xFFEE8420);
-  static const brand600 = Color(0xFFD8650F);
-  static const brand700 = Color(0xFFB8520B);
+  static const brand50 = Color(0xFFE9F5EC);
+  static const brand400 = Color(0xFF5DB075);
+  static const brand500 = Color(0xFF2F8F4E);
+  static const brand600 = Color(0xFF25703D);
+  static const brand700 = Color(0xFF1C5A30);
 
   static const sage50 = Color(0xFFEAF1EB);
   static const sage500 = Color(0xFF6E9A77);
@@ -56,19 +56,19 @@ class Sf {
 
   /// Soft, warm card/sheet shadow.
   static const warmShadow = <BoxShadow>[
-    BoxShadow(color: Color(0x14342818), blurRadius: 24, offset: Offset(0, 8)),
-    BoxShadow(color: Color(0x0F342818), blurRadius: 6, offset: Offset(0, 2)),
+    BoxShadow(color: Color(0x14183424), blurRadius: 24, offset: Offset(0, 8)),
+    BoxShadow(color: Color(0x0F183424), blurRadius: 6, offset: Offset(0, 2)),
   ];
 
   /// Deeper warm shadow for the pointer-hover lift on menu cards.
   static const warmShadowHover = <BoxShadow>[
-    BoxShadow(color: Color(0x1F342818), blurRadius: 30, offset: Offset(0, 12)),
-    BoxShadow(color: Color(0x14342818), blurRadius: 8, offset: Offset(0, 3)),
+    BoxShadow(color: Color(0x1F183424), blurRadius: 30, offset: Offset(0, 12)),
+    BoxShadow(color: Color(0x14183424), blurRadius: 8, offset: Offset(0, 3)),
   ];
 
-  /// Glow under the primary terracotta CTA.
+  /// Glow under the primary green CTA.
   static const ctaShadow = <BoxShadow>[
-    BoxShadow(color: Color(0x52D8650F), blurRadius: 22, offset: Offset(0, 10)),
+    BoxShadow(color: Color(0x5225703D), blurRadius: 22, offset: Offset(0, 10)),
   ];
 
   // ---- type: Fraunces (display) + Hanken Grotesk (body/ui) ----
@@ -114,10 +114,10 @@ class Sf {
 /// Per-tenant **brand/primary** colour family for the storefront.
 ///
 /// The storefront's neutrals (cream/ink) and secondary accents (sage/plum) stay
-/// fixed in [Sf]; only the terracotta *brand* ramp is swapped per tenant. A
+/// fixed in [Sf]; only the green *brand* ramp is swapped per tenant. A
 /// palette is derived from a single seed colour so the store owner picks one
 /// colour and the whole storefront (splash, menu, checkout, CTAs) re-tints
-/// coherently. When a tenant has set no colour, [terracotta] reproduces the
+/// coherently. When a tenant has set no colour, [sheez] reproduces the
 /// original [Sf] constants byte-for-byte, so untouched stores look unchanged.
 @immutable
 class BrandPalette {
@@ -139,9 +139,9 @@ class BrandPalette {
   final LinearGradient gradient;
   final List<BoxShadow> ctaShadow;
 
-  /// The storefront's original terracotta identity — the exact [Sf] constants.
+  /// The storefront's original green identity — the exact [Sf] constants.
   /// Used whenever a tenant hasn't chosen a brand colour.
-  static const terracotta = BrandPalette(
+  static const sheez = BrandPalette(
     brand50: Sf.brand50,
     brand400: Sf.brand400,
     brand500: Sf.brand500,
@@ -152,7 +152,7 @@ class BrandPalette {
   );
 
   /// Derive a full brand family from a single seed by stepping lightness in HSL,
-  /// mirroring the tonal spacing of the default terracotta ramp. `500` is the
+  /// mirroring the tonal spacing of the default green ramp. `500` is the
   /// seed itself; `400` is one step lighter, `600`/`700` progressively darker.
   factory BrandPalette.fromSeed(Color seed) {
     final hsl = HSLColor.fromColor(seed);
@@ -188,11 +188,11 @@ class BrandPalette {
   }
 
   /// Build from an optional `#RRGGBB` hex string (as carried by `StoreBranding`).
-  /// Falls back to [terracotta] for null or malformed input so the storefront
+  /// Falls back to [sheez] for null or malformed input so the storefront
   /// never breaks on bad data.
   static BrandPalette fromHex(String? hex) {
     final c = _parseHex(hex);
-    return c == null ? terracotta : BrandPalette.fromSeed(c);
+    return c == null ? sheez : BrandPalette.fromSeed(c);
   }
 
   static Color? _parseHex(String? hex) {
@@ -209,7 +209,7 @@ class BrandPalette {
 /// Provides the resolved [BrandPalette] to the storefront subtree so any
 /// descendant widget can read it from its [BuildContext] — via
 /// `BrandScope.of(context)` — without threading the slug/ref down. Wrapped once
-/// at the storefront root; falls back to [BrandPalette.terracotta] if absent.
+/// at the storefront root; falls back to [BrandPalette.sheez] if absent.
 class BrandScope extends InheritedWidget {
   const BrandScope({super.key, required this.palette, required super.child});
 
@@ -217,7 +217,7 @@ class BrandScope extends InheritedWidget {
 
   static BrandPalette of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<BrandScope>();
-    return scope?.palette ?? BrandPalette.terracotta;
+    return scope?.palette ?? BrandPalette.sheez;
   }
 
   @override

@@ -473,7 +473,7 @@ class _PinnedTabs extends SliverPersistentHeaderDelegate {
         boxShadow: overlapsContent
             ? const [
                 BoxShadow(
-                  color: Color(0x14342818),
+                  color: Color(0x14183424),
                   blurRadius: 12,
                   offset: Offset(0, 6),
                 ),

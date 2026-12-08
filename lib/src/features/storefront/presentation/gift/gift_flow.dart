@@ -16,7 +16,7 @@ import 'gift_confirmation.dart';
 /// and tear down with [onExit].
 ///
 /// Gifts use the plum accent (`Sf.plum*`) as a secondary highlight on top of the
-/// warm terracotta system, keeping them visually distinct from the food order
+/// warm green system, keeping them visually distinct from the food order
 /// flow while sharing the same market-table chrome.
 class GiftFlow extends ConsumerStatefulWidget {
   const GiftFlow({super.key, required this.slug, required this.onExit});

@@ -114,7 +114,7 @@ class _Header extends StatelessWidget {
 }
 
 /// The operator-console identity cue: a small dark pill marking every page as
-/// back-office. Deliberately charcoal (not brand terracotta) so it reads as
+/// back-office. Deliberately charcoal (not brand green) so it reads as
 /// system chrome against the warm content — a restrained nod to the fact that
 /// none of this is visible to stores.
 class _InternalBadge extends StatelessWidget {

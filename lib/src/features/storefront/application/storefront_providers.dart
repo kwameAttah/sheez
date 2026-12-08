@@ -40,7 +40,7 @@ final storeBrandingProvider =
 
 /// The resolved brand palette for the storefront, derived from the tenant's
 /// `primaryColor`. Synchronous and always non-null: it falls back to the default
-/// terracotta while branding is still loading or when the tenant set no colour,
+/// green while branding is still loading or when the tenant set no colour,
 /// so every storefront widget can `ref.watch` a palette without a loading state.
 final brandPaletteProvider =
     Provider.autoDispose.family<BrandPalette, String>((ref, slug) {

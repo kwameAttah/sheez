@@ -392,7 +392,7 @@ class StoreBranding {
   final double onlineProcessingFeePercent;
 
   /// Tenant brand colour as a `#RRGGBB` hex string (or null → storefront uses
-  /// its default terracotta). Kept as a String here to keep this data layer
+  /// its default green). Kept as a String here to keep this data layer
   /// free of a Flutter import; parsed to a `Color` in `storefront_theme.dart`.
   final String? primaryColor;
 
