@@ -13,7 +13,6 @@ import '../features/auth/presentation/change_password_page.dart';
 import '../features/audit/application/page_view_auditor.dart';
 import '../features/audit/presentation/audit_page.dart';
 import '../features/auth/presentation/login_page.dart';
-import '../features/landing/presentation/landing_page.dart';
 import '../features/categories/presentation/categories_page.dart';
 import '../features/coupons/presentation/coupons_page.dart';
 import '../features/credits/presentation/credits_page.dart';
@@ -142,7 +141,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     // go_router maps the platform's default `/` route to initialLocation. On
-    // web the bare root must show the public landing, so point it at `/`; native
+    // web the bare root shows the public storefront, so point it at `/`; native
     // apps keep cold-starting into the splash → auth flow.
     initialLocation: kIsWeb ? '/' : '/splash',
     refreshListenable: notifier,
@@ -175,10 +174,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // While the first auth resolution is in flight (persisted session being
       // restored), hold on the splash instead of flashing /login, and remember
       // where we were headed so the splash can return there once auth resolves.
-      // Exception: the public landing (`/`) looks the same regardless of auth,
-      // so render it immediately rather than gating it behind the splash —
-      // but NOT on a custom domain, where the shared landing must never flash;
-      // there the root holds on the splash and resolves to /login or /dashboard.
+      // Exception: the storefront at the root (`/`) is public, so render it
+      // immediately rather than gating it behind the splash — but NOT on a
+      // custom domain, where the root holds on the splash and resolves to
+      // /login or /dashboard.
       if (auth.isLoading && !auth.hasValue) {
         if (onRoot && !AppConfig.isCustomHost) return null;
         return '/splash?from=${Uri.encodeComponent(state.uri.toString())}';
@@ -199,9 +198,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final onChange = loc == '/change-password';
       final onSystem = loc == '/system' || loc.startsWith('/system/');
 
-      // Public landing page: signed-in users skip it and go to their home.
-      // On a tenant's custom domain (white-label) the shared Sheez landing
-      // must never render — the bare root goes straight to the login page.
+      // Root storefront: signed-in staff skip it and go to their home. On a
+      // tenant's custom domain (white-label) the bare root goes straight to
+      // the login page.
       if (onRoot) {
         if (loggedIn) return home;
         return AppConfig.isCustomHost ? '/login' : null;
@@ -242,7 +241,18 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           path: '/splash',
           builder: (_, state) =>
               SplashPage(from: state.uri.queryParameters['from'])),
-      GoRoute(path: '/', builder: (_, __) => const LandingPage()),
+      // The bare root IS the store's public storefront (the marketing landing
+      // page in features/landing is no longer routed). Same page as
+      // /order/{AppConfig.defaultStoreSlug}, which keeps working for QR codes,
+      // shared links and payment returns.
+      GoRoute(
+        path: '/',
+        builder: (_, state) => StorefrontPage(
+          slug: AppConfig.defaultStoreSlug,
+          trackOrderNumber: state.uri.queryParameters['track'],
+          payRef: state.uri.queryParameters['payref'],
+        ),
+      ),
       // Public customer storefront (QR / shared link); no auth, deep-linkable.
       GoRoute(
         path: '/order/:slug',

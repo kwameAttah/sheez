@@ -44,6 +44,14 @@ class AppConfig {
     defaultValue: 'https://sheez-app.web.app',
   );
 
+  /// The store whose public storefront is served at the bare root (`/`). This
+  /// deployment is a single-store site, so the base URL opens that store's
+  /// ordering page directly instead of a marketing landing page.
+  static const String defaultStoreSlug = String.fromEnvironment(
+    'DEFAULT_STORE_SLUG',
+    defaultValue: 'sheez',
+  );
+
   /// The base origin customer-facing links are built on. Prefers the tenant's
   /// active custom domain ([customHost], e.g. `app.acme.com`) so shared links
   /// stay on the tenant's branded host; otherwise the shared public site.
