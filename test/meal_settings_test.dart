@@ -4,17 +4,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/feature_flags/feature_flags_provider.dart';
-import 'package:foodbase_mobile/src/features/auth/application/auth_controller.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_checkin.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/features/settings/presentation/meal_programmes_settings_page.dart';
-import 'package:foodbase_mobile/src/features/settings/presentation/settings_page.dart';
-import 'package:foodbase_mobile/src/features/sms/data/sms_repository.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
-import 'package:foodbase_mobile/src/models/sms.dart';
-import 'package:foodbase_mobile/src/models/store_settings.dart';
-import 'package:foodbase_mobile/src/models/user.dart';
+import 'package:sheez_app/src/core/feature_flags/feature_flags_provider.dart';
+import 'package:sheez_app/src/features/auth/application/auth_controller.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_checkin.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/features/settings/presentation/meal_programmes_settings_page.dart';
+import 'package:sheez_app/src/features/settings/presentation/settings_page.dart';
+import 'package:sheez_app/src/features/sms/data/sms_repository.dart';
+import 'package:sheez_app/src/models/enums.dart';
+import 'package:sheez_app/src/models/sms.dart';
+import 'package:sheez_app/src/models/store_settings.dart';
+import 'package:sheez_app/src/models/user.dart';
 
 class _SignedIn extends AuthController {
   _SignedIn(this.role);

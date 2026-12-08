@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/network/api_exception.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_company.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_models.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/company_pages.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/meal_dashboard_page.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/meal_order_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
+import 'package:sheez_app/src/core/network/api_exception.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_company.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_programmes_models.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/company_pages.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/meal_dashboard_page.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/meal_order_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/features/shell/presentation/nav_destinations.dart';
 
 // Meal programmes, steps 6 and 7 in the app: an employee's own ordering page,
 // the company's account, and the dashboard. The promises under test: a choice

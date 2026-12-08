@@ -13,7 +13,7 @@ import { isPlatformTenantData } from '../lib/platform-tenant.js';
  * a real SYSTEM_ADMIN session. These rows exist so every session has a reason,
  * a start/stop trail in the platform audit, and a history.
  *
- * Reuses the legacy `impersonation_sessions` collection (hirobase-admin's
+ * Reuses the legacy `impersonation_sessions` collection (sheez-admin's
  * custom-token flow) with a distinguishing shape: in-app rows carry
  * `actorUid`/`actorEmail` (Firebase identity) and `superAdminId: null`;
  * legacy rows are the inverse. `tenantUserId` is null here — the operator acts

@@ -15,7 +15,7 @@ import '../data/system_repository.dart';
 /// System console → Receipt: the global subscription-receipt template. Platform
 /// staff upload a logo, set the business name + header/footer notes, choose
 /// which fields show, and configure the platform email sender that delivers the
-/// PDF (customer + an admin copy). Colours are fixed to the hirobase brand — the
+/// PDF (customer + an admin copy). Colours are fixed to the Sheez brand — the
 /// admin controls content, not colour. A "Send sample" button previews the live
 /// template by emailing a sample receipt.
 class ReceiptTemplateView extends ConsumerStatefulWidget {
@@ -233,10 +233,10 @@ class _ReceiptTemplateViewState extends ConsumerState<ReceiptTemplateView> {
             style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
           ),
           const SizedBox(height: 14),
-          _field(_fromName, 'From name', hint: 'e.g. hirobase'),
+          _field(_fromName, 'From name', hint: 'e.g. Sheez'),
           const SizedBox(height: 12),
           _field(_fromEmail, 'From email',
-              hint: 'receipts@hirobase.com',
+              hint: 'receipts@sheez-app.web.app',
               keyboardType: TextInputType.emailAddress),
           const SizedBox(height: 12),
           _field(
@@ -248,7 +248,7 @@ class _ReceiptTemplateViewState extends ConsumerState<ReceiptTemplateView> {
           ),
           const SizedBox(height: 12),
           _field(_adminEmail, 'Admin copy email',
-              hint: 'copies go here (hirobase inbox)',
+              hint: 'copies go here (Sheez inbox)',
               keyboardType: TextInputType.emailAddress),
         ],
       ),
@@ -263,7 +263,7 @@ class _ReceiptTemplateViewState extends ConsumerState<ReceiptTemplateView> {
           Text('Branding & content', style: AppTypography.display(size: 16)),
           const SizedBox(height: 4),
           const Text(
-            'Logo and wording on the receipt. Colours are fixed to the hirobase '
+            'Logo and wording on the receipt. Colours are fixed to the Sheez '
             'brand.',
             style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
           ),
@@ -321,7 +321,7 @@ class _ReceiptTemplateViewState extends ConsumerState<ReceiptTemplateView> {
               hint: 'a tagline under the logo', maxLines: 2),
           const SizedBox(height: 12),
           _field(_footerNote, 'Footer note (optional)',
-              hint: 'e.g. Thank you — support@hirobase.com', maxLines: 2),
+              hint: 'e.g. Thank you — support@sheez-app.web.app', maxLines: 2),
         ],
       ),
     );

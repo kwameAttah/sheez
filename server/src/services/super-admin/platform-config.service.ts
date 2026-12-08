@@ -100,7 +100,7 @@ const PLATFORM_CONFIG_DEFAULTS = {
   metadata: null as unknown,
 };
 
-// ── Subscription receipt template (global hirobase config) ──────────────────
+// ── Subscription receipt template (global Sheez config) ──────────────────
 // The PDF receipt emailed to a customer after a successful subscription
 // payment, plus the platform email sender that delivers it. One config for all
 // stores (subscriptions are collected centrally). The Resend API key is
@@ -110,9 +110,9 @@ export interface ReceiptConfig {
   resendApiKey: string | null;
   fromEmail: string | null;
   fromName: string;
-  /** Copy of every receipt goes here (hirobase staff inbox). */
+  /** Copy of every receipt goes here (Sheez staff inbox). */
   adminEmail: string | null;
-  // Branding / content the admin controls (colours are fixed hirobase brand).
+  // Branding / content the admin controls (colours are fixed Sheez brand).
   logoUrl: string | null;
   businessName: string;
   headerNote: string | null;
@@ -506,10 +506,10 @@ export const platformConfigService = {
     return {
       resendApiKey: r.resendApiKey || null,
       fromEmail: r.fromEmail || null,
-      fromName: r.fromName || 'hirobase',
+      fromName: r.fromName || 'Sheez',
       adminEmail: r.adminEmail || null,
       logoUrl: r.logoUrl || null,
-      businessName: r.businessName || 'hirobase',
+      businessName: r.businessName || 'Sheez',
       headerNote: r.headerNote ?? null,
       footerNote: r.footerNote ?? null,
       // Default every field ON so a freshly-configured receipt is complete.
@@ -569,11 +569,11 @@ export const platformConfigService = {
       updated.resendApiKey = input.resendApiKey ? encrypt(input.resendApiKey.trim()) : null;
     }
     if (input.fromEmail !== undefined) updated.fromEmail = input.fromEmail.trim() || null;
-    if (input.fromName !== undefined) updated.fromName = input.fromName.trim() || 'hirobase';
+    if (input.fromName !== undefined) updated.fromName = input.fromName.trim() || 'Sheez';
     if (input.adminEmail !== undefined) updated.adminEmail = input.adminEmail.trim() || null;
     if (input.logoUrl !== undefined) updated.logoUrl = input.logoUrl.trim() || null;
     if (input.businessName !== undefined) {
-      updated.businessName = input.businessName.trim() || 'hirobase';
+      updated.businessName = input.businessName.trim() || 'Sheez';
     }
     if (input.headerNote !== undefined) updated.headerNote = input.headerNote.trim() || null;
     if (input.footerNote !== undefined) updated.footerNote = input.footerNote.trim() || null;

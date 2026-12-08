@@ -3,12 +3,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/network/api_exception.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_payments.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/meal_payments_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
+import 'package:sheez_app/src/core/network/api_exception.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_payments.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/meal_payments_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/features/shell/presentation/nav_destinations.dart';
+import 'package:sheez_app/src/models/enums.dart';
 
 // Meal programmes, step 4: the slips to check, the verify-and-split dialog,
 // receipts, and refunds and transfers. The promise under test: a payment

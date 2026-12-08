@@ -5,13 +5,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/feature_flags/feature_flags_provider.dart';
-import 'package:foodbase_mobile/src/features/auth/application/auth_controller.dart';
-import 'package:foodbase_mobile/src/features/branches/data/branches_repository.dart';
-import 'package:foodbase_mobile/src/features/branches/presentation/branches_settings_page.dart';
-import 'package:foodbase_mobile/src/models/branch.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
-import 'package:foodbase_mobile/src/models/user.dart';
+import 'package:sheez_app/src/core/feature_flags/feature_flags_provider.dart';
+import 'package:sheez_app/src/features/auth/application/auth_controller.dart';
+import 'package:sheez_app/src/features/branches/data/branches_repository.dart';
+import 'package:sheez_app/src/features/branches/presentation/branches_settings_page.dart';
+import 'package:sheez_app/src/models/branch.dart';
+import 'package:sheez_app/src/models/enums.dart';
+import 'package:sheez_app/src/models/user.dart';
 
 class _Repo implements BranchesRepository {
   final updates = <Map<String, Object?>>[];

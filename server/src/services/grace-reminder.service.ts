@@ -33,7 +33,7 @@ import { platformAppUrl, renewalLinkService } from './renewal-link.service.js';
  *     (`platformConfigService.getSmsConfigRaw()`), never a tenant's SMS wallet —
  *     billing a shop for the message chasing its own unpaid bill is absurd, and
  *     a lapsed shop's wallet is exactly the one likely to be empty.
- *  2. **The sender is ours.** `hirobase`, not the tenant's sender id, because the
+ *  2. **The sender is ours.** `Sheez`, not the tenant's sender id, because the
  *     message is from us about their account. It is CONFIGURABLE, because a
  *     sender id has to be registered with the provider and that is an
  *     operational fact no deploy can assert.
@@ -98,7 +98,7 @@ export const DEFAULT_FINAL_TEMPLATE =
 
 const DEFAULT_CONFIG: Omit<GraceReminderConfig, 'updatedAt' | 'updatedBy'> = {
   enabled: false,
-  senderId: 'hirobase',
+  senderId: 'Sheez',
   cadenceDays: DEFAULT_CADENCE_DAYS,
   template: DEFAULT_TEMPLATE,
   finalTemplate: DEFAULT_FINAL_TEMPLATE,
@@ -574,7 +574,7 @@ export const graceReminderService = {
    *
    * It also reports the sender the gateway has on file for the ACTIVE provider,
    * because the trap this feature walked into is that the platform carries a
-   * sender id PER provider — `hirobase` for Hubtel, something else for BMS — and
+   * sender id PER provider — `Sheez` for Hubtel, something else for BMS — and
    * a reminder sender that belongs to the other provider fails at send time.
    */
   async probeGateway() {

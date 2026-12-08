@@ -9,25 +9,25 @@ import { resendService } from './resend.service.js';
 
 /**
  * Emails a branded PDF receipt after a successful subscription payment: one to
- * the paying customer and a copy to the configured hirobase admin inbox. The
+ * the paying customer and a copy to the configured Sheez admin inbox. The
  * template (logo, business name, header/footer notes, which fields show) and
  * the platform email sender are configured globally in
  * platform_config/singleton.receiptConfig (SYSTEM_ADMIN, System console →
- * Receipt). Colours are fixed to the hirobase brand.
+ * Receipt). Colours are fixed to the Sheez brand.
  *
  * Fired once per payment from subscription.service.verifyRenewal (only the
  * caller that actually applied the renewal reaches the trigger), and guarded a
  * second time by a `receiptSentAt` stamp on the payment doc.
  */
 
-// ── hirobase brand palette (fixed — the admin controls content, not colour) ──
+// ── Sheez brand palette (fixed — the admin controls content, not colour) ──
 const COLORS = {
   ink: '#262626', // charcoal — body text & the wordmark
   muted: '#6D6D6D', // charcoal500 — labels
-  accent: '#E04818', // brand500 terracotta — rules, total
-  paid: '#186838', // sage500 — PAID badge
+  accent: '#2E7D4A', // Sheez leaf green — rules, total
+  paid: '#2E7D4A', // Sheez leaf green — PAID badge
   hair: '#E7E7E7', // charcoal100 — table borders
-  cream: '#FDF9F3', // cream100 — table header fill
+  cream: '#EEF6EF', // Sheez mint — table header fill
   white: '#FFFFFF',
 };
 
@@ -351,7 +351,7 @@ function emailHtml(data: ReceiptData): string {
     } has been renewed for ${monthsLabel(data.months)}.</p>
     <table style="border-collapse:collapse;width:100%;margin:0 0 16px">
       <tr><td style="padding:6px 0;color:#6D6D6D">Amount paid</td>
-          <td style="padding:6px 0;text-align:right;font-weight:bold;color:#E04818">${total}</td></tr>
+          <td style="padding:6px 0;text-align:right;font-weight:bold;color:#2E7D4A">${total}</td></tr>
       ${
         data.show.showPeriod && (data.periodStart || data.periodEnd)
           ? `<tr><td style="padding:6px 0;color:#6D6D6D">Covers</td><td style="padding:6px 0;text-align:right">${fmtDate(
@@ -400,7 +400,7 @@ export const subscriptionReceiptService = {
 
     const recipients: string[] = [];
     if (payment.email) recipients.push(payment.email);
-    // The admin copy always goes out (hirobase's record), even if the customer
+    // The admin copy always goes out (Sheez's record), even if the customer
     // email is missing.
     const adminCopy = cfg.adminEmail && cfg.adminEmail !== payment.email ? cfg.adminEmail : null;
     if (recipients.length === 0 && !adminCopy) {

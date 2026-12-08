@@ -765,7 +765,7 @@ router.get(
 
 // ---------------------------------------------------------------------------
 // Platform audit viewer — the same top-level platform_audit_logs the retired
-// hirobase portal wrote, now filterable in-app. Rows from BOTH eras render:
+// Sheez portal wrote, now filterable in-app. Rows from BOTH eras render:
 // legacy ones carry superAdminId, in-app ones actorId/actorEmail.
 // ---------------------------------------------------------------------------
 
@@ -913,7 +913,7 @@ router.post(
 //
 // The account every store sends through unless it has set its own keys, and
 // where the platform-wide ACTIVE PROVIDER (Hubtel or BMS) is chosen. It had no
-// in-app surface before (only the hirobase-admin super-admin portal), so a
+// in-app surface before (only the sheez-admin super-admin portal), so a
 // SYSTEM_ADMIN could neither set the central keys nor switch providers when
 // Hubtel lagged from the app. That is what this fixes.
 // ---------------------------------------------------------------------------
@@ -1031,7 +1031,7 @@ router.post(
 // PLATFORM-WIDE, not per-tenant — quite different from the "Payments — Paystack"
 // card, which holds a single store's OWN keys.
 //
-// It previously had no in-app surface at all (only the separate hirobase-admin
+// It previously had no in-app surface at all (only the separate sheez-admin
 // super-admin portal), so nobody could set it from here — which meant the guard
 // that (correctly) refuses to switch a store to CENTRAL with no central keys was
 // impossible to clear. That is what this exists to fix.
@@ -1084,7 +1084,7 @@ router.put(
 // the super-admin portal consumes), but every System Console test card parses
 // `{ ok, message }`. Left unmapped, `ok` is absent → false → a PASSING test renders
 // red with an error icon. Normalise here rather than changing the shared service,
-// which hirobase-admin also calls.
+// which sheez-admin also calls.
 router.post(
   '/paystack-gateway/test',
   asyncHandler(async (req, res) => {
@@ -2058,7 +2058,7 @@ router.get(
   })
 );
 
-// GET /api/system/subscription/payments/:id/receipt — the hirobase-branded PDF
+// GET /api/system/subscription/payments/:id/receipt — the sheez-branded PDF
 // receipt for a PAID payment, as a download. The same document the customer is
 // emailed on success, but built without touching the email sender: it is the
 // only way to get a receipt at all while the platform Resend sender is
@@ -2152,13 +2152,13 @@ router.post(
 );
 
 // ---------------------------------------------------------------------------
-// Subscription receipt template (global hirobase config).
+// Subscription receipt template (global Sheez config).
 //
 // The PDF receipt emailed to a customer after a successful subscription payment
 // (and copied to an admin inbox), plus the platform Resend sender that delivers
 // it. One config for all stores — subscriptions are collected centrally. The
 // admin controls the logo, business name, header/footer notes, and which fields
-// show; the colours are fixed to the hirobase brand.
+// show; the colours are fixed to the Sheez brand.
 // ---------------------------------------------------------------------------
 
 // GET /api/system/receipt-config — masked (Resend key never returned raw).

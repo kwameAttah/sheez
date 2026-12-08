@@ -428,7 +428,7 @@ async function main() {
       email: 'natalie@crispy-crust.com',
       logo: logoUrl,
       receiptHeader: 'Crispy Crust',
-      receiptFooter: 'sheez powered by Hirobase',
+      receiptFooter: 'sheez powered by Sheez',
       updatedAt: FieldValue.serverTimestamp(),
     },
     { merge: true },

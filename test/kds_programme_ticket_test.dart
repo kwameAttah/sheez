@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
-import 'package:foodbase_mobile/src/models/kds.dart';
+import 'package:sheez_app/src/models/enums.dart';
+import 'package:sheez_app/src/models/kds.dart';
 
 /// A meal programme's ticket on the Kitchen Display (PRD change CR-3): the
 /// shape the server sends must read as a programme, with its cook-for count.

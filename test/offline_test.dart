@@ -3,18 +3,18 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 
-import 'package:foodbase_mobile/src/features/offline/data/cache_store.dart';
-import 'package:foodbase_mobile/src/features/offline/data/sync_models.dart';
-import 'package:foodbase_mobile/src/features/offline/application/offline_checkout.dart';
-import 'package:foodbase_mobile/src/features/pos/application/cart_controller.dart';
-import 'package:foodbase_mobile/src/features/pos/data/pos_repository.dart';
-import 'package:foodbase_mobile/src/models/models.dart';
+import 'package:sheez_app/src/features/offline/data/cache_store.dart';
+import 'package:sheez_app/src/features/offline/data/sync_models.dart';
+import 'package:sheez_app/src/features/offline/application/offline_checkout.dart';
+import 'package:sheez_app/src/features/pos/application/cart_controller.dart';
+import 'package:sheez_app/src/features/pos/data/pos_repository.dart';
+import 'package:sheez_app/src/models/models.dart';
 
 void main() {
   late Directory tempDir;
 
   setUp(() async {
-    tempDir = await Directory.systemTemp.createTemp('foodbase_offline_test');
+    tempDir = await Directory.systemTemp.createTemp('sheez_offline_test');
     Hive.init(tempDir.path);
   });
 

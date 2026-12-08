@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/network/api_exception.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_models.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_repository.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/meal_programmes_page.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/member_import_sheet.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/programme_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
+import 'package:sheez_app/src/core/network/api_exception.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_programmes_models.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_programmes_repository.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/meal_programmes_page.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/member_import_sheet.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/programme_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/features/shell/presentation/nav_destinations.dart';
+import 'package:sheez_app/src/models/enums.dart';
 import 'package:go_router/go_router.dart';
 
 // Meal programmes, step 2: the list of schools and companies, one programme's

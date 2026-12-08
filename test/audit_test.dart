@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/models/audit_log.dart';
+import 'package:sheez_app/src/models/audit_log.dart';
 
 void main() {
   test('AuditEvent parses a server row', () {

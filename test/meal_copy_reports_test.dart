@@ -3,17 +3,17 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/network/api_exception.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_attendance.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_checkin.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_models.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_repository.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/meal_card_design.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/meal_reports_page.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/programme_copy.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/qr_cards_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
+import 'package:sheez_app/src/core/network/api_exception.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_attendance.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_checkin.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_programmes_models.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_programmes_repository.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/meal_card_design.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/meal_reports_page.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/programme_copy.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/qr_cards_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/features/shell/presentation/nav_destinations.dart';
 
 // Meal programmes: Duplicate, copying people from a past programme, the "who
 // ate" report and the QR cards (print and send to parents on WhatsApp), at

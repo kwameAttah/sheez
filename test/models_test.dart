@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/payouts/data/payout_repository.dart';
-import 'package:foodbase_mobile/src/features/pos/application/cart_controller.dart';
-import 'package:foodbase_mobile/src/models/models.dart';
-import 'package:foodbase_mobile/src/models/provider_test_result.dart';
+import 'package:sheez_app/src/features/payouts/data/payout_repository.dart';
+import 'package:sheez_app/src/features/pos/application/cart_controller.dart';
+import 'package:sheez_app/src/models/models.dart';
+import 'package:sheez_app/src/models/provider_test_result.dart';
 
 void main() {
   group('payout gateway status', () {

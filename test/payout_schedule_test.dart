@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/payouts/application/payout_schedule.dart';
-import 'package:foodbase_mobile/src/features/payouts/data/payout_repository.dart';
+import 'package:sheez_app/src/features/payouts/application/payout_schedule.dart';
+import 'package:sheez_app/src/features/payouts/data/payout_repository.dart';
 
 PayoutConfig cfg({
   bool enabled = true,

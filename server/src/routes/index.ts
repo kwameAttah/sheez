@@ -132,7 +132,7 @@ import systemRoutes from './system.routes.js';
 import setupStatusRoutes from './setup-status.routes.js';
 // BYA onboarding agents — manifest/playbook surface (fba_ agent keys)
 import agentRoutes from './agent.routes.js';
-// Tenant-facing subscription status + renewal (in-app; replaces the hirobase portal)
+// Tenant-facing subscription status + renewal (in-app; replaces the Sheez portal)
 import subscriptionRoutes, { internalSubscriptionRouter } from './subscription.routes.js';
 
 const router = Router();

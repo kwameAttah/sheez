@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/pos/application/cart_controller.dart';
-import 'package:foodbase_mobile/src/features/pos/data/pos_repository.dart';
-import 'package:foodbase_mobile/src/features/pos/presentation/pos_page.dart';
-import 'package:foodbase_mobile/src/features/settings/data/settings_repository.dart';
-import 'package:foodbase_mobile/src/models/delivery.dart';
-import 'package:foodbase_mobile/src/models/product.dart';
-import 'package:foodbase_mobile/src/models/session.dart';
-import 'package:foodbase_mobile/src/models/store_settings.dart';
+import 'package:sheez_app/src/features/pos/application/cart_controller.dart';
+import 'package:sheez_app/src/features/pos/data/pos_repository.dart';
+import 'package:sheez_app/src/features/pos/presentation/pos_page.dart';
+import 'package:sheez_app/src/features/settings/data/settings_repository.dart';
+import 'package:sheez_app/src/models/delivery.dart';
+import 'package:sheez_app/src/models/product.dart';
+import 'package:sheez_app/src/models/session.dart';
+import 'package:sheez_app/src/models/store_settings.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// Once an online order is accepted onto the register, the cashier works from

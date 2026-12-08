@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/storefront/application/storefront_menu_tree.dart';
-import 'package:foodbase_mobile/src/features/storefront/data/storefront_models.dart';
+import 'package:sheez_app/src/features/storefront/application/storefront_menu_tree.dart';
+import 'package:sheez_app/src/features/storefront/data/storefront_models.dart';
 
 MenuProduct _p(String id, {String? image}) =>
     MenuProduct(id: id, name: 'Item $id', sellingPrice: 10, image: image);

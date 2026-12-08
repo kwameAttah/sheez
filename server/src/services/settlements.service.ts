@@ -6,7 +6,7 @@
  * `req.tenantId` from our JWT is used as the Firestore doc ID.
  *
  * The feature-flag scope used for `paymentConfig` / `assertPaymentsEnabled`
- * is the Hirobase-level "hirobase" tenant — payments are gated at platform
+ * is the Sheez-level "Sheez" tenant — payments are gated at platform
  * level, not per-restaurant. Per-restaurant rate overrides are still
  * supported by writing to `paymentConfig/tenants/{restaurantId}`.
  */
@@ -29,8 +29,16 @@ import {
 import { FieldValue } from 'firebase-admin/firestore';
 import { riderDb } from '../lib/firebase-admin.js';
 
-const HIROBASE_TENANT = 'hirobase';
-const APP: AppId = 'SHEEZ';
+// Both values below are keys in the SHARED payments system (the
+// @hirobase/payments-core library and the rides database it reads), not names
+// of ours to choose:
+//  - PAYMENTS_TENANT is the platform-level config document that system keeps.
+//  - APP must be an app that library knows. Its AppId list does not include
+//    Sheez yet, so settlements stay inert until 'SHEEZ' is added there. It is
+//    deliberately NOT set to another app's id: that would file Sheez's
+//    settlements under that app's records.
+const PAYMENTS_TENANT = 'hirobase';
+const APP = 'SHEEZ' as AppId;
 
 let _adapter: StorageAdapter | null = null;
 let _paystack: PaystackClient | null = null;
@@ -46,7 +54,7 @@ function adapter(): StorageAdapter {
     },
     recipientDocPath: (type, id) =>
       type === 'rider' ? `riders/${id}` : `restaurants/${id}`,
-    tenantFeaturesDocPath: () => `tenants/${HIROBASE_TENANT}`,
+    tenantFeaturesDocPath: () => `tenants/${PAYMENTS_TENANT}`,
   });
   return _adapter;
 }
@@ -72,7 +80,7 @@ export const settlementsService = {
       adapter().getSettlement('merchant', restaurantId),
       adapter().getEarnings('merchant', restaurantId),
     ]);
-    const config = await configService().get(HIROBASE_TENANT);
+    const config = await configService().get(PAYMENTS_TENANT);
     return {
       settlement,
       earnings,
@@ -102,7 +110,7 @@ export const settlementsService = {
       paystack(),
       configService(),
       {
-        tenantId: HIROBASE_TENANT,
+        tenantId: PAYMENTS_TENANT,
         app: APP,
         recipientType: 'merchant',
         recipientId: params.restaurantId,
@@ -130,7 +138,7 @@ export const settlementsService = {
       paystack(),
       configService(),
       {
-        tenantId: HIROBASE_TENANT,
+        tenantId: PAYMENTS_TENANT,
         app: APP,
         recipientType: 'merchant',
         recipientId: params.restaurantId,
@@ -164,7 +172,7 @@ export const settlementsService = {
       paystack(),
       configService(),
       {
-        tenantId: HIROBASE_TENANT,
+        tenantId: PAYMENTS_TENANT,
         app: APP,
         recipientType: 'merchant',
         recipientId: params.restaurantId,

@@ -21,8 +21,8 @@
  *     Pass --purge-history to erase it too.
  *
  * Usage:
- *   cd server && npx tsx scripts/delete-tenant.ts --slug=foodbase-demo-store
- *   cd server && npx tsx scripts/delete-tenant.ts --slug=foodbase-demo-store --confirm=foodbase-demo-store
+ *   cd server && npx tsx scripts/delete-tenant.ts --slug=sheez-demo-store
+ *   cd server && npx tsx scripts/delete-tenant.ts --slug=sheez-demo-store --confirm=sheez-demo-store
  *   … --purge-history      also delete platform_audit_logs + impersonation_sessions rows
  *   … --backup=<path>      override the backup file location
  *   … --force              allow deleting a tenant that still holds business data

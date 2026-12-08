@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/network/api_response.dart';
-import 'package:foodbase_mobile/src/features/sales/data/sales_repository.dart';
-import 'package:foodbase_mobile/src/features/sales/presentation/sales_page.dart';
-import 'package:foodbase_mobile/src/models/sale.dart';
+import 'package:sheez_app/src/core/network/api_response.dart';
+import 'package:sheez_app/src/features/sales/data/sales_repository.dart';
+import 'package:sheez_app/src/features/sales/presentation/sales_page.dart';
+import 'package:sheez_app/src/models/sale.dart';
 
 /// Once an online order is settled it leaves the POS Online Orders board and
 /// the kitchen ticket, so the SALE is the last record of it — and the sale is

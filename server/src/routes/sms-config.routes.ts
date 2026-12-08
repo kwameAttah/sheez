@@ -127,7 +127,7 @@ router.put(
 
 // PUT /api/sms/config/hubtel — tenant's own Hubtel account credentials.
 // When both are set they override the central gateway account for this tenant;
-// clearing either (empty string) falls back to the central "hirobase" gateway.
+// clearing either (empty string) falls back to the central "Sheez" gateway.
 // Key entry is SYSTEM_ADMIN-only (System Console), like Paystack above.
 const updateHubtelSchema = z.object({
   hubtelClientId: z.string().optional(),

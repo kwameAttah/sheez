@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:foodbase_mobile/src/core/theme/app_colors.dart';
-import 'package:foodbase_mobile/src/core/theme/app_theme.dart';
-import 'package:foodbase_mobile/src/features/pos/application/online_order_alert_controller.dart';
-import 'package:foodbase_mobile/src/features/pos/presentation/online_order_alarm_bar.dart';
-import 'package:foodbase_mobile/src/features/pos/presentation/online_order_alert_popup.dart';
-import 'package:foodbase_mobile/src/features/settings/presentation/alert_style_picker.dart';
-import 'package:foodbase_mobile/src/models/delivery.dart';
+import 'package:sheez_app/src/core/theme/app_colors.dart';
+import 'package:sheez_app/src/core/theme/app_theme.dart';
+import 'package:sheez_app/src/features/pos/application/online_order_alert_controller.dart';
+import 'package:sheez_app/src/features/pos/presentation/online_order_alarm_bar.dart';
+import 'package:sheez_app/src/features/pos/presentation/online_order_alert_popup.dart';
+import 'package:sheez_app/src/features/settings/presentation/alert_style_picker.dart';
+import 'package:sheez_app/src/models/delivery.dart';
 
 /// Local screenshots of the new-online-order alert over a stand-in till, with
 /// sample orders and no backend:

@@ -6,7 +6,7 @@ import '../../../models/subscription.dart';
 import '../../branches/data/branches_repository.dart';
 
 /// Talks to this app's own server (`/api/subscription*`) for subscription
-/// status + Paystack renewal — the external hirobase portal is retired.
+/// status + Paystack renewal — the external Sheez portal is retired.
 class SubscriptionRepository {
   SubscriptionRepository(this._api);
   final ApiClient _api;

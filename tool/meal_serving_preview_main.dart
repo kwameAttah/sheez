@@ -8,13 +8,13 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:foodbase_mobile/src/core/theme/app_theme.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_checkin.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_models.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_repository.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_serving.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/serving_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/core/theme/app_theme.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_checkin.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_programmes_models.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_programmes_repository.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_serving.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/serving_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
 
 class _Serving implements MealServingRepository {
   @override

@@ -1,7 +1,7 @@
 // Full-screen ("immersive") screens: the POS and Chat open with the side menu
 // hidden; the slim strip's menu button brings it back for that screen only.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/shell/presentation/app_shell.dart';
+import 'package:sheez_app/src/features/shell/presentation/app_shell.dart';
 
 void main() {
   group('which screens are full-screen', () {

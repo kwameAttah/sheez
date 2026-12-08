@@ -57,7 +57,7 @@ export const authenticateSuperAdmin = async (
     req.superAdmin = { id: doc.id, email: sa.email, name: sa.name, role: sa.role };
     next();
   } catch (error) {
-    // TEMP DEBUG: see what token shape is actually arriving from hirobase-admin
+    // TEMP DEBUG: see what token shape is actually arriving from sheez-admin
     try {
       const authHeader = req.headers.authorization;
       const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : '';

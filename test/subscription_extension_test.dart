@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/branches/data/branches_repository.dart';
-import 'package:foodbase_mobile/src/features/system/data/system_repository.dart';
-import 'package:foodbase_mobile/src/features/system/presentation/subscription_admin_view.dart';
-import 'package:foodbase_mobile/src/models/branch.dart';
-import 'package:foodbase_mobile/src/models/subscription.dart';
+import 'package:sheez_app/src/features/branches/data/branches_repository.dart';
+import 'package:sheez_app/src/features/system/data/system_repository.dart';
+import 'package:sheez_app/src/features/system/presentation/subscription_admin_view.dart';
+import 'package:sheez_app/src/models/branch.dart';
+import 'package:sheez_app/src/models/subscription.dart';
 
 /// An extension ON CREDIT: staff gave a store more time to pay. It keeps
 /// working, but it has not paid — so the banner must keep saying so, the pay

@@ -9,9 +9,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:foodbase_mobile/src/features/pre_order/data/pre_order_models.dart';
-import 'package:foodbase_mobile/src/features/storefront/data/storefront_models.dart';
-import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_theme.dart';
+import 'package:sheez_app/src/features/pre_order/data/pre_order_models.dart';
+import 'package:sheez_app/src/features/storefront/data/storefront_models.dart';
+import 'package:sheez_app/src/features/storefront/presentation/storefront_theme.dart';
 
 void main() {
   group('SfBackdrop', () {

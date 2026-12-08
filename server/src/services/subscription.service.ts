@@ -24,12 +24,12 @@ import { subscriptionReceiptService } from './subscription-receipt.service.js';
 
 /**
  * Tenant-facing subscription management, in-app — replaces the external
- * hirobase portal the Flutter Subscription page used to call.
+ * Sheez portal the Flutter Subscription page used to call.
  *
  * Data model:
  *  - Canonical entitlement dates live where they always have: `tenants/{id}`
  *    (`status`, `trialEndsAt`) and top-level `platform_subscriptions`
- *    (`currentPeriodStart/End`) — so the separate hirobase super-admin console
+ *    (`currentPeriodStart/End`) — so the separate Sheez super-admin console
  *    keeps reading/writing the same truth.
  *  - `tenants/{id}.billing` is a denormalized map { mode, expiresAt, warnDays,
  *    graceDays, warnMessage, monthlyPriceCents, minMonths } written
@@ -859,7 +859,7 @@ export const tenantSubscriptionService = {
 
   /**
    * The System console PUT: SYSTEM_ADMIN sets the store's entitlement by hand.
-   * TRIAL keeps `platform_subscriptions` coherent for the hirobase console by
+   * TRIAL keeps `platform_subscriptions` coherent for the Sheez console by
    * expiring any stray ACTIVE sub; SUBSCRIPTION upserts the sub doc with the
    * given period. Both write the denormalized `billing` map wholesale — this is
    * also what turns enforcement ON for a store the first time it is saved.

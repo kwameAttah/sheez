@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/network/api_response.dart';
-import 'package:foodbase_mobile/src/features/delivery/data/delivery_repository.dart';
-import 'package:foodbase_mobile/src/features/delivery/presentation/delivery_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/models/delivery.dart';
-import 'package:foodbase_mobile/src/models/driver.dart';
+import 'package:sheez_app/src/core/network/api_response.dart';
+import 'package:sheez_app/src/features/delivery/data/delivery_repository.dart';
+import 'package:sheez_app/src/features/delivery/presentation/delivery_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/models/delivery.dart';
+import 'package:sheez_app/src/models/driver.dart';
 
 /// The note a customer types into "Add a note for the kitchen" at storefront
 /// checkout is the only free text they can send the shop — it is where the

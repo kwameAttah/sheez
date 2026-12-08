@@ -3,12 +3,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
-import 'package:foodbase_mobile/src/features/whatsapp_inbox/data/whatsapp_inbox_models.dart';
-import 'package:foodbase_mobile/src/features/whatsapp_inbox/data/whatsapp_inbox_repository.dart';
-import 'package:foodbase_mobile/src/features/whatsapp_inbox/presentation/whatsapp_inbox_page.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/features/shell/presentation/nav_destinations.dart';
+import 'package:sheez_app/src/features/whatsapp_inbox/data/whatsapp_inbox_models.dart';
+import 'package:sheez_app/src/features/whatsapp_inbox/data/whatsapp_inbox_repository.dart';
+import 'package:sheez_app/src/features/whatsapp_inbox/presentation/whatsapp_inbox_page.dart';
+import 'package:sheez_app/src/models/enums.dart';
 import 'package:go_router/go_router.dart';
 
 // The WhatsApp inbox screen: the conversation list, the thread and the

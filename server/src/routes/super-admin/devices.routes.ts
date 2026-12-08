@@ -6,7 +6,7 @@ import {
 } from '../../services/super-admin/device-management.service.js';
 import { asyncHandler } from '../../middleware/errorHandler.js';
 
-// The retired hirobase portal's device routes. The live surface is the in-app
+// The retired Sheez portal's device routes. The live surface is the in-app
 // System console (/api/system/… in system.routes.ts); both call the same
 // service, so the assignment fields the console writes are never clobbered
 // here — an omitted field is left untouched.

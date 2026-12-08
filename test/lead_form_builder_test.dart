@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:foodbase_mobile/src/features/apply/data/lead_form_models.dart';
-import 'package:foodbase_mobile/src/features/apply/presentation/application_field_input.dart';
+import 'package:sheez_app/src/features/apply/data/lead_form_models.dart';
+import 'package:sheez_app/src/features/apply/presentation/application_field_input.dart';
 
 /// The application-form builder's two-pane layout and the field widgets it
 /// shares with the public `/apply/{token}` page.

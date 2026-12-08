@@ -160,10 +160,10 @@ async function main() {
     const hashedPassword = await bcrypt.hash('password123', 10);
 
     const staffData = [
-      { email: 'manager@foodbasedemo.com', name: 'Akosua Boateng', role: 'MANAGER' as const, phone: '+233 24 234 5678' },
-      { email: 'cashier@foodbasedemo.com', name: 'Kofi Asante', role: 'CASHIER' as const, phone: '+233 24 345 6789' },
-      { email: 'cashier2@foodbasedemo.com', name: 'Adwoa Osei', role: 'CASHIER' as const, phone: '+233 24 456 7890' },
-      { email: 'driver@foodbasedemo.com', name: 'Yaw Darko', role: 'DRIVER' as const, phone: '+233 24 567 8901' },
+      { email: 'manager@sheezdemo.com', name: 'Akosua Boateng', role: 'MANAGER' as const, phone: '+233 24 234 5678' },
+      { email: 'cashier@sheezdemo.com', name: 'Kofi Asante', role: 'CASHIER' as const, phone: '+233 24 345 6789' },
+      { email: 'cashier2@sheezdemo.com', name: 'Adwoa Osei', role: 'CASHIER' as const, phone: '+233 24 456 7890' },
+      { email: 'driver@sheezdemo.com', name: 'Yaw Darko', role: 'DRIVER' as const, phone: '+233 24 567 8901' },
     ];
 
     const staffUsers: Record<string, any> = {};
@@ -183,7 +183,7 @@ async function main() {
       });
       staffUsers[s.role] = user;
       // For second cashier, store separately
-      if (s.email === 'cashier2@foodbasedemo.com') {
+      if (s.email === 'cashier2@sheezdemo.com') {
         staffUsers['CASHIER2'] = user;
       }
     }
@@ -1026,11 +1026,11 @@ async function main() {
     console.log('  - 7 daily cash records');
     console.log('  - 1 feedback form (2 questions)');
     console.log('\nLogin credentials (all use password: password123):');
-    console.log('  Admin:    admin@foodbasedemo.com');
-    console.log('  Manager:  manager@foodbasedemo.com');
-    console.log('  Cashier:  cashier@foodbasedemo.com');
-    console.log('  Cashier2: cashier2@foodbasedemo.com');
-    console.log('  Driver:   driver@foodbasedemo.com');
+    console.log('  Admin:    admin@sheezdemo.com');
+    console.log('  Manager:  manager@sheezdemo.com');
+    console.log('  Cashier:  cashier@sheezdemo.com');
+    console.log('  Cashier2: cashier2@sheezdemo.com');
+    console.log('  Driver:   driver@sheezdemo.com');
     console.log('');
   } finally {
     await prisma.$disconnect();

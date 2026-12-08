@@ -13,19 +13,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'package:foodbase_mobile/src/features/storefront/application/storefront_providers.dart';
-import 'package:foodbase_mobile/src/features/storefront/data/storefront_models.dart';
-import 'package:foodbase_mobile/src/features/storefront/application/storefront_cart_controller.dart';
-import 'package:foodbase_mobile/src/features/storefront/application/storefront_list_geometry.dart';
-import 'package:foodbase_mobile/src/features/storefront/presentation/list_menu_view.dart';
-import 'package:foodbase_mobile/src/features/storefront/presentation/menu_sections_view.dart';
-import 'package:foodbase_mobile/src/features/storefront/presentation/menu_view.dart';
-import 'package:foodbase_mobile/src/features/storefront/presentation/showcase_view.dart';
-import 'package:foodbase_mobile/src/features/storefront/data/storefront_repository.dart';
-import 'package:foodbase_mobile/src/features/storefront/presentation/menu_parts.dart';
-import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_menu_stage.dart';
-import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_page.dart';
-import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_theme.dart';
+import 'package:sheez_app/src/features/storefront/application/storefront_providers.dart';
+import 'package:sheez_app/src/features/storefront/data/storefront_models.dart';
+import 'package:sheez_app/src/features/storefront/application/storefront_cart_controller.dart';
+import 'package:sheez_app/src/features/storefront/application/storefront_list_geometry.dart';
+import 'package:sheez_app/src/features/storefront/presentation/list_menu_view.dart';
+import 'package:sheez_app/src/features/storefront/presentation/menu_sections_view.dart';
+import 'package:sheez_app/src/features/storefront/presentation/menu_view.dart';
+import 'package:sheez_app/src/features/storefront/presentation/showcase_view.dart';
+import 'package:sheez_app/src/features/storefront/data/storefront_repository.dart';
+import 'package:sheez_app/src/features/storefront/presentation/menu_parts.dart';
+import 'package:sheez_app/src/features/storefront/presentation/storefront_menu_stage.dart';
+import 'package:sheez_app/src/features/storefront/presentation/storefront_page.dart';
+import 'package:sheez_app/src/features/storefront/presentation/storefront_theme.dart';
 
 /// Records the analytics a visit sends; nothing else is reached in these tests.
 class _Repo implements StorefrontRepository {

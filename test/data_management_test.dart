@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/models/data_management.dart';
+import 'package:sheez_app/src/models/data_management.dart';
 
 void main() {
   test('DataCategory maps to/from wire', () {

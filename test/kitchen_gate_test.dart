@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/network/api_exception.dart';
-import 'package:foodbase_mobile/src/features/pos/presentation/kitchen_not_ready_dialog.dart';
+import 'package:sheez_app/src/core/network/api_exception.dart';
+import 'package:sheez_app/src/features/pos/presentation/kitchen_not_ready_dialog.dart';
 
 /// Closing an online order at the register force-clears its kitchen ticket to
 /// Served. Doing that while the ticket is still New or Preparing takes the order

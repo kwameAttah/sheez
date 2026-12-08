@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/audio/sound_player.dart';
-import 'package:foodbase_mobile/src/features/pos/application/online_order_alert_controller.dart';
-import 'package:foodbase_mobile/src/features/pos/presentation/online_order_alarm_bar.dart';
-import 'package:foodbase_mobile/src/features/pos/presentation/online_order_alert_popup.dart';
-import 'package:foodbase_mobile/src/models/delivery.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
-import 'package:foodbase_mobile/src/models/sale.dart';
-import 'package:foodbase_mobile/src/models/store_settings.dart';
+import 'package:sheez_app/src/core/audio/sound_player.dart';
+import 'package:sheez_app/src/features/pos/application/online_order_alert_controller.dart';
+import 'package:sheez_app/src/features/pos/presentation/online_order_alarm_bar.dart';
+import 'package:sheez_app/src/features/pos/presentation/online_order_alert_popup.dart';
+import 'package:sheez_app/src/models/delivery.dart';
+import 'package:sheez_app/src/models/enums.dart';
+import 'package:sheez_app/src/models/sale.dart';
+import 'package:sheez_app/src/models/store_settings.dart';
 
 /// The new-online-order alert (2026-11-14). Crispy Crust kept missing orders:
 /// the old alarm rang once, for up to 3 minutes, then went silent for good and

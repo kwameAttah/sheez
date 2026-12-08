@@ -7,7 +7,7 @@ const router = Router();
 
 // Tenant gating the in-app "Update now" prompt: a tenant is offered the latest
 // release only when its `system_update_channel` feature flag is ON. The flag is
-// toggled per tenant from the super-admin portal (hirobase-admin).
+// toggled per tenant from the super-admin portal (sheez-admin).
 const UPDATE_CHANNEL_FLAG = 'system_update_channel';
 
 // GET /api/app/update-status?platform=web&version=x.y.z

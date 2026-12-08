@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/network/api_exception.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_models.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_repository.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_serving.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/serving_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
+import 'package:sheez_app/src/core/network/api_exception.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_programmes_models.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_programmes_repository.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_serving.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/serving_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/features/shell/presentation/nav_destinations.dart';
+import 'package:sheez_app/src/models/enums.dart';
 import 'package:go_router/go_router.dart';
 
 // Meal programmes, step 3: the serving list and the queue that keeps a

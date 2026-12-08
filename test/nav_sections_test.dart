@@ -4,8 +4,8 @@
 // - The WhatsApp inbox is called "Chat" and sits under Overview, not Marketing,
 //   because the accounts team uses it (payment slips) as much as the counter.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
+import 'package:sheez_app/src/features/shell/presentation/nav_destinations.dart';
+import 'package:sheez_app/src/models/enums.dart';
 
 const _mealPaths = ['/meal-programmes', '/meal-parents', '/meal-serving', '/meal-reports', '/meal-payments', '/meal-dashboard'];
 

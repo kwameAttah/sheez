@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/feature_flags/feature_flags_provider.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_parents.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_models.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/data/meal_programmes_repository.dart';
-import 'package:foodbase_mobile/src/features/meal_programmes/presentation/meal_parents_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/core/feature_flags/feature_flags_provider.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_parents.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_programmes_models.dart';
+import 'package:sheez_app/src/features/meal_programmes/data/meal_programmes_repository.dart';
+import 'package:sheez_app/src/features/meal_programmes/presentation/meal_parents_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
 
 // The Parents page: every parent (one per phone) and the children linked to
 // them. The filter rules, the totals that count a child once, and the page at

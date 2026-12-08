@@ -41,13 +41,13 @@ resendService.sendEmail = async (input: any) => {
 
 const CONFIGURED: ReceiptConfig = {
   resendApiKey: 're_test_key',
-  fromEmail: 'receipts@hirobase.com',
-  fromName: 'hirobase',
-  adminEmail: 'admin@hirobase.com',
+  fromEmail: 'receipts@sheez-app.web.app',
+  fromName: 'Sheez',
+  adminEmail: 'admin@sheez-app.web.app',
   logoUrl: null, // null → text fallback, no network fetch
-  businessName: 'hirobase',
+  businessName: 'Sheez',
   headerNote: 'Official subscription receipt',
-  footerNote: 'Thank you for choosing hirobase.',
+  footerNote: 'Thank you for choosing Sheez.',
   showLogo: true, showStoreName: true, showPlan: true,
   showPeriod: true, showReference: true, showFooter: true,
 };
@@ -93,7 +93,7 @@ async function main() {
     check('first send reports sent', r1.sent === true);
     check('two emails sent (customer + admin copy)', SENT.length === 2, `got ${SENT.length}`);
     check('customer email is the payer', JSON.stringify(SENT[0].to) === JSON.stringify(['owner@store.com']));
-    check('admin copy goes to admin inbox', SENT[1].to === 'admin@hirobase.com');
+    check('admin copy goes to admin inbox', SENT[1].to === 'admin@sheez-app.web.app');
     check('both carry a PDF attachment', SENT.every((s) => s.hasPdf));
     check('admin subject is marked [Copy]', SENT[1].subject.startsWith('[Copy]'));
 
@@ -128,7 +128,7 @@ async function main() {
     const id = await seedTenantAndPayment(null);
     const r = await subscriptionReceiptService.sendReceipt(id);
     check('admin copy still sent', r.sent === true && SENT.length === 1);
-    check('recipient is the admin', SENT[0].to === 'admin@hirobase.com');
+    check('recipient is the admin', SENT[0].to === 'admin@sheez-app.web.app');
     await cleanup();
   }
 
@@ -136,7 +136,7 @@ async function main() {
   {
     SENT.length = 0;
     RECEIPT_CFG = { ...CONFIGURED };
-    const r = await subscriptionReceiptService.sendTestReceipt('preview@hirobase.com');
+    const r = await subscriptionReceiptService.sendTestReceipt('preview@sheez-app.web.app');
     check('test send ok', r.ok === true);
     check('one sample email with a PDF', SENT.length === 1 && SENT[0].hasPdf);
   }

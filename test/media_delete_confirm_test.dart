@@ -6,8 +6,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/media/presentation/media_delete_confirm.dart';
-import 'package:foodbase_mobile/src/models/media.dart';
+import 'package:sheez_app/src/features/media/presentation/media_delete_confirm.dart';
+import 'package:sheez_app/src/models/media.dart';
 
 MediaUsagePlace product(String name, [String? id]) =>
     MediaUsagePlace(kind: 'PRODUCT', id: id ?? 'p-$name', name: name);

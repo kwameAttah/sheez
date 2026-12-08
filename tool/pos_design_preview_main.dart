@@ -7,18 +7,18 @@
 //        &view=settings (the settings card instead of the till)
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:foodbase_mobile/src/core/theme/app_theme.dart';
-import 'package:foodbase_mobile/src/core/widgets/app_card.dart';
-import 'package:foodbase_mobile/src/features/pos/data/pos_repository.dart';
-import 'package:foodbase_mobile/src/features/pos/presentation/pos_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/features/settings/data/settings_repository.dart';
-import 'package:foodbase_mobile/src/features/settings/presentation/pos_design_section.dart';
-import 'package:foodbase_mobile/src/models/category.dart';
-import 'package:foodbase_mobile/src/models/pos_design.dart';
-import 'package:foodbase_mobile/src/models/product.dart';
-import 'package:foodbase_mobile/src/models/session.dart';
-import 'package:foodbase_mobile/src/models/store_settings.dart';
+import 'package:sheez_app/src/core/theme/app_theme.dart';
+import 'package:sheez_app/src/core/widgets/app_card.dart';
+import 'package:sheez_app/src/features/pos/data/pos_repository.dart';
+import 'package:sheez_app/src/features/pos/presentation/pos_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/features/settings/data/settings_repository.dart';
+import 'package:sheez_app/src/features/settings/presentation/pos_design_section.dart';
+import 'package:sheez_app/src/models/category.dart';
+import 'package:sheez_app/src/models/pos_design.dart';
+import 'package:sheez_app/src/models/product.dart';
+import 'package:sheez_app/src/models/session.dart';
+import 'package:sheez_app/src/models/store_settings.dart';
 
 String img(String id) => '${Uri.base.origin}/img/$id.jpg';
 

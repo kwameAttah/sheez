@@ -5,11 +5,11 @@
 // cashier sees the extras and the note.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/storefront/application/storefront_cart_controller.dart';
-import 'package:foodbase_mobile/src/features/storefront/application/storefront_list_geometry.dart';
-import 'package:foodbase_mobile/src/features/storefront/application/storefront_menu_tree.dart';
-import 'package:foodbase_mobile/src/features/storefront/data/storefront_models.dart';
-import 'package:foodbase_mobile/src/models/delivery.dart';
+import 'package:sheez_app/src/features/storefront/application/storefront_cart_controller.dart';
+import 'package:sheez_app/src/features/storefront/application/storefront_list_geometry.dart';
+import 'package:sheez_app/src/features/storefront/application/storefront_menu_tree.dart';
+import 'package:sheez_app/src/features/storefront/data/storefront_models.dart';
+import 'package:sheez_app/src/models/delivery.dart';
 
 MenuProduct _p(String id) =>
     MenuProduct(id: id, name: 'Item $id', sellingPrice: 10);

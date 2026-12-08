@@ -15,7 +15,7 @@
  *     period's end; calendar-month addition clamps (Jan 31 + 1mo = Feb 28/29).**
  *  4. **The System PUT denormalizes correctly** — tenant status, trialEndsAt,
  *     billing map and platform_subscriptions stay in sync (switching to TRIAL
- *     expires stray ACTIVE subs so the hirobase console stays coherent).
+ *     expires stray ACTIVE subs so the Sheez console stays coherent).
  *
  * It REFUSES to run unless FIRESTORE_EMULATOR_HOST is set, so it can never touch
  * production Firestore. Run it through the emulator (which sets that var):

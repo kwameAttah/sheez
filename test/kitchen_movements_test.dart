@@ -11,9 +11,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:foodbase_mobile/src/features/kitchen/data/kitchen_repository.dart';
-import 'package:foodbase_mobile/src/features/kitchen/presentation/tabs/movements_tab.dart';
-import 'package:foodbase_mobile/src/models/kitchen.dart';
+import 'package:sheez_app/src/features/kitchen/data/kitchen_repository.dart';
+import 'package:sheez_app/src/features/kitchen/presentation/tabs/movements_tab.dart';
+import 'package:sheez_app/src/models/kitchen.dart';
 
 final _used = KitchenMovement(
   id: 'used-1',

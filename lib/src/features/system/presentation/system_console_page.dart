@@ -1299,7 +1299,7 @@ class _PlatformSmsCardState extends ConsumerState<_PlatformSmsCard> {
 /// account", and the one Automatic Payouts sweeps out of. Platform-wide, and NOT
 /// the same thing as the store's own keys above.
 ///
-/// This had no in-app surface at all until now (only the separate hirobase-admin
+/// This had no in-app surface at all until now (only the separate sheez-admin
 /// portal), which meant the guard that refuses to switch a store to CENTRAL with
 /// no central keys was impossible to clear from inside the app.
 class _PlatformPaystackCard extends ConsumerStatefulWidget {

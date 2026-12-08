@@ -9,7 +9,7 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 import { graceReminderService } from '../services/grace-reminder.service.js';
 
 // /api/subscription — the tenant-facing subscription surface (status + renew by
-// paying on the central gateway). Replaces the external hirobase portal the
+// paying on the central gateway). Replaces the external Sheez portal the
 // Flutter Subscription page used to call. This path is EXEMPT from the
 // subscription-expiry guard: a blocked store must still be able to load this
 // page and pay its way back in.

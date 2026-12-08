@@ -4,14 +4,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/auth/application/auth_controller.dart';
-import 'package:foodbase_mobile/src/features/publiclinks/data/publiclinks_repository.dart';
-import 'package:foodbase_mobile/src/features/publiclinks/presentation/storefront_options_card.dart';
-import 'package:foodbase_mobile/src/features/settings/data/settings_repository.dart';
-import 'package:foodbase_mobile/src/features/storefront/data/storefront_models.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
-import 'package:foodbase_mobile/src/models/store_settings.dart';
-import 'package:foodbase_mobile/src/models/user.dart';
+import 'package:sheez_app/src/features/auth/application/auth_controller.dart';
+import 'package:sheez_app/src/features/publiclinks/data/publiclinks_repository.dart';
+import 'package:sheez_app/src/features/publiclinks/presentation/storefront_options_card.dart';
+import 'package:sheez_app/src/features/settings/data/settings_repository.dart';
+import 'package:sheez_app/src/features/storefront/data/storefront_models.dart';
+import 'package:sheez_app/src/models/enums.dart';
+import 'package:sheez_app/src/models/store_settings.dart';
+import 'package:sheez_app/src/models/user.dart';
 
 class _StubAdmin extends AuthController {
   @override

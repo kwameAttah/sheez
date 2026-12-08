@@ -30,7 +30,7 @@ extension UpdatePhaseX on UpdatePhase {
 }
 
 /// Fullscreen update experience — deliberately the splash screen's twin (same
-/// white field, same brand mark, same Hirobase footer), because it stands in the
+/// white field, same brand mark, same Sheez footer), because it stands in the
 /// same place: the app is being rebuilt under the user and there is nothing for
 /// them to do but watch.
 ///

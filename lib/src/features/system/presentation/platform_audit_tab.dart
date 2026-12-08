@@ -29,7 +29,7 @@ final _auditPageProvider = StateProvider<int>((_) => 1);
 final _auditTenantOnlyProvider = StateProvider<bool>((_) => false);
 
 /// Platform audit viewer — the top-level `platform_audit_logs`, newest first.
-/// Shows rows from BOTH eras (the retired hirobase portal and the in-app
+/// Shows rows from BOTH eras (the retired Sheez portal and the in-app
 /// console); "This tenant only" scopes to the tenant the console is targeting.
 class PlatformAuditTab extends ConsumerWidget {
   const PlatformAuditTab({super.key});

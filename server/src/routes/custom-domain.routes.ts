@@ -21,7 +21,7 @@ import { getTenantId, getTenantRoot } from '../lib/tenant-context.js';
  *     the writes are role-gated too (same reasoning as payment-settings/keys).
  *
  * The separate super-admin endpoints (POST /super-admin/tenants/:id/custom-domain*)
- * remain for the external hirobase-admin portal; both call the same domainService.
+ * remain for the external sheez-admin portal; both call the same domainService.
  */
 
 const router = Router();

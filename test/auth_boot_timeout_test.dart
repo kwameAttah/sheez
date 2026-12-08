@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/providers.dart';
-import 'package:foodbase_mobile/src/features/auth/application/auth_controller.dart';
+import 'package:sheez_app/src/core/providers.dart';
+import 'package:sheez_app/src/features/auth/application/auth_controller.dart';
 
 /// The app must never be pinned on the brand splash forever.
 ///

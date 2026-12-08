@@ -7,24 +7,24 @@
 //        &cats=cards  (Menu sections: categories as cards before their items)
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:foodbase_mobile/src/features/storefront/application/storefront_providers.dart';
-import 'package:foodbase_mobile/src/features/storefront/data/storefront_models.dart';
-import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_menu_stage.dart';
-import 'package:foodbase_mobile/src/features/storefront/presentation/storefront_theme.dart';
-import 'package:foodbase_mobile/src/core/theme/app_theme.dart';
-import 'package:foodbase_mobile/src/models/store_settings.dart';
-import 'package:foodbase_mobile/src/features/publiclinks/data/storefront_design_repository.dart';
-import 'package:foodbase_mobile/src/features/publiclinks/presentation/storefront_design_card.dart';
-import 'package:foodbase_mobile/src/features/publiclinks/presentation/custom_menu_page.dart';
-import 'package:foodbase_mobile/src/features/publiclinks/presentation/storefront_showcase_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/features/settings/data/settings_repository.dart';
-import 'package:foodbase_mobile/src/core/network/api_response.dart';
-import 'package:foodbase_mobile/src/features/categories/data/categories_repository.dart';
-import 'package:foodbase_mobile/src/features/products/data/products_repository.dart';
-import 'package:foodbase_mobile/src/features/products/presentation/products_page.dart';
-import 'package:foodbase_mobile/src/models/category.dart';
-import 'package:foodbase_mobile/src/models/product.dart';
+import 'package:sheez_app/src/features/storefront/application/storefront_providers.dart';
+import 'package:sheez_app/src/features/storefront/data/storefront_models.dart';
+import 'package:sheez_app/src/features/storefront/presentation/storefront_menu_stage.dart';
+import 'package:sheez_app/src/features/storefront/presentation/storefront_theme.dart';
+import 'package:sheez_app/src/core/theme/app_theme.dart';
+import 'package:sheez_app/src/models/store_settings.dart';
+import 'package:sheez_app/src/features/publiclinks/data/storefront_design_repository.dart';
+import 'package:sheez_app/src/features/publiclinks/presentation/storefront_design_card.dart';
+import 'package:sheez_app/src/features/publiclinks/presentation/custom_menu_page.dart';
+import 'package:sheez_app/src/features/publiclinks/presentation/storefront_showcase_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/features/settings/data/settings_repository.dart';
+import 'package:sheez_app/src/core/network/api_response.dart';
+import 'package:sheez_app/src/features/categories/data/categories_repository.dart';
+import 'package:sheez_app/src/features/products/data/products_repository.dart';
+import 'package:sheez_app/src/features/products/presentation/products_page.dart';
+import 'package:sheez_app/src/models/category.dart';
+import 'package:sheez_app/src/models/product.dart';
 
 String img(String id) => '${Uri.base.origin}/img/$id.jpg';
 

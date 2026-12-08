@@ -2,7 +2,7 @@
 // web client's public ordering route exactly: {origin}/order/{slug}.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/config/app_config.dart';
+import 'package:sheez_app/src/core/config/app_config.dart';
 
 void main() {
   test('publicOrderUrl builds the public storefront route from a slug', () {

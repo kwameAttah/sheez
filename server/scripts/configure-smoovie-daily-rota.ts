@@ -41,7 +41,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { appDb } from '../src/lib/firestore.js';
 
 const TENANT_SLUG = 'smoovie';
-const LINK_NAME = 'Smoovie Daily Menu'; // the customer-facing link (NOT hirobase-staff-list)
+const LINK_NAME = 'Smoovie Daily Menu'; // the customer-facing link (NOT sheez-staff-list)
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
 const DRY = process.env.DRY_RUN === '1';
 const RESET = process.env.RESET === '1';

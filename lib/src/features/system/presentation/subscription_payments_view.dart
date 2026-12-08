@@ -646,7 +646,7 @@ class _PaymentDetailSheetState extends ConsumerState<PaymentDetailSheet> {
   /// Open the store's Subscription editor: start a CONSOLE session for it
   /// (what tapping the store on the Stores tab does) and close this sheet —
   /// the page underneath swaps to the editor when the acting store is set.
-  /// Download the hirobase-branded PDF receipt for a paid payment.
+  /// Download the sheez-branded PDF receipt for a paid payment.
   ///
   /// Handed over with `Share.shareXFiles`, the same route the customer-import
   /// template takes — the path that is known to work on this web console.

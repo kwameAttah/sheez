@@ -11,13 +11,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'package:foodbase_mobile/src/features/publiclinks/data/storefront_design_repository.dart';
-import 'package:foodbase_mobile/src/features/publiclinks/presentation/custom_menu_page.dart';
-import 'package:foodbase_mobile/src/features/publiclinks/presentation/storefront_design_card.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/features/settings/data/settings_repository.dart';
-import 'package:foodbase_mobile/src/features/storefront/data/storefront_models.dart';
-import 'package:foodbase_mobile/src/models/store_settings.dart';
+import 'package:sheez_app/src/features/publiclinks/data/storefront_design_repository.dart';
+import 'package:sheez_app/src/features/publiclinks/presentation/custom_menu_page.dart';
+import 'package:sheez_app/src/features/publiclinks/presentation/storefront_design_card.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/features/settings/data/settings_repository.dart';
+import 'package:sheez_app/src/features/storefront/data/storefront_models.dart';
+import 'package:sheez_app/src/models/store_settings.dart';
 
 class _FakeRepo implements StorefrontDesignRepository {
   final updates = <Map<String, dynamic>>[];

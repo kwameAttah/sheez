@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/feature_flags/feature_flags_provider.dart';
-import 'package:foodbase_mobile/src/core/feature_flags/feature_module_gate.dart';
-import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
-import 'package:foodbase_mobile/src/models/accounting.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
+import 'package:sheez_app/src/core/feature_flags/feature_flags_provider.dart';
+import 'package:sheez_app/src/core/feature_flags/feature_module_gate.dart';
+import 'package:sheez_app/src/features/shell/presentation/nav_destinations.dart';
+import 'package:sheez_app/src/models/accounting.dart';
+import 'package:sheez_app/src/models/enums.dart';
 
 /// Finance accounting (Phase 1) — the client half. The ledger rules themselves
 /// are pinned server-side (`server/scripts/test-ledger-core.ts`,

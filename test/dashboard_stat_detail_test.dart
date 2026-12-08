@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/auth/application/auth_controller.dart';
-import 'package:foodbase_mobile/src/features/dashboard/data/dashboard_repository.dart';
-import 'package:foodbase_mobile/src/features/dashboard/presentation/dashboard_page.dart';
-import 'package:foodbase_mobile/src/features/dashboard/presentation/stat_detail_sheet.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/models/dashboard.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
-import 'package:foodbase_mobile/src/models/user.dart';
+import 'package:sheez_app/src/features/auth/application/auth_controller.dart';
+import 'package:sheez_app/src/features/dashboard/data/dashboard_repository.dart';
+import 'package:sheez_app/src/features/dashboard/presentation/dashboard_page.dart';
+import 'package:sheez_app/src/features/dashboard/presentation/stat_detail_sheet.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/models/dashboard.dart';
+import 'package:sheez_app/src/models/enums.dart';
+import 'package:sheez_app/src/models/user.dart';
 
 /// The dashboard's stat cards are doorways, not decoration: each one opens the
 /// detail behind its figure.

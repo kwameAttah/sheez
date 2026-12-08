@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/pos/application/cart_controller.dart';
-import 'package:foodbase_mobile/src/models/delivery.dart';
-import 'package:foodbase_mobile/src/models/product.dart';
+import 'package:sheez_app/src/features/pos/application/cart_controller.dart';
+import 'package:sheez_app/src/models/delivery.dart';
+import 'package:sheez_app/src/models/product.dart';
 
 /// An online order the cashier accepts into the POS register is served exactly
 /// like a walk-in sale — but the money has to keep behaving like an ONLINE

@@ -4,7 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:foodbase_mobile/src/core/widgets/async_value_view.dart';
+import 'package:sheez_app/src/core/widgets/async_value_view.dart';
 
 void main() {
   testWidgets('EmptyState renders its title and message', (tester) async {

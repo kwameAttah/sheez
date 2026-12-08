@@ -18,7 +18,7 @@ Future<void> main() async {
     OfflineDb.init(), // Hive — local cache + offline outbox
   ]);
   await _useEmulatorsIfAsked();
-  runApp(const ProviderScope(child: FoodbaseApp()));
+  runApp(const ProviderScope(child: SheezApp()));
 }
 
 /// LOCAL QA ONLY: `--dart-define=USE_FIREBASE_EMULATORS=true` points Auth and

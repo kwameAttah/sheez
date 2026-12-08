@@ -2,8 +2,8 @@
 /**
  * Seed (or reactivate) a platform super-admin in sheez Firestore.
  *
- * The portal (hirobase-admin) calls this API as a super-admin using a long-lived
- * JWT minted by logging in with these credentials (hirobase-admin
+ * The portal (sheez-admin) calls this API as a super-admin using a long-lived
+ * JWT minted by logging in with these credentials (sheez-admin
  * scripts/generate-external-api-keys.ts). If `platform_super_admins` is empty —
  * e.g. the central→Firestore migration never carried super-admins over — that
  * login fails and every portal call gets 401 "Super admin not found or inactive".

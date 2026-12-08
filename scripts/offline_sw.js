@@ -13,7 +13,7 @@
 //     shell. So a tenant STAYS on its installed version even after a NEW build
 //     is deployed to the shared origin — it never silently jumps versions.
 //   - A newly deployed SW installs but PARKS in `waiting` (no skipWaiting). It
-//     only activates when the app posts FOODBASE_DO_UPDATE (the "Update now"
+//     only activates when the app posts SHEEZ_DO_UPDATE (the "Update now"
 //     button), gated upstream by the per-tenant rollout flag. On activate it
 //     purges old caches, claims clients (→ controllerchange → the app reloads)
 //     and the new snapshot takes over.
@@ -162,7 +162,7 @@ const CORE =
 // `includeUncontrolled` matters: during install this worker controls nobody (the
 // OLD worker still does), so without it matchAll() returns an empty list and the
 // running page would never hear a thing.
-const PROGRESS_MSG = 'FOODBASE_PRECACHE_PROGRESS';
+const PROGRESS_MSG = 'SHEEZ_PRECACHE_PROGRESS';
 
 async function notifyClients(message) {
   try {
@@ -237,7 +237,7 @@ async function outgoingSnapshotIsBroken() {
 
 self.addEventListener('install', (event) => {
   // NO unconditional skipWaiting: a freshly deployed worker waits until the app
-  // explicitly asks to update (FOODBASE_DO_UPDATE), so non-selected tenants
+  // explicitly asks to update (SHEEZ_DO_UPDATE), so non-selected tenants
   // stay pinned.
   event.waitUntil(
     (async () => {
@@ -288,7 +288,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   const data = event.data;
-  if (data && data.type === 'FOODBASE_DO_UPDATE') {
+  if (data && data.type === 'SHEEZ_DO_UPDATE') {
     // Promote this waiting worker → activate → claim → app reloads.
     self.skipWaiting();
   }

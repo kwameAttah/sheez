@@ -1,5 +1,5 @@
 // Models for the tenant subscription page — data from this app's own server
-// (`GET /api/subscription`), which replaced the external hirobase portal.
+// (`GET /api/subscription`), which replaced the external Sheez portal.
 
 DateTime? _date(dynamic v) =>
     v == null ? null : DateTime.tryParse(v.toString());

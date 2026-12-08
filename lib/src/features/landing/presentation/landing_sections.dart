@@ -1009,7 +1009,7 @@ class LandingFooter extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Powered by Hirobase',
+            'Powered by Sheez',
             style: TextStyle(color: AppColors.charcoal500, fontSize: 12),
           ),
         ],

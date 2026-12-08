@@ -277,7 +277,7 @@ class AiGatewayConfig {
 
 /// The global subscription-receipt template + platform email sender
 /// (`platform_config/singleton.receiptConfig`). One config for all stores. The
-/// Resend key is returned masked; colours are fixed to the hirobase brand.
+/// Resend key is returned masked; colours are fixed to the Sheez brand.
 class ReceiptTemplate {
   const ReceiptTemplate({
     required this.fromName,
@@ -319,8 +319,8 @@ class ReceiptTemplate {
   final bool showFooter;
 
   factory ReceiptTemplate.fromJson(Map<String, dynamic> json) => ReceiptTemplate(
-        fromName: (json['fromName'] ?? 'hirobase').toString(),
-        businessName: (json['businessName'] ?? 'hirobase').toString(),
+        fromName: (json['fromName'] ?? 'Sheez').toString(),
+        businessName: (json['businessName'] ?? 'Sheez').toString(),
         fromEmail: asStringOrNull(json['fromEmail']),
         adminEmail: asStringOrNull(json['adminEmail']),
         logoUrl: asStringOrNull(json['logoUrl']),
@@ -393,7 +393,7 @@ class GraceReminderConfig {
   factory GraceReminderConfig.fromJson(Map<String, dynamic> j) =>
       GraceReminderConfig(
         enabled: j['enabled'] == true,
-        senderId: (j['senderId'] ?? 'hirobase').toString(),
+        senderId: (j['senderId'] ?? 'Sheez').toString(),
         cadenceDays: (j['cadenceDays'] as num?)?.toInt() ?? 3,
         template: (j['template'] ?? '').toString(),
         finalTemplate: (j['finalTemplate'] ?? '').toString(),
@@ -1128,7 +1128,7 @@ class SystemRepository {
             SubscriptionPaymentRecord.fromJson(d as Map<String, dynamic>),
       );
 
-  /// The hirobase-branded PDF receipt for a PAID payment, as raw bytes.
+  /// The sheez-branded PDF receipt for a PAID payment, as raw bytes.
   ///
   /// The same document the customer is emailed on success, but built without
   /// the email sender — so a receipt can be handed over even when the platform
@@ -2987,7 +2987,7 @@ class SupportSession {
   }
 }
 
-/// One platform-audit row. Rows written by the retired hirobase portal carry a
+/// One platform-audit row. Rows written by the retired Sheez portal carry a
 /// `superAdmin` actor; rows from the in-app console carry `actorEmail`. The
 /// server folds both into `actor` so the viewer needn't care.
 class PlatformAuditEntry {

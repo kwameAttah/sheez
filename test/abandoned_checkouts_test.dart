@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/abandoned_checkouts/data/abandoned_checkouts_repository.dart';
-import 'package:foodbase_mobile/src/features/abandoned_checkouts/presentation/abandoned_checkouts_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/features/shell/presentation/nav_destinations.dart';
-import 'package:foodbase_mobile/src/models/abandoned_checkout.dart';
-import 'package:foodbase_mobile/src/models/enums.dart';
+import 'package:sheez_app/src/features/abandoned_checkouts/data/abandoned_checkouts_repository.dart';
+import 'package:sheez_app/src/features/abandoned_checkouts/presentation/abandoned_checkouts_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/features/shell/presentation/nav_destinations.dart';
+import 'package:sheez_app/src/models/abandoned_checkout.dart';
+import 'package:sheez_app/src/models/enums.dart';
 
 /// ABANDONED CHECKOUTS — the recovery board for online orders the customer
 /// chose to pay for online and never paid.

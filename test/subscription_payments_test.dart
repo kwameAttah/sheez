@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/widgets/status_chip.dart';
-import 'package:foodbase_mobile/src/features/system/data/system_repository.dart';
-import 'package:foodbase_mobile/src/features/system/presentation/subscription_payments_view.dart';
+import 'package:sheez_app/src/core/widgets/status_chip.dart';
+import 'package:sheez_app/src/features/system/data/system_repository.dart';
+import 'package:sheez_app/src/features/system/presentation/subscription_payments_view.dart';
 
 /// Console → Subscription → Payments. Two things this pins:
 ///  - the wire shape: a payment row carries the store, the method, the proof
@@ -11,7 +11,7 @@ import 'package:foodbase_mobile/src/features/system/presentation/subscription_pa
 ///    (pre-channel, pre-evidence) row does not have;
 ///  - the one warning the ledger exists to surface: an OFFLINE payment with no
 ///    proof attached is flagged, a Paystack one never is;
-///  - the hirobase-branded PDF receipt: offered for a PAID row only, named by
+///  - the sheez-branded PDF receipt: offered for a PAID row only, named by
 ///    the receipt number the server derived, and honest about whether the
 ///    customer was ever emailed one (downloading a copy is not sending one).
 

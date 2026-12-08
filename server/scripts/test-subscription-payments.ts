@@ -13,7 +13,7 @@
  *    function the enforcement guard uses.
  *  - Refusals: a duplicate external reference (409), the platform tenant (400),
  *    a per-branch store with no branch named (400).
- *  - The hirobase-branded PDF receipt downloads for a PAID row, is named by the
+ *  - The sheez-branded PDF receipt downloads for a PAID row, is named by the
  *    receipt number the ledger shows, needs no email sender configured, and
  *    does NOT stamp `receiptSentAt` — downloading is not sending. An unpaid row
  *    is refused rather than rendered.

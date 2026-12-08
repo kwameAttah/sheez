@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/network/api_response.dart';
-import 'package:foodbase_mobile/src/features/customers/data/customers_repository.dart';
-import 'package:foodbase_mobile/src/features/customers/presentation/customer_group_detail_page.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/models/customer.dart';
+import 'package:sheez_app/src/core/network/api_response.dart';
+import 'package:sheez_app/src/features/customers/data/customers_repository.dart';
+import 'package:sheez_app/src/features/customers/presentation/customer_group_detail_page.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/models/customer.dart';
 
 /// A customer group's member list offers two very different exits, and the
 /// whole screen is only safe while they stay told apart:

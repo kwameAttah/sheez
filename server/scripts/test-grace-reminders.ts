@@ -121,14 +121,14 @@ async function seed(nowMs: number) {
         // unconfigured.
         bmsApiKey: encrypt('emulator-fake-key'),
         bmsSenderId: 'SomethingElse',
-        hubtelSenderId: 'hirobase',
+        hubtelSenderId: 'Sheez',
       }),
     },
     { merge: true },
   );
   await db.collection('platform_config').doc('grace_sms').set({
     enabled: true,
-    senderId: 'hirobase',
+    senderId: 'Sheez',
     cadenceDays: 3,
     updatedAt: FieldValue.serverTimestamp(),
   });
@@ -269,7 +269,7 @@ async function main() {
   eq('both reachable stores were texted', sent.length, 2);
   const toGrace = sent.find((m) => m.to === '+233244000001');
   check('  ...including the one in grace', toGrace != null);
-  eq('  ...from the configured sender, NOT the gateway default', toGrace?.sender, 'hirobase');
+  eq('  ...from the configured sender, NOT the gateway default', toGrace?.sender, 'Sheez');
   check('  ...with the payment link in it', /\/renew\/[A-Za-z0-9_-]{8,}/.test(toGrace?.content ?? ''), toGrace?.content);
   check('  ...naming the store', (toGrace?.content ?? '').includes('Grace Store'));
   eq('summary counts the sends', summary.sent, 2);
@@ -332,7 +332,7 @@ async function main() {
   console.log('\n▶ the message itself');
   {
     const cfg = await graceReminderService.getConfig();
-    eq('defaults to the hirobase sender', cfg.senderId, 'hirobase');
+    eq('defaults to the Sheez sender', cfg.senderId, 'Sheez');
     eq('defaults to every 3 days', cfg.cadenceDays, 3);
     const rendered = renderTemplate(cfg.template, {
       store: 'Grace Store', plan: 'trial', expiry: '09 Sep', graceEnds: '24 Sep',

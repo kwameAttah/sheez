@@ -14,12 +14,12 @@ import 'system_update_types.dart';
 // per-tenant rollout flag. See the plan/SW for why pinning needs this.
 
 /// Message the SW listens for to promote a waiting worker (see offline_sw.js).
-const _doUpdateMessage = 'FOODBASE_DO_UPDATE';
+const _doUpdateMessage = 'SHEEZ_DO_UPDATE';
 
 /// Message the installing SW sends as it precaches the build, one per file:
 /// `{ type, done, total }`. The only real progress signal in the handshake —
 /// every other step is a state transition with no measurable size.
-const _progressMessage = 'FOODBASE_PRECACHE_PROGRESS';
+const _progressMessage = 'SHEEZ_PRECACHE_PROGRESS';
 
 /// How long "Restarting…" stays up before the reload actually fires.
 ///

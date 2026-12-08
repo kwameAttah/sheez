@@ -1,12 +1,12 @@
 #!/usr/bin/env tsx
 /**
  * Ensure an active OWNER super-admin exists in sheez, then mint the
- * long-lived (10y) portal API key (FOODBASE_API_KEY) for it — WITHOUT relying on
+ * long-lived (10y) portal API key (SHEEZ_API_KEY) for it — WITHOUT relying on
  * a hardcoded login password. Prints ONLY the token to stdout (status to stderr)
  * so it can be piped straight into Secret Manager:
  *
- *   npx tsx scripts/provision-foodbase-portal-key.ts 2>/tmp/p.err \
- *     | gcloud secrets versions add FOODBASE_API_KEY_V2 --project super-app-admins --data-file=-
+ *   npx tsx scripts/provision-sheez-portal-key.ts 2>/tmp/p.err \
+ *     | gcloud secrets versions add SHEEZ_API_KEY_V2 --project super-app-admins --data-file=-
  *
  * If super@sheez-app.web.app is missing it's created with a random password (the
  * portal uses the minted JWT, not password login — reset later if you want
@@ -93,7 +93,7 @@ async function main() {
     expiresIn: TEN_YEARS_SECONDS,
   });
   process.stdout.write(token);
-  console.error('[provision] minted 10y FOODBASE_API_KEY (token on stdout)');
+  console.error('[provision] minted 10y SHEEZ_API_KEY (token on stdout)');
   process.exit(0);
 }
 

@@ -18,7 +18,7 @@ interface ListParams {
 interface AuditDoc {
   category: string;
   action: string;
-  // Legacy hirobase-admin actor (platform_super_admins doc id) — null for rows
+  // Legacy sheez-admin actor (platform_super_admins doc id) — null for rows
   // written by the in-app console.
   superAdminId: string | null;
   // In-app SYSTEM_ADMIN actor (Firebase uid + email) — null for legacy rows.
@@ -182,7 +182,7 @@ export const auditService = {
    * Best-effort platform audit write: fire-and-forget, NEVER throws, never
    * awaited — a logging failure must not break the action being logged. This is
    * the logger for the in-app System Console (actor = Firebase SYSTEM_ADMIN);
-   * legacy hirobase-admin callers keep using the awaited `log()` below.
+   * legacy sheez-admin callers keep using the awaited `log()` below.
    */
   logSystemEvent(input: SystemEventInput): void {
     try {

@@ -11,15 +11,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 
-import 'package:foodbase_mobile/src/core/network/api_client.dart';
-import 'package:foodbase_mobile/src/core/network/api_exception.dart';
-import 'package:foodbase_mobile/src/features/branches/data/branches_repository.dart';
-import 'package:foodbase_mobile/src/features/categories/data/categories_repository.dart';
-import 'package:foodbase_mobile/src/features/categories/presentation/categories_page.dart';
-import 'package:foodbase_mobile/src/features/offline/data/cache_store.dart';
-import 'package:foodbase_mobile/src/features/pos/data/pos_repository.dart';
-import 'package:foodbase_mobile/src/models/branch.dart';
-import 'package:foodbase_mobile/src/models/category.dart';
+import 'package:sheez_app/src/core/network/api_client.dart';
+import 'package:sheez_app/src/core/network/api_exception.dart';
+import 'package:sheez_app/src/features/branches/data/branches_repository.dart';
+import 'package:sheez_app/src/features/categories/data/categories_repository.dart';
+import 'package:sheez_app/src/features/categories/presentation/categories_page.dart';
+import 'package:sheez_app/src/features/offline/data/cache_store.dart';
+import 'package:sheez_app/src/features/pos/data/pos_repository.dart';
+import 'package:sheez_app/src/models/branch.dart';
+import 'package:sheez_app/src/models/category.dart';
 
 /// An API client with no connection: every call fails as a network error, which
 /// is what sends the till to its cache.
@@ -129,7 +129,7 @@ void main() {
     late PosRepository repo;
 
     setUp(() async {
-      tempDir = await Directory.systemTemp.createTemp('foodbase_branch_menu');
+      tempDir = await Directory.systemTemp.createTemp('sheez_branch_menu');
       Hive.init(tempDir.path);
       cache = CacheStore('t1');
       await cache.open();

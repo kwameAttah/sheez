@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/config/app_config.dart';
-import 'package:foodbase_mobile/src/features/renew/data/renew_repository.dart';
-import 'package:foodbase_mobile/src/features/renew/presentation/renew_page.dart';
+import 'package:sheez_app/src/core/config/app_config.dart';
+import 'package:sheez_app/src/features/renew/data/renew_repository.dart';
+import 'package:sheez_app/src/features/renew/presentation/renew_page.dart';
 
 /// The public renewal page (`/renew/:token`) is where the grace-period SMS
 /// lands, and it is the only screen between a lapsed shop and a payment. The

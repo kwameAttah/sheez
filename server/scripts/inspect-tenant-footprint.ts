@@ -8,7 +8,7 @@
  * Run this before `delete-tenant.ts` so the blast radius is known, not guessed.
  *
  * Usage:
- *   cd server && npx tsx scripts/inspect-tenant-footprint.ts --slug=foodbase-demo-store
+ *   cd server && npx tsx scripts/inspect-tenant-footprint.ts --slug=sheez-demo-store
  *   cd server && npx tsx scripts/inspect-tenant-footprint.ts --tenant=<tenantId>
  */
 import path from 'path';

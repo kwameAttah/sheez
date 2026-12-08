@@ -47,7 +47,7 @@ and the project meta files. From this directory:
 # 1. Generate platform runners (keeps the existing lib/).
 flutter create . \
   --platforms=android,ios,web,windows,macos,linux \
-  --org com.sheez --project-name foodbase_mobile
+  --org com.sheez --project-name sheez_app
 
 # 2. Wire native Firebase apps to the sheez project.
 #    (regenerates firebase_options.dart with native app IDs)

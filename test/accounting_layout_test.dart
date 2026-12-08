@@ -1,24 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/core/network/api_response.dart';
-import 'package:foodbase_mobile/src/features/accounting/data/accounting_repository.dart';
-import 'package:foodbase_mobile/src/features/accounting/presentation/accounting_overview_page.dart';
-import 'package:foodbase_mobile/src/features/accounting/presentation/accounting_settings_page.dart';
-import 'package:foodbase_mobile/src/features/accounting/presentation/approvals_page.dart';
-import 'package:foodbase_mobile/src/features/accounting/presentation/bill_editor_page.dart';
-import 'package:foodbase_mobile/src/features/accounting/presentation/supplier_bills_page.dart';
-import 'package:foodbase_mobile/src/features/accounting/presentation/stock_value_page.dart';
-import 'package:foodbase_mobile/src/features/accounting/presentation/chart_of_accounts_page.dart';
-import 'package:foodbase_mobile/src/features/accounting/presentation/general_ledger_page.dart';
-import 'package:foodbase_mobile/src/features/accounting/presentation/journal_editor_page.dart';
-import 'package:foodbase_mobile/src/features/accounting/presentation/journals_page.dart';
-import 'package:foodbase_mobile/src/features/accounting/presentation/trial_balance_page.dart';
-import 'package:foodbase_mobile/src/features/auth/application/auth_controller.dart';
-import 'package:foodbase_mobile/src/features/categories/data/categories_repository.dart';
-import 'package:foodbase_mobile/src/features/finance/data/finance_repository.dart';
-import 'package:foodbase_mobile/src/features/roles/data/roles_repository.dart';
-import 'package:foodbase_mobile/src/models/accounting.dart';
+import 'package:sheez_app/src/core/network/api_response.dart';
+import 'package:sheez_app/src/features/accounting/data/accounting_repository.dart';
+import 'package:sheez_app/src/features/accounting/presentation/accounting_overview_page.dart';
+import 'package:sheez_app/src/features/accounting/presentation/accounting_settings_page.dart';
+import 'package:sheez_app/src/features/accounting/presentation/approvals_page.dart';
+import 'package:sheez_app/src/features/accounting/presentation/bill_editor_page.dart';
+import 'package:sheez_app/src/features/accounting/presentation/supplier_bills_page.dart';
+import 'package:sheez_app/src/features/accounting/presentation/stock_value_page.dart';
+import 'package:sheez_app/src/features/accounting/presentation/chart_of_accounts_page.dart';
+import 'package:sheez_app/src/features/accounting/presentation/general_ledger_page.dart';
+import 'package:sheez_app/src/features/accounting/presentation/journal_editor_page.dart';
+import 'package:sheez_app/src/features/accounting/presentation/journals_page.dart';
+import 'package:sheez_app/src/features/accounting/presentation/trial_balance_page.dart';
+import 'package:sheez_app/src/features/auth/application/auth_controller.dart';
+import 'package:sheez_app/src/features/categories/data/categories_repository.dart';
+import 'package:sheez_app/src/features/finance/data/finance_repository.dart';
+import 'package:sheez_app/src/features/roles/data/roles_repository.dart';
+import 'package:sheez_app/src/models/accounting.dart';
 
 /// Every Accounting screen renders at 360 px (the PRD's smallest phone, T17)
 /// and at desktop width without a layout overflow — Flutter fails the test on

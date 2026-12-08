@@ -11,8 +11,8 @@ import 'routing/app_router.dart';
 /// from outside any Scaffold (an app update applies via a full page reload).
 final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
-class FoodbaseApp extends ConsumerWidget {
-  const FoodbaseApp({super.key});
+class SheezApp extends ConsumerWidget {
+  const SheezApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

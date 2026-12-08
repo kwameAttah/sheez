@@ -15,7 +15,7 @@
 # Then deploy (per project convention):
 #   firebase deploy --only hosting:sheez-app --project sheez-app
 #
-# After deploying, publish the version in hirobase-admin → App Updates so tenants
+# After deploying, publish the version in sheez-admin → App Updates so tenants
 # on the update channel are offered it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -112,9 +112,9 @@ if ! grep -qF "$VERSION" "build/web/$MAIN_JS"; then
   echo "  The app would report 0.0.0 and nag to update against any release forever. Aborting." >&2
   exit 1
 fi
-if ! grep -q 'FOODBASE_DO_UPDATE' build/web/flutter_service_worker.js; then
+if ! grep -q 'SHEEZ_DO_UPDATE' build/web/flutter_service_worker.js; then
   echo "✗ version-pinning service worker not installed — build/web/flutter_service_worker.js" >&2
-  echo "  is missing the FOODBASE_DO_UPDATE handler (it's Flutter's no-op stub)." >&2
+  echo "  is missing the SHEEZ_DO_UPDATE handler (it's Flutter's no-op stub)." >&2
   echo "  'Update now' could not self-update the app. Aborting." >&2
   exit 1
 fi
@@ -149,4 +149,4 @@ node -e "
 echo ""
 echo "✓ Web build ready (APP_VERSION=$VERSION baked in, version-pinning SW installed)."
 echo "  Next: firebase deploy --only hosting:sheez-app --project sheez-app"
-echo "  Then: set 'Latest version' = $VERSION in hirobase-admin → App Updates."
+echo "  Then: set 'Latest version' = $VERSION in sheez-admin → App Updates."

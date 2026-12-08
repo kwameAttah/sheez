@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodbase_mobile/src/features/pos/presentation/receipt_document.dart';
-import 'package:foodbase_mobile/src/features/pos/presentation/receipt_html.dart';
-import 'package:foodbase_mobile/src/models/models.dart';
-import 'package:foodbase_mobile/src/models/receipt_config.dart';
+import 'package:sheez_app/src/features/pos/presentation/receipt_document.dart';
+import 'package:sheez_app/src/features/pos/presentation/receipt_html.dart';
+import 'package:sheez_app/src/models/models.dart';
+import 'package:sheez_app/src/models/receipt_config.dart';
 
 Sale _sale() => Sale.fromJson({
       'id': 's1',
