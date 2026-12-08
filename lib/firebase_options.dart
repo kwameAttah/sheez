@@ -1,8 +1,8 @@
-// Firebase configuration for the `gofoodbase` project.
+// Firebase configuration for the `sheez-app` project.
 //
-// The web values mirror `../client/src/lib/firebase.ts`. Native (Android/iOS/
+// The web values come from the Firebase console's web app config. Native (Android/iOS/
 // desktop) app IDs are filled in by running `flutterfire configure
-// --project=gofoodbase`, which regenerates this file. Until then, native builds
+// --project=sheez-app`, which regenerates this file. Until then, native builds
 // fall back to the web config's shared keys, which is enough for Auth +
 // Firestore + Storage against the same project on most platforms.
 //
@@ -30,33 +30,33 @@ class DefaultFirebaseOptions {
     }
   }
 
-  // From client/src/lib/firebase.ts
+  // From the Firebase console (sheez-app web app).
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyAgniXDoN_XXj2y21aXv8Ia7oP1ZVSw4ko',
-    authDomain: 'gofoodbase.firebaseapp.com',
-    projectId: 'gofoodbase',
-    storageBucket: 'gofoodbase.firebasestorage.app',
-    messagingSenderId: '813476037216',
-    appId: '1:813476037216:web:bbd2e5313f64a2ff97f905',
-    measurementId: 'G-N7JWDJHNZS',
+    apiKey: 'AIzaSyB9y4iYv7XQD92L3Wd3vdFM4xWg2lwNJDs',
+    authDomain: 'sheez-app.firebaseapp.com',
+    projectId: 'sheez-app',
+    storageBucket: 'sheez-app.firebasestorage.app',
+    messagingSenderId: '143770629649',
+    appId: '1:143770629649:web:905b2c6e0b985ae53ea3b0',
+    measurementId: 'G-Z26H2BK9GW',
   );
 
   // Placeholder — replace by running `flutterfire configure`.
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyAgniXDoN_XXj2y21aXv8Ia7oP1ZVSw4ko',
-    appId: '1:813476037216:android:0000000000000000000000',
-    messagingSenderId: '813476037216',
-    projectId: 'gofoodbase',
-    storageBucket: 'gofoodbase.firebasestorage.app',
+    apiKey: 'AIzaSyB9y4iYv7XQD92L3Wd3vdFM4xWg2lwNJDs',
+    appId: '1:143770629649:android:0000000000000000000000',
+    messagingSenderId: '143770629649',
+    projectId: 'sheez-app',
+    storageBucket: 'sheez-app.firebasestorage.app',
   );
 
   // Placeholder — replace by running `flutterfire configure`.
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyAgniXDoN_XXj2y21aXv8Ia7oP1ZVSw4ko',
-    appId: '1:813476037216:ios:0000000000000000000000',
-    messagingSenderId: '813476037216',
-    projectId: 'gofoodbase',
-    storageBucket: 'gofoodbase.firebasestorage.app',
+    apiKey: 'AIzaSyB9y4iYv7XQD92L3Wd3vdFM4xWg2lwNJDs',
+    appId: '1:143770629649:ios:0000000000000000000000',
+    messagingSenderId: '143770629649',
+    projectId: 'sheez-app',
+    storageBucket: 'sheez-app.firebasestorage.app',
     iosBundleId: 'com.gofoodbase.foodbaseMobile',
   );
 }
