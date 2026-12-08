@@ -57,6 +57,6 @@ class DefaultFirebaseOptions {
     messagingSenderId: '143770629649',
     projectId: 'sheez-app',
     storageBucket: 'sheez-app.firebasestorage.app',
-    iosBundleId: 'com.gofoodbase.foodbaseMobile',
+    iosBundleId: 'com.sheez.foodbaseMobile',
   );
 }

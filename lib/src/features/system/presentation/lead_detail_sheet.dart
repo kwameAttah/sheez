@@ -410,7 +410,7 @@ class _LeadDetailSheetState extends ConsumerState<_LeadDetailSheet> {
                 onPressed: () {
                   final who = _lead.name.trim().split(' ').first;
                   Clipboard.setData(ClipboardData(
-                    text: 'Hi${who.isEmpty ? '' : ' $who'}, this is goFoodBase. '
+                    text: 'Hi${who.isEmpty ? '' : ' $who'}, this is Sheez. '
                         'Please fill in your shop\'s details here so we can set '
                         'you up — it takes about 3 minutes:\n$url',
                   ));

@@ -1,5 +1,5 @@
 'use strict';
-// Offline-first + version-pinning service worker for the goFoodBase Flutter web
+// Offline-first + version-pinning service worker for the Sheez Flutter web
 // app.
 //
 // Flutter's generated `flutter_service_worker.js` is a no-op stub that just
@@ -28,7 +28,7 @@
 // NOTE: this lives in scripts/ (not web/) because web/ is gitignored in this
 // repo; the build step copies it into build/web/flutter_service_worker.js.
 
-const CACHE = 'gofoodbase-shell-__CACHE_VERSION__';
+const CACHE = 'sheez-shell-__CACHE_VERSION__';
 
 // Full deployed-build manifest, injected at install time. Falls back to a
 // minimal core if the installer didn't inject one (e.g. dev/manual copy).
@@ -104,7 +104,7 @@ async function outgoingBelowFloor() {
   if (!floor) return false;
 
   const keys = (await caches.keys()).filter(
-    (k) => k.startsWith('gofoodbase-shell-') && k !== CACHE
+    (k) => k.startsWith('sheez-shell-') && k !== CACHE
   );
   for (const k of keys) {
     const cache = await caches.open(k);
@@ -223,7 +223,7 @@ async function precache({ report = false, onlyMissing = false } = {}) {
 // they answer false here.
 async function outgoingSnapshotIsBroken() {
   const keys = (await caches.keys()).filter(
-    (k) => k.startsWith('gofoodbase-shell-') && k !== CACHE
+    (k) => k.startsWith('sheez-shell-') && k !== CACHE
   );
   for (const k of keys) {
     const cache = await caches.open(k);
@@ -271,7 +271,7 @@ self.addEventListener('activate', (event) => {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((k) => k.startsWith('gofoodbase-shell-') && k !== CACHE)
+          .filter((k) => k.startsWith('sheez-shell-') && k !== CACHE)
           .map((k) => caches.delete(k))
       );
       // Ensure the new snapshot is fully populated before we serve from it —

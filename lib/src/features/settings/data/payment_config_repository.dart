@@ -4,7 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/providers.dart';
 
 /// Tenant admin config for online payments: which Paystack account collects
-/// (own vs GoFoodBase central) and the online processing fee. Backed by the
+/// (own vs Sheez central) and the online processing fee. Backed by the
 /// server's `/payment-settings` routes.
 
 /// The fulfilment types the storefront offers. Always all three — nothing hides one,

@@ -285,7 +285,7 @@ class SmsConfig {
   /// Whether a number is connected and ready to send.
   bool get whatsappConnected => whatsappStatus == 'CONNECTED';
 
-  /// The central GoFoodBase gateway — which is what wallet top-ups always collect
+  /// The central Sheez gateway — which is what wallet top-ups always collect
   /// into — is holding Paystack TEST keys. Top-ups still work so the platform can
   /// be exercised end to end, but no real money moves, so the top-up sheet has to
   /// say so loudly.

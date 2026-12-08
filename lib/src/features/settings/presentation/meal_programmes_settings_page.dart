@@ -35,7 +35,7 @@ class MealProgrammesSettingsPage extends ConsumerWidget {
       body = const EmptyState(
         icon: Icons.school_outlined,
         title: 'Meal programmes isn’t switched on for this store',
-        message: 'Ask the goFoodBase team to switch it on.',
+        message: 'Ask the Sheez team to switch it on.',
       );
     } else if (!perms.can('meal_programmes.view')) {
       body = const EmptyState(
@@ -256,7 +256,7 @@ class _WhatsappSection extends ConsumerWidget {
         _Status(
           chatOn,
           chatOn ? 'Chat is switched on' : 'Chat isn’t switched on for this store',
-          detail: chatOn ? null : 'Ask the goFoodBase team. Until then, payments are recorded by hand under Meal payments.',
+          detail: chatOn ? null : 'Ask the Sheez team. Until then, payments are recorded by hand under Meal payments.',
         ),
         _Status(
           cfg.isLoading && !cfg.hasValue ? null : connected,
@@ -266,7 +266,7 @@ class _WhatsappSection extends ConsumerWidget {
                   ? 'WhatsApp connected${(number ?? '').isEmpty ? '' : ': $number'}'
                   : 'No WhatsApp number connected',
           detail: connected
-              ? 'The goFoodBase team also points the number at Chat once (Connect incoming).'
+              ? 'The Sheez team also points the number at Chat once (Connect incoming).'
               : 'Connect the shop’s number under Customer notifications.',
         ),
         const SettingsLinkTile(

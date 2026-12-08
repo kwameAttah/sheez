@@ -27,3 +27,12 @@ firebase_app_id_file.json
 
 # Env / secrets
 *.env
+
+# Node (server/ and functions/)
+node_modules/
+server/dist/
+functions/lib/
+firebase-debug.log
+firebase-debug.*.log
+.firebase/
+.env

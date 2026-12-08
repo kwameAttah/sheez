@@ -200,7 +200,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       final onSystem = loc == '/system' || loc.startsWith('/system/');
 
       // Public landing page: signed-in users skip it and go to their home.
-      // On a tenant's custom domain (white-label) the shared goFoodBase landing
+      // On a tenant's custom domain (white-label) the shared Sheez landing
       // must never render — the bare root goes straight to the login page.
       if (onRoot) {
         if (loggedIn) return home;

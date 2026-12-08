@@ -122,7 +122,7 @@ void main() {
             'mimeType': 'image/jpeg',
             'sizeBytes': 12345,
             'uploadedAt': '2026-09-01T10:10:00.000Z',
-            'uploadedBy': 'staff@gofoodbase.com',
+            'uploadedBy': 'staff@sheez-app.web.app',
           },
           {
             'id': 'e2',

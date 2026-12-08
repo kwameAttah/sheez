@@ -62,7 +62,7 @@ const _runningExt = {
   'active': true,
   'note': 'Promised momo on the 15th',
   'grantedAt': '2026-11-14T09:00:00.000Z',
-  'grantedBy': 'ama@gofoodbase.com',
+  'grantedBy': 'ama@sheez-app.web.app',
 };
 
 void main() {
@@ -236,7 +236,7 @@ void main() {
       expect(find.text('1 Nov 2026'), findsWidgets); // paid up to / unpaid since
       expect(find.textContaining('250.00 · 1 month'), findsOneWidget);
       expect(find.text('Promised momo on the 15th'), findsOneWidget);
-      expect(find.textContaining('ama@gofoodbase.com'), findsOneWidget);
+      expect(find.textContaining('ama@sheez-app.web.app'), findsOneWidget);
       expect(find.text('Change date'), findsOneWidget);
       expect(find.text('End extension'), findsOneWidget);
       expect(tester.takeException(), isNull);

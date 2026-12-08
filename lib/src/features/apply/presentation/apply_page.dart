@@ -18,7 +18,7 @@ const double _kMaxContent = 720;
 /// come back to the same link to see how it is going.
 ///
 /// No auth: the unguessable token addresses exactly one application. The page
-/// is deliberately one column, goFoodBase-branded and readable on a phone —
+/// is deliberately one column, Sheez-branded and readable on a phone —
 /// most people open it from a WhatsApp message on a mid-range Android.
 class ApplyPage extends ConsumerWidget {
   const ApplyPage({super.key, required this.token});
@@ -80,7 +80,7 @@ class _BrandBar extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Image.asset('assets/go-foodbase-logo.png', height: 28, fit: BoxFit.contain),
+                Image.asset('assets/sheez-logo.png', height: 28, fit: BoxFit.contain),
                 TextButton(
                   onPressed: () => context.go('/login'),
                   child: const Text(
@@ -909,7 +909,7 @@ class _Footer extends StatelessWidget {
     return Column(
       children: [
         Text(
-          'goFoodBase',
+          'Sheez',
           style: AppTypography.display(size: 16, color: AppColors.charcoal400),
         ),
         const SizedBox(height: 4),

@@ -59,8 +59,8 @@ class _BillingFormState extends ConsumerState<_BillingForm>
     return SettingsAreaBody(
       intro: isAdmin
           ? 'How your customers pay you, how that money reaches you, and what '
-                'you pay for goFoodBase.'
-          : 'Your goFoodBase plan and your SMS wallet.',
+                'you pay for Sheez.'
+          : 'Your Sheez plan and your SMS wallet.',
       dirty: dirty,
       saving: saving,
       justSaved: justSaved,

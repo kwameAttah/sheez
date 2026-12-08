@@ -133,7 +133,7 @@ class _LandingNavbar extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Image.asset(
-                      'assets/go-foodbase-logo.png',
+                      'assets/sheez-logo.png',
                       height: 34,
                       fit: BoxFit.contain,
                     ),

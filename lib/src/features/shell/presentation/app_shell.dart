@@ -320,7 +320,7 @@ class _PhoneScaffold extends StatelessWidget {
           : AppBar(
               title: Text(platformOnly
                   ? 'System console'
-                  : (auth?.tenant?.name ?? 'goFoodBase')),
+                  : (auth?.tenant?.name ?? 'Sheez')),
               actions: [
                 const Padding(
                   padding: EdgeInsets.only(right: 4),
@@ -393,7 +393,7 @@ class _RailHeader extends StatelessWidget {
           // collapsed, the strip is too narrow for it, so we hide it.
           if (extended)
             Image.asset(
-              'assets/go-foodbase-logo.png',
+              'assets/sheez-logo.png',
               height: 28,
               fit: BoxFit.contain,
             ),

@@ -151,7 +151,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               ),
                               const SizedBox(height: 4),
                               const Text(
-                                'Sign in to your goFoodBase store',
+                                'Sign in to your Sheez store',
                                 style: TextStyle(color: AppColors.charcoal500),
                               ),
                               const SizedBox(height: 24),
@@ -270,7 +270,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   Widget _brandMark() {
     return Image.asset(
-      'assets/go-foodbase-logo.png',
+      'assets/sheez-logo.png',
       width: 220,
       fit: BoxFit.contain,
     );

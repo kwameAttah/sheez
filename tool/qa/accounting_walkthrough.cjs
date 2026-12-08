@@ -2,12 +2,12 @@
  * LOCAL QA: drives the Accounting module end-to-end in headless Chromium
  * against the Firebase emulators + a local server (never production).
  *
- *   firebase emulators:start --only firestore,auth --project gofoodbase
+ *   firebase emulators:start --only firestore,auth --project sheez-app
  *   cd server && FIRESTORE_EMULATOR_HOST=127.0.0.1:8181 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
  *     npx tsx scripts/qa/seed-accounting-demo.ts
  *   cd server && FIRESTORE_EMULATOR_HOST=127.0.0.1:8181 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
- *     GCLOUD_PROJECT=gofoodbase PORT=3000 npx tsx src/index.ts
- *   cd foodbase-mobile && flutter build web --no-web-resources-cdn \
+ *     GCLOUD_PROJECT=sheez-app PORT=3000 npx tsx src/index.ts
+ *   flutter build web --no-web-resources-cdn \
  *     --dart-define=USE_FIREBASE_EMULATORS=true --dart-define=APP_VERSION=1.0.0
  *   node tool/qa/serve_local.cjs "$PWD/build/web"          # :8080, proxies /api → :3000
  *   node tool/qa/accounting_walkthrough.cjs /tmp/shots     # screenshots land here

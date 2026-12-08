@@ -1321,7 +1321,7 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
               style:
                   const TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
             ),
-            // Top-ups always collect into the central GoFoodBase Paystack account.
+            // Top-ups always collect into the central Sheez Paystack account.
             // When that account is holding TEST keys the checkout is a sandbox —
             // the credit is real and spendable, but no money changes hands. Say so
             // plainly rather than letting a "TEST" badge on Paystack's page be the
@@ -1344,7 +1344,7 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'TEST MODE — the GoFoodBase gateway is on Paystack test keys. '
+                        'TEST MODE — the Sheez gateway is on Paystack test keys. '
                         'No real money is taken, and the credit you get is not paid for. '
                         'Use it to try the flow, not to buy real SMS.',
                         style: TextStyle(

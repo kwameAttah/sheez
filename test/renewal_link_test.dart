@@ -129,7 +129,7 @@ void main() {
     // be unambiguous — and must not invite a second payment.
     expect(find.text("You're all set"), findsOneWidget);
     expect(find.textContaining('Pay '), findsNothing);
-    expect(find.text('Open goFoodBase'), findsOneWidget);
+    expect(find.text('Open Sheez'), findsOneWidget);
   });
 
   testWidgets('a store with no renewal price cannot open a dead checkout',
@@ -152,10 +152,10 @@ void main() {
 
   test('the renewal link always uses the platform host, never a custom domain',
       () {
-    // A goFoodBase bill is not the tenant's storefront: branding it with the
+    // A Sheez bill is not the tenant's storefront: branding it with the
     // shop's own domain would make our invoice look like their page — and the
-    // bare gofoodbase.web.app is the retired shell with no /api rewrite.
+    // bare sheez-app.web.app is the retired shell with no /api rewrite.
     expect(AppConfig.renewUrl('abcdefghijkl'),
-        'https://gofoodbasev2.web.app/renew/abcdefghijkl');
+        'https://sheez-app.web.app/renew/abcdefghijkl');
   });
 }

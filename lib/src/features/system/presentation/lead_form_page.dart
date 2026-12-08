@@ -224,7 +224,7 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
       builder: (ctx) => AlertDialog(
         title: const Text('Start over from the template?'),
         content: const Text(
-          'This replaces every question with the standard goFoodBase '
+          'This replaces every question with the standard Sheez '
           'application. Applications already sent to you keep their answers.',
         ),
         actions: [
@@ -585,7 +585,7 @@ class _LeadFormEditorState extends ConsumerState<_LeadFormEditor> {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'gofoodbasev2.web.app/apply/…',
+                'sheez-app.web.app/apply/…',
                 overflow: TextOverflow.ellipsis,
                 style: AppTypography.mono(size: 10.5, color: AppColors.charcoal500),
               ),

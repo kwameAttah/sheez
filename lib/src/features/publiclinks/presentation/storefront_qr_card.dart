@@ -164,7 +164,7 @@ class StorefrontQrCard extends ConsumerWidget {
     if (image == null) return;
     final bytes = image.buffer.asUint8List();
     await Share.shareXFiles(
-      [XFile.fromData(bytes, name: 'gofoodbase-qr.png', mimeType: 'image/png')],
+      [XFile.fromData(bytes, name: 'sheez-qr.png', mimeType: 'image/png')],
       text: '🍽️ Scan to order: $url',
     );
   }

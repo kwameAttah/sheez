@@ -61,7 +61,7 @@ const List<MergeTag> kMergeTags = [
     token: '{{order_url}}',
     label: 'Order link',
     description: 'A link to your online store',
-    sample: 'gofoodbase.com/order/your-store',
+    sample: 'sheez-app.web.app/order/your-store',
   ),
   MergeTag(
     token: '{{coupon_code}}',

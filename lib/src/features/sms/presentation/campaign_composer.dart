@@ -898,7 +898,7 @@ class _CampaignComposerState extends ConsumerState<CampaignComposer> {
     final body = renderPreview(
       _message.text,
       storeName: storeName,
-      orderUrl: 'gofoodbase.com/order',
+      orderUrl: 'sheez-app.web.app/order',
       couponCode: coupon?.code,
     );
     final showFooter = _preview?.optOutFooter ?? true;

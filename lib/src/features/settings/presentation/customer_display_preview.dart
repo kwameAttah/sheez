@@ -77,7 +77,7 @@ class _CustomerDisplayPreviewState extends State<CustomerDisplayPreview>
   }
 
   CustomerDisplaySnapshot get _sample => CustomerDisplaySnapshot(
-        storeName: widget.storeName.isEmpty ? 'goFoodBase' : widget.storeName,
+        storeName: widget.storeName.isEmpty ? 'Sheez' : widget.storeName,
         logo: widget.logo,
         currencySymbol:
             widget.currencySymbol.isEmpty ? '₵' : widget.currencySymbol,

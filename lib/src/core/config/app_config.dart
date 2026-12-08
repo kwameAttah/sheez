@@ -16,23 +16,23 @@ class AppConfig {
   /// proxies `/api/**` to Cloud Run (see `firebase.json` rewrites), so we use a
   /// **relative, same-origin** base. The browser resolves `/api/...` against the
   /// page's own origin, so the build works unchanged on every host it's deployed
-  /// to (`gofoodbase.web.app`, `gofoodbasev2.web.app`, custom domains) and never
+  /// to (`sheez-app.web.app`, `sheez-app.web.app`, custom domains) and never
   /// triggers a cross-origin CORS preflight.
   ///
   /// Hard-coding an absolute origin here is what broke login: a build served
-  /// from `gofoodbasev2.web.app` was calling `https://gofoodbase.web.app/api`,
+  /// from `sheez-app.web.app` was calling `https://sheez-app.web.app/api`,
   /// a different origin, so the preflight was rejected.
   ///
   /// On **native** (Android/iOS) there is no document origin, so an absolute URL
   /// is required (and CORS does not apply). Override either via `API_BASE_URL`.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: kIsWeb ? '/api' : 'https://gofoodbase.web.app/api',
+    defaultValue: kIsWeb ? '/api' : 'https://sheez-app.web.app/api',
   );
 
   /// Origin of the public web storefront (the site that serves `/order/:slug`,
   /// which customers reach by scanning a store's QR code). This is the same
-  /// origin that hosts this app (`gofoodbasev2.web.app`); the storefront is
+  /// origin that hosts this app (`sheez-app.web.app`); the storefront is
   /// co-hosted under the `/order` subpath. Override when the public site lives
   /// on a different origin (e.g. a custom domain):
   ///
@@ -41,7 +41,7 @@ class AppConfig {
   /// ```
   static const String publicSiteBaseUrl = String.fromEnvironment(
     'PUBLIC_SITE_BASE_URL',
-    defaultValue: 'https://gofoodbasev2.web.app',
+    defaultValue: 'https://sheez-app.web.app',
   );
 
   /// The base origin customer-facing links are built on. Prefers the tenant's
@@ -64,28 +64,26 @@ class AppConfig {
       '${_publicBase(customHost)}/p/$slug/$token';
 
   /// A prospective shop's store-application link (`/apply/:token`). Always on
-  /// the shared goFoodBase host — a lead has no tenant, so there is no custom
-  /// domain to brand it with, and the page is deliberately goFoodBase's.
+  /// the shared Sheez host — a lead has no tenant, so there is no custom
+  /// domain to brand it with, and the page is deliberately Sheez's.
   static String applyUrl(String token) => '$publicSiteBaseUrl/apply/$token';
 
   /// The public renewal link (`/renew/:token`) sent by SMS when a store's
   /// trial/subscription has lapsed. Always the shared platform host — this is a
-  /// goFoodBase bill, not the tenant's own storefront, so a custom domain must
+  /// Sheez bill, not the tenant's own storefront, so a custom domain must
   /// never brand it.
   static String renewUrl(String token) => '$publicSiteBaseUrl/renew/$token';
 
   /// Hosts that serve the shared multi-tenant app (not a tenant's own domain).
   static const Set<String> _firstPartyHosts = {
-    'gofoodbasev2.web.app',
-    'gofoodbasev2.firebaseapp.com',
-    'gofoodbase.web.app',
-    'gofoodbase.firebaseapp.com',
+    'sheez-app.web.app',
+    'sheez-app.firebaseapp.com',
     'localhost',
     '127.0.0.1',
   };
 
   /// True when the web app is served from a tenant's custom domain
-  /// (white-label, e.g. `app.acme.com`). On a custom host the shared goFoodBase
+  /// (white-label, e.g. `app.acme.com`). On a custom host the shared Sheez
   /// landing page must never render — the router sends the bare root to /login
   /// instead. Firebase preview channels (`*.web.app` / `*.firebaseapp.com`)
   /// count as first-party; always false on native (no document origin).

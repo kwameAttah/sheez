@@ -8,13 +8,12 @@
 # Forgetting the --dart-define is the easy mistake this script prevents: without
 # it the app reports 0.0.0 and would nag to update against any real release.
 #
-# Usage (from foodbase-mobile/):
+# Usage (from the repo root):
 #   ./scripts/build-web.sh                 # build with pubspec version
 #   ./scripts/build-web.sh --dart-define=API_BASE_URL=...   # extra flags passthrough
 #
 # Then deploy (per project convention):
-#   firebase deploy --only hosting:gofoodbasev2 --project gofoodbase
-#   (account owusuphilip98@gmail.com)
+#   firebase deploy --only hosting:sheez-app --project sheez-app
 #
 # After deploying, publish the version in hirobase-admin → App Updates so tenants
 # on the update channel are offered it.
@@ -142,5 +141,5 @@ node -e "
 
 echo ""
 echo "✓ Web build ready (APP_VERSION=$VERSION baked in, version-pinning SW installed)."
-echo "  Next: firebase deploy --only hosting:gofoodbasev2 --project gofoodbase"
+echo "  Next: firebase deploy --only hosting:sheez-app --project sheez-app"
 echo "  Then: set 'Latest version' = $VERSION in hirobase-admin → App Updates."

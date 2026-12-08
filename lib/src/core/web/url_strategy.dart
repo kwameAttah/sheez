@@ -3,7 +3,7 @@
 /// On web this switches go_router from the default hash URLs (`/#/login`) to
 /// clean path URLs (`/login`), so the public landing page is served at the real
 /// root `/`. Firebase Hosting already rewrites every path to `/index.html`
-/// (see `firebase.json`, site `gofoodbasev2`), which is what path URLs require.
+/// (see `firebase.json`, site `sheez-app`), which is what path URLs require.
 ///
 /// On mobile/desktop there is no browser URL, so the implementation is a no-op.
 library;

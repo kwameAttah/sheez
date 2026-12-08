@@ -12,8 +12,8 @@ import '../data/system_repository.dart';
 // The canonical public API host. Staff copy prompts for agents running
 // anywhere, so this must be absolute — the app's own (often relative)
 // AppConfig.apiBaseUrl is not usable in a prompt.
-const _kAgentApiBase = 'https://gofoodbase.web.app/api';
-const _kAgentMcpUrl = 'https://gofoodbase.web.app/api/mcp';
+const _kAgentApiBase = 'https://sheez-app.web.app/api';
+const _kAgentMcpUrl = 'https://sheez-app.web.app/api/mcp';
 
 /// "Onboard with AI" (BYA — bring your AI agent): mint tenant-scoped, expiring
 /// agent keys for THIS store and hand the operator a paste-ready bootstrap
@@ -32,7 +32,7 @@ class AgentAccessCard extends ConsumerWidget {
   final String slug;
 
   String _bootstrapPrompt(String raw, DateTime? expiresAt) => '''
-You are onboarding the store "$storeName" (slug: $slug) on GoFoodBase.
+You are onboarding the store "$storeName" (slug: $slug) on Sheez.
 
 API base: $_kAgentApiBase
 Agent key${expiresAt != null ? ' (expires ${Formatters.date(expiresAt)})' : ''}: $raw
@@ -48,7 +48,7 @@ Billing, subscription and payments are platform-staff-only — never attempt
 them. Stop and ask me if you get a 401 (key expired) or 403 (off-limits).
 
 Prefer MCP? Connect instead with:
-  claude mcp add --transport http gofoodbase $_kAgentMcpUrl --header "Authorization: Bearer $raw"''';
+  claude mcp add --transport http sheez $_kAgentMcpUrl --header "Authorization: Bearer $raw"''';
 
   Future<void> _mint(BuildContext context, WidgetRef ref) async {
     final nameCtrl = TextEditingController(text: 'Onboarding run');

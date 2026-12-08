@@ -11,7 +11,7 @@ import '../../auth/application/auth_controller.dart';
 import '../data/system_repository.dart';
 import 'console_scaffold.dart';
 
-/// Console → Staff: GoFoodBase's own operators and their ATOMIC grants —
+/// Console → Staff: Sheez's own operators and their ATOMIC grants —
 /// per console section, per action (read / edit / delete). Original operators
 /// without a registry row have implicit full access; everyone created here is
 /// enforced per request server-side and sees only their granted sections in
@@ -48,7 +48,7 @@ class StaffPage extends StatelessWidget {
     return const ConsolePage(
       title: 'Staff',
       subtitle:
-          'GoFoodBase operators and exactly what each may read, edit or delete.',
+          'Sheez operators and exactly what each may read, edit or delete.',
       child: _StaffTab(),
     );
   }
@@ -69,8 +69,8 @@ class _StaffTabState extends ConsumerState<_StaffTab> {
     required String email,
     required String tempPassword,
   }) {
-    final credentials = 'GoFoodBase Console staff account\n'
-        'Login: https://gofoodbasev2.web.app\n'
+    final credentials = 'Sheez Console staff account\n'
+        'Login: https://sheez-app.web.app\n'
         'Email: $email\n'
         'Temporary password: $tempPassword\n'
         '(You will be asked to choose a new password on first login.)';

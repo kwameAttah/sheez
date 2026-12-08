@@ -27,7 +27,7 @@ class LandingFeature {
   final List<String> bullets;
 }
 
-/// A "Why goFoodBase" benefit card.
+/// A "Why Sheez" benefit card.
 class LandingBenefit {
   const LandingBenefit({
     required this.icon,

@@ -24,14 +24,14 @@
  *    a snapshot that already meets it.
  *
  * Pure node, no emulator and no browser: run with
- *   node foodbase-mobile/scripts/test-offline-sw.cjs
+ *   node scripts/test-offline-sw.cjs
  */
 
 const fs = require('fs');
 const path = require('path');
 
 const SRC = path.join(__dirname, 'offline_sw.js');
-const ORIGIN = 'https://gofoodbasev2.web.app';
+const ORIGIN = 'https://sheez-app.web.app';
 
 let pass = 0;
 let fail = 0;
@@ -302,7 +302,7 @@ async function main() {
       origin: GOOD_ORIGIN,
       existingCaches: {
         // An older, COMPLETE snapshot: shell + the bundle it names.
-        'gofoodbase-shell-OLD': {
+        'sheez-shell-OLD': {
           'index.html': html(shellHtml('main.OLD.dart.js')),
           'main.OLD.dart.js': js('old app'),
         },
@@ -321,7 +321,7 @@ async function main() {
       origin: GOOD_ORIGIN,
       existingCaches: {
         // The bug: a shell naming a bundle this cache never got.
-        'gofoodbase-shell-BROKEN': {
+        'sheez-shell-BROKEN': {
           'index.html': html(shellHtml('main.GONE.dart.js')),
         },
       },
@@ -332,7 +332,7 @@ async function main() {
 
     const act = await runLifecycle(env.listeners.activate);
     ok('activate succeeds', act.ok);
-    ok('the broken cache is purged', !env.caches.has('gofoodbase-shell-BROKEN'));
+    ok('the broken cache is purged', !env.caches.has('sheez-shell-BROKEN'));
     eq('and it claims the open clients', env.claimCalls, 1);
   }
 
@@ -340,7 +340,7 @@ async function main() {
   {
     // Healthy snapshot → served from cache, pinned, no network.
     const healthy = load({ manifest: MANIFEST, critical: CRITICAL, origin: GOOD_ORIGIN });
-    const hc = await healthy.cacheStorage.open('gofoodbase-shell-NEW');
+    const hc = await healthy.cacheStorage.open('sheez-shell-NEW');
     hc.seed('index.html', html(shellHtml(ENTRY))).seed(ENTRY, js('the app'));
     const served = await runFetch(healthy, req('/', 'navigate'));
     eq('a bootable snapshot still serves the CACHED shell', await served.resp.text(), shellHtml(ENTRY));
@@ -348,7 +348,7 @@ async function main() {
 
     // Broken snapshot → must reach for the network instead of stranding.
     const broken = load({ manifest: MANIFEST, critical: CRITICAL, origin: GOOD_ORIGIN });
-    const bc = await broken.cacheStorage.open('gofoodbase-shell-NEW');
+    const bc = await broken.cacheStorage.open('sheez-shell-NEW');
     bc.seed('index.html', html(shellHtml('main.GONE.dart.js')));
     const rescued = await runFetch(broken, req('/', 'navigate'));
     eq(
@@ -361,7 +361,7 @@ async function main() {
     // Offline with only a broken shell: it is all we have, so serve it rather
     // than a blank error — the reset affordance on the splash is the way out.
     const nonet = load({ manifest: MANIFEST, critical: CRITICAL, offline: true });
-    const nc = await nonet.cacheStorage.open('gofoodbase-shell-NEW');
+    const nc = await nonet.cacheStorage.open('sheez-shell-NEW');
     nc.seed('index.html', html(shellHtml('main.GONE.dart.js')));
     const last = await runFetch(nonet, req('/', 'navigate'));
     ok('offline, the stale shell is still the last resort', !!last.resp);
@@ -370,7 +370,7 @@ async function main() {
   console.log('\n▶ the SPA catch-all must never poison the snapshot');
   {
     const env = load({ manifest: MANIFEST, critical: CRITICAL, origin: GOOD_ORIGIN });
-    const cache = await env.cacheStorage.open('gofoodbase-shell-NEW');
+    const cache = await env.cacheStorage.open('sheez-shell-NEW');
 
     // A bundle the origin no longer has: 200, but text/html.
     const r = await runFetch(env, req('main.GONE.dart.js'));
@@ -410,7 +410,7 @@ async function main() {
       manifest: MANIFEST,
       critical: CRITICAL,
       origin: { ...GOOD_ORIGIN, 'force-update.json': json({ minVersion: '1.0.111' }) },
-      existingCaches: { 'gofoodbase-shell-OLD': withVersion('1.0.108', 'main.OLD.dart.js') },
+      existingCaches: { 'sheez-shell-OLD': withVersion('1.0.108', 'main.OLD.dart.js') },
     });
     const r1 = await runLifecycle(stale.listeners.install);
     ok('it installs', r1.ok);
@@ -421,7 +421,7 @@ async function main() {
       manifest: MANIFEST,
       critical: CRITICAL,
       origin: { ...GOOD_ORIGIN, 'force-update.json': json({ minVersion: '1.0.111' }) },
-      existingCaches: { 'gofoodbase-shell-OK': withVersion('1.0.111', 'main.OK.dart.js') },
+      existingCaches: { 'sheez-shell-OK': withVersion('1.0.111', 'main.OK.dart.js') },
     });
     await runLifecycle(current.listeners.install);
     eq('a snapshot AT the floor is left pinned', current.skipWaitingCalls, 0);
@@ -430,7 +430,7 @@ async function main() {
       manifest: MANIFEST,
       critical: CRITICAL,
       origin: { ...GOOD_ORIGIN, 'force-update.json': json({ minVersion: '1.0.111' }) },
-      existingCaches: { 'gofoodbase-shell-NEWER': withVersion('1.0.120', 'main.N.dart.js') },
+      existingCaches: { 'sheez-shell-NEWER': withVersion('1.0.120', 'main.N.dart.js') },
     });
     await runLifecycle(ahead.listeners.install);
     eq('  ...and so is one ahead of it', ahead.skipWaitingCalls, 0);
@@ -441,7 +441,7 @@ async function main() {
       manifest: MANIFEST,
       critical: CRITICAL,
       origin: GOOD_ORIGIN,
-      existingCaches: { 'gofoodbase-shell-OLD': withVersion('1.0.108', 'main.OLD.dart.js') },
+      existingCaches: { 'sheez-shell-OLD': withVersion('1.0.108', 'main.OLD.dart.js') },
     });
     await runLifecycle(noFloor.listeners.install);
     eq('an absent floor (HTML from the catch-all) promotes nothing', noFloor.skipWaitingCalls, 0);
@@ -453,7 +453,7 @@ async function main() {
       critical: CRITICAL,
       origin: { ...GOOD_ORIGIN, 'force-update.json': json({ minVersion: '1.0.111' }) },
       existingCaches: {
-        'gofoodbase-shell-ANCIENT': {
+        'sheez-shell-ANCIENT': {
           'index.html': html(shellHtml('main.A.dart.js')),
           'main.A.dart.js': js('app'),
         },

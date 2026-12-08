@@ -581,7 +581,7 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
           const Text(
             'Set whether this store is on a trial or a paid subscription, what '
             'renewing costs, and how expiry is enforced. The store pays through '
-            "GoFoodBase's central Paystack account.",
+            "Sheez's central Paystack account.",
             style: TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
           ),
           const SizedBox(height: 16),
@@ -662,7 +662,7 @@ class _SubscriptionAdminViewState extends ConsumerState<SubscriptionAdminView> {
               maxLines: 2,
               maxLength: 300,
               decoration: _inputDecoration(
-                  'e.g. Your GoFoodBase subscription ends soon — renew to keep selling.'),
+                  'e.g. Your Sheez subscription ends soon — renew to keep selling.'),
             ),
           ),
           const SizedBox(height: 8),

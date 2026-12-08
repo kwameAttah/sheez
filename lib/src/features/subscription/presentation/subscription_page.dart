@@ -389,8 +389,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
                 ? 'This pays for your subscription from '
                     '${_fmtDate(s.owing!.since)}, the time you have used since '
                     'it ended, and clears the outstanding payment. Payments go '
-                    'through GoFoodBase\'s secure Paystack checkout.'
-                : 'Payments go through GoFoodBase\'s secure Paystack checkout and '
+                    'through Sheez\'s secure Paystack checkout.'
+                : 'Payments go through Sheez\'s secure Paystack checkout and '
                     'extend your access immediately.',
             style: const TextStyle(fontSize: 12.5, color: AppColors.charcoal500),
           ),

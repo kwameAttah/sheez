@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.git/
+*.log
+.DS_Store
+# Deploy with npm + package-lock.json (cross-platform). Excluding the yarn files
+# keeps the Cloud Run buildpack from picking yarn, whose lockfile pins per-platform
+# optional deps (e.g. esbuild) and fails a frozen install built on another OS.
+yarn.lock
+.yarnrc.yml
+.yarn/

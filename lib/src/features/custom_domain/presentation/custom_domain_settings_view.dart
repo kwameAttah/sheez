@@ -228,7 +228,7 @@ class _StepsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const steps = [
-      'Firebase console → Hosting → gofoodbasev2 → add the custom domain; give the tenant the DNS records.',
+      'Firebase console → Hosting → sheez-app → add the custom domain; give the tenant the DNS records.',
       'Firebase console → Authentication → Settings → Authorized domains → add the same host (required for staff login).',
       'Register the host below (status → pending).',
       'Once Firebase shows it connected with a live SSL certificate, tap Verify (status → active).',

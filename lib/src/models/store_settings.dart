@@ -276,7 +276,7 @@ class StoreSettings {
 
   factory StoreSettings.fromJson(Map<String, dynamic> json) => StoreSettings(
         id: (json['id'] ?? '').toString(),
-        name: (json['name'] ?? 'goFoodBase').toString(),
+        name: (json['name'] ?? 'Sheez').toString(),
         currency: (json['currency'] ?? 'GHS').toString(),
         currencySymbol: (json['currencySymbol'] ?? '₵').toString(),
         taxRate: asDouble(json['taxRate']),

@@ -52,11 +52,11 @@ Future<void> showTempPasswordDialog(
   required String ownerEmail,
   required String tempPassword,
 }) {
-  // gofoodbasev2.web.app is the LIVE Flutter app; the bare gofoodbase.web.app
+  // sheez-app.web.app is the LIVE Flutter app; the bare sheez-app.web.app
   // default site still serves the retired React shell (its /api proxy is all
   // that's still used). Owners must be sent to the v2 host.
   final credentials = 'Store: $storeName\n'
-      'Login: https://gofoodbasev2.web.app\n'
+      'Login: https://sheez-app.web.app\n'
       'Email: $ownerEmail\n'
       'Temporary password: $tempPassword\n'
       '(You will be asked to choose a new password on first login.)';
@@ -387,7 +387,7 @@ class _AddStoreSheetState extends ConsumerState<_AddStoreSheet> {
               hintText: 'mama-akus-kitchen',
               helperText:
                   'Lowercase letters, numbers and hyphens. The storefront lives at '
-                  'gofoodbase.web.app/order/${_slug.text.isEmpty ? '<slug>' : _slug.text}',
+                  'sheez-app.web.app/order/${_slug.text.isEmpty ? '<slug>' : _slug.text}',
               errorText: _slug.text.isNotEmpty && !_detailsValid
                   ? 'Lowercase letters, numbers and hyphens only (min 2 chars)'
                   : null,
@@ -552,7 +552,7 @@ class _AddStoreSheetState extends ConsumerState<_AddStoreSheet> {
                   onPressed: () {
                     Clipboard.setData(ClipboardData(
                         text: 'Store: ${t.name}\n'
-                            'Login: https://gofoodbasev2.web.app\n'
+                            'Login: https://sheez-app.web.app\n'
                             'Email: ${t.ownerEmail}\n'
                             'Temporary password: $password\n'
                             '(You will be asked to choose a new password on first login.)'));

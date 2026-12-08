@@ -357,7 +357,7 @@ class _ProvidersTab extends StatelessWidget {
         ),
         SizedBox(height: 30),
         // The central gateway must be live before any store can be switched to
-        // "Use GoFoodBase's account" — and it is the account payouts sweep out of.
+        // "Use Sheez's account" — and it is the account payouts sweep out of.
         _ConsoleGroup(
           label: 'Payments',
           children: [_PlatformPaystackCard()],
@@ -1295,7 +1295,7 @@ class _PlatformSmsCardState extends ConsumerState<_PlatformSmsCard> {
 
 /// The PLATFORM (central) Paystack gateway — `platform_config/singleton`.
 ///
-/// The account GoFoodBase collects into for stores set to "Use GoFoodBase's
+/// The account Sheez collects into for stores set to "Use Sheez's
 /// account", and the one Automatic Payouts sweeps out of. Platform-wide, and NOT
 /// the same thing as the store's own keys above.
 ///
@@ -1389,9 +1389,9 @@ class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
     final enabled = _enabledOverride ?? (current?.isEnabled ?? false);
 
     return _KeySection(
-      title: 'Platform Paystack gateway (GoFoodBase account)',
+      title: 'Platform Paystack gateway (Sheez account)',
       description:
-          "GoFoodBase's OWN Paystack account. Stores set to “Use GoFoodBase's "
+          "Sheez's OWN Paystack account. Stores set to “Use Sheez's "
           'account” collect into this, SMS/credit wallet top-ups ALWAYS collect '
           'into it whatever the store uses for its own orders, and Automatic '
           "Payouts transfer out of it. Platform-wide — not a single store's keys.",
@@ -1400,7 +1400,7 @@ class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
             ? const _SectionStatus(
                 icon: Icons.check_circle_rounded,
                 color: AppColors.success,
-                label: 'Live — stores can collect through GoFoodBase')
+                label: 'Live — stores can collect through Sheez')
             : g.isTestMode
                 ? const _SectionStatus(
                     icon: Icons.warning_amber_rounded,
@@ -1417,7 +1417,7 @@ class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
                         icon: Icons.error_outline_rounded,
                         color: AppColors.danger,
                         label: 'Not configured — no store can collect through '
-                            'GoFoodBase, and payouts cannot run'),
+                            'Sheez, and payouts cannot run'),
       ),
       saving: _saving,
       onSave: current == null ? () {} : () => _save(current),
@@ -1427,7 +1427,7 @@ class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
       fields: [
         // Show the keys actually in effect. The entry fields below are blank by
         // design (a blank field means "keep what's saved"), which left no way to
-        // see WHICH GoFoodBase keys were live — the exact question you ask when a
+        // see WHICH Sheez keys were live — the exact question you ask when a
         // checkout comes back wearing a TEST badge.
         if (current != null && current.hasCredentials) ...[
           _EffectiveKeyRow(
@@ -1447,7 +1447,7 @@ class _PlatformPaystackCardState extends ConsumerState<_PlatformPaystackCard> {
           title: const Text('Gateway enabled',
               style: TextStyle(fontWeight: FontWeight.w600)),
           subtitle: const Text(
-            'Off means no store can collect through GoFoodBase, even with keys on file.',
+            'Off means no store can collect through Sheez, even with keys on file.',
             style: TextStyle(fontSize: 12, color: AppColors.charcoal500),
           ),
           onChanged: (v) => setState(() => _enabledOverride = v),
@@ -1745,7 +1745,7 @@ class _PaystackKeysCardState extends ConsumerState<_PaystackKeysCard> {
 
 
 /// WHERE THIS STORE'S MONEY IS COLLECTED — its own Paystack account, or
-/// GoFoodBase's central gateway (which is what makes Automatic Payouts possible).
+/// Sheez's central gateway (which is what makes Automatic Payouts possible).
 ///
 /// This used to live on the shop owner's Settings → Payments page. It moved here
 /// because it decides whose bank account the takings land in, and choosing CENTRAL
@@ -1782,7 +1782,7 @@ class _PaymentAccountCardState extends ConsumerState<_PaymentAccountCard> {
       ref.invalidate(paymentSettingsProvider);
       setState(() => _mode = null);
       _snack(mode == 'CENTRAL'
-          ? "Now collecting through GoFoodBase's account"
+          ? "Now collecting through Sheez's account"
           : "Now collecting into the store's own Paystack account");
     } on ApiException catch (e) {
       // The server refuses CENTRAL when the platform gateway can't collect —
@@ -1821,7 +1821,7 @@ class _PaymentAccountCardState extends ConsumerState<_PaymentAccountCard> {
             value: 'CENTRAL',
             selected: mode == 'CENTRAL',
             enabled: gatewayLive,
-            title: "Use GoFoodBase's account",
+            title: "Use Sheez's account",
             subtitle: gatewayLive
                 ? 'We collect the money and pay it out to the shop’s mobile-money '
                     'account on a schedule (Automatic payouts).'

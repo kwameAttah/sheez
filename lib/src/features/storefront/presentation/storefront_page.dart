@@ -493,7 +493,7 @@ class _WelcomeView extends ConsumerWidget {
   }
 
   /// Storefront footer — platform attribution. Mirrors the legacy web
-  /// storefront's "Powered by gofoodbase" line, with the wordmark in the
+  /// storefront's "Powered by sheez" line, with the wordmark in the
   /// tenant's brand colour.
   Widget _poweredBy(BrandPalette brand) {
     return Text.rich(
@@ -502,7 +502,7 @@ class _WelcomeView extends ConsumerWidget {
         style: Sf.body(12, color: Sf.ink400),
         children: [
           TextSpan(
-            text: 'gofoodbase',
+            text: 'sheez',
             style: Sf.body(12, weight: FontWeight.w700, color: brand.brand500),
           ),
         ],

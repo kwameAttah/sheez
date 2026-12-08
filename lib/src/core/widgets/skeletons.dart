@@ -9,7 +9,7 @@ import '../theme/app_theme.dart';
 /// [Skeletonizer] paints as shimmering "bones".
 ///
 /// The shimmer is brand-tinted (cream bones, soft terracotta highlight) so it
-/// reads as part of goFoodBase rather than a generic grey loader.
+/// reads as part of Sheez rather than a generic grey loader.
 /// The brand-tinted shimmer used by every skeleton in the app. Exposed so
 /// screens with bespoke loading layouts (e.g. the dashboard stat grid) match.
 const kSkeletonShimmer = ShimmerEffect(

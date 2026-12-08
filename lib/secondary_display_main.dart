@@ -34,7 +34,7 @@ class CustomerDisplayApp extends StatefulWidget {
 
 class _CustomerDisplayAppState extends State<CustomerDisplayApp> {
   CustomerDisplaySnapshot _snapshot =
-      CustomerDisplaySnapshot.idle(storeName: 'goFoodBase');
+      CustomerDisplaySnapshot.idle(storeName: 'Sheez');
 
   /// Called by the Presentation data channel with a JSON snapshot string.
   void onData(String json) {

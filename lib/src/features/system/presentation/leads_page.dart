@@ -95,7 +95,7 @@ class _LeadsTabState extends ConsumerState<_LeadsTab> {
       final url = AppConfig.applyUrl(lead.token ?? '');
       await Clipboard.setData(ClipboardData(
         text: 'Hi${draft.name.trim().isEmpty ? '' : ' ${draft.name.trim().split(' ').first}'}, '
-            'this is goFoodBase. Please fill in your shop\'s details here so we '
+            'this is Sheez. Please fill in your shop\'s details here so we '
             'can set you up — it takes about 3 minutes:\n$url',
       ));
       _toast('Link created and message copied — paste it into WhatsApp');

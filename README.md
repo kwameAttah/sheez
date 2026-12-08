@@ -5,7 +5,7 @@ desktop** (Android, iOS, web, Windows, macOS, Linux).
 
 This is a **client rewrite** of the React tenant web app (`../client`). It talks
 to the **same backend** (`../server`, the Express REST API at `/api/*`) and the
-**same Firebase project** (`gofoodbase`) for Auth, Firestore and Storage. No
+**same Firebase project** (`sheez-app`) for Auth, Firestore and Storage. No
 backend changes are required. Super-admin is intentionally **not** part of this
 app.
 
@@ -14,7 +14,7 @@ app.
 ```
 lib/
   main.dart                  # bootstrap: Firebase.initializeApp + ProviderScope
-  firebase_options.dart      # gofoodbase config (web filled in; run flutterfire for native)
+  firebase_options.dart      # sheez config (web filled in; run flutterfire for native)
   src/
     app.dart                 # MaterialApp.router + theme
     core/
@@ -47,12 +47,12 @@ and the project meta files. From this directory:
 # 1. Generate platform runners (keeps the existing lib/).
 flutter create . \
   --platforms=android,ios,web,windows,macos,linux \
-  --org com.gofoodbase --project-name foodbase_mobile
+  --org com.sheez --project-name foodbase_mobile
 
-# 2. Wire native Firebase apps to the gofoodbase project.
+# 2. Wire native Firebase apps to the sheez project.
 #    (regenerates firebase_options.dart with native app IDs)
 dart pub global activate flutterfire_cli
-flutterfire configure --project=gofoodbase
+flutterfire configure --project=sheez-app
 
 # 3. Install dependencies.
 flutter pub get

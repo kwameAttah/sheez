@@ -1,0 +1,11 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Phase 0: API mediates uploads via admin SDK signed URLs.
+    // Tighten in Phase 2.5 alongside the Firebase Auth migration.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

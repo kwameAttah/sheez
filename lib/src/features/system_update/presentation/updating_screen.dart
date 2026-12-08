@@ -280,7 +280,7 @@ class _Mark extends StatelessWidget {
                   CurvedAnimation(parent: entrance, curve: Curves.easeOutCubic),
                 ),
                 child: Image.asset(
-                  'assets/go-foodbase-logo.png',
+                  'assets/sheez-logo.png',
                   width: 190,
                   fit: BoxFit.contain,
                 ),
@@ -347,7 +347,7 @@ class _Title extends StatelessWidget {
       UpdatePhase.checking => 'Checking for updates',
       UpdatePhase.downloading ||
       UpdatePhase.installing ||
-      UpdatePhase.applying => 'Updating goFoodBase',
+      UpdatePhase.applying => 'Updating Sheez',
       UpdatePhase.restarting => 'Almost there',
       UpdatePhase.upToDate => "You're up to date",
       UpdatePhase.offline => "Can't update right now",

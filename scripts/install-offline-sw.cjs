@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const root = path.resolve(__dirname, '..'); // foodbase-mobile/
+const root = path.resolve(__dirname, '..'); // repo root
 const webDir = path.join(root, 'build', 'web');
 const bootstrapPath = path.join(webDir, 'flutter_bootstrap.js');
 // Template lives in scripts/ (web/ is gitignored in this repo).

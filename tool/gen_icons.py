@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Regenerate the web favicon + PWA icons from the goFoodBase logo's bowl mark.
+"""Regenerate the web favicon + PWA icons from the Sheez logo's bowl mark.
 
-The logo (`go-foodbase-logo.png`) is a wide lockup: a bowl-with-steam mark on the
+The logo (`sheez-logo.png`) is a wide lockup: a bowl-with-steam mark on the
 left, then the "go·foodbase" wordmark. Favicons/PWA icons need a square image, so
 we isolate the bowl mark (left region), tight-crop it, center it on a white square
 with padding, and export the required sizes.
@@ -13,7 +13,7 @@ import os
 from PIL import Image, ImageChops
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "go-foodbase-logo.png")
+SRC = os.path.join(ROOT, "sheez-logo.png")
 
 # Where the icons live.
 FAVICON = os.path.join(ROOT, "web", "favicon.png")

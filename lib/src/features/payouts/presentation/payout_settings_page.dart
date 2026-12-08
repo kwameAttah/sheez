@@ -16,7 +16,7 @@ import '../../settings/presentation/settings_shell.dart';
 
 /// Automatic Payouts — ONE view, TWO audiences, split by who owns the field.
 ///
-/// The store's online orders are collected into GoFoodBase's central gateway; the
+/// The store's online orders are collected into Sheez's central gateway; the
 /// balance is then transferred to the shop's mobile-money account on a schedule.
 ///
 /// The shop owner owns exactly one thing here: the PAYOUT ACCOUNT — the momo
@@ -26,7 +26,7 @@ import '../../settings/presentation/settings_shell.dart';
 ///
 /// The platform owns everything else, and sets it from the System console: whether
 /// payouts run at all, the schedule, the minimum, and the fee it keeps. All of that
-/// moves real money out of GoFoodBase's own Paystack balance. `PUT
+/// moves real money out of Sheez's own Paystack balance. `PUT
 /// /api/payout/config` is SYSTEM_ADMIN-gated to match, so an owner cannot reach it
 /// even by hand.
 ///
@@ -315,7 +315,7 @@ class _EditorState extends ConsumerState<_Editor> {
           // Bottom room for the floating Save button — which only platform staff get.
           padding: EdgeInsets.fromLTRB(16, 16, 16, _isPlatformStaff ? 96 : 24),
           children: [
-            // Platform ops: whether Paystack has approved GoFoodBase's account for
+            // Platform ops: whether Paystack has approved Sheez's account for
             // Transfers, and forcing a sweep. Both are about the PLATFORM's Paystack
             // account, not the shop's money — owners neither need nor should see it.
             if (_isPlatformStaff)
@@ -431,11 +431,11 @@ class _EditorState extends ConsumerState<_Editor> {
                 // tab controller that does not exist outside the console.
                 text: _isPlatformStaff
                     ? 'Automatic payouts need this store to collect through the central '
-                          'GoFoodBase gateway. It is currently using its own Paystack keys, '
+                          'Sheez gateway. It is currently using its own Paystack keys, '
                           'so the money already lands with the shop and there is nothing to '
                           'pay out. Set the Payment account on the "API keys" tab.'
                     : 'Your online payments currently land directly in your own Paystack '
-                          'account, so there is nothing for GoFoodBase to pay out to you. '
+                          'account, so there is nothing for Sheez to pay out to you. '
                           'Contact support if you would like us to collect and pay you out '
                           'instead.',
               ),
@@ -515,7 +515,7 @@ class _EditorState extends ConsumerState<_Editor> {
             const SizedBox(height: 24),
 
             // Whether payouts run at all is the platform's call: it is what turns the
-            // sweep on against GoFoodBase's own Paystack balance. The owner sees none
+            // sweep on against Sheez's own Paystack balance. The owner sees none
             // of it — not even a read-only "payouts are ON" line. Their page is three
             // things: what they are owed, where it is sent, and what has been sent.
             // Anything else is a lever they cannot pull or a status they cannot act on.
@@ -1367,7 +1367,7 @@ class _PayoutDetailsSheet extends ConsumerWidget {
             children: [
               // The customer-side processing fee: shown only when one was charged. It
               // sits ABOVE the order subtotal because the customer paid it on top, and
-              // GoFoodBase keeps it — it never enters the payout.
+              // Sheez keeps it — it never enters the payout.
               if (bd.processingFeeCents > 0) ...[
                 _receiptRow('Customer paid', _money(bd.chargedCents)),
                 const SizedBox(height: 10),
@@ -1403,9 +1403,9 @@ class _PayoutDetailsSheet extends ConsumerWidget {
           Text(
             [
               if (bd.processingFeeCents > 0)
-                'The online processing fee is charged to the customer at checkout and kept by GoFoodBase — it is not part of your payout.',
+                'The online processing fee is charged to the customer at checkout and kept by Sheez — it is not part of your payout.',
               if (bd.platformFeeCents > 0)
-                "The platform fee is GoFoodBase's share of your sales.",
+                "The platform fee is Sheez's share of your sales.",
             ].join(' '),
             style: const TextStyle(
               fontSize: 11.5,

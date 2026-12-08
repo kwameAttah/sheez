@@ -78,8 +78,8 @@ class EmailConfig {
 
 /// The PLATFORM (central) Paystack gateway — `platform_config/singleton`.
 ///
-/// This is the account GoFoodBase collects into when a store is set to "Use
-/// GoFoodBase's account", and the one Automatic Payouts sweeps out of. It is
+/// This is the account Sheez collects into when a store is set to "Use
+/// Sheez's account", and the one Automatic Payouts sweeps out of. It is
 /// platform-wide and is NOT the same thing as a single store's own Paystack keys
 /// (that's the "Payments — Paystack" card). Keys come back masked.
 class PaystackGateway {
@@ -110,7 +110,7 @@ class PaystackGateway {
   bool get isUsable => isEnabled && hasCredentials;
 
   /// Ready to take REAL money. Until this is true, no store can be switched to
-  /// "Use GoFoodBase's account" (the server refuses it) and Automatic Payouts
+  /// "Use Sheez's account" (the server refuses it) and Automatic Payouts
   /// cannot run. Test keys are deliberately not enough.
   bool get isLive => isUsable && !isTestMode;
 
@@ -698,8 +698,8 @@ class SystemRepository {
         parse: (d) => ProviderTestResult.fromJson(d as Map<String, dynamic>),
       );
 
-  /// The PLATFORM (central) Paystack gateway — the account GoFoodBase collects
-  /// into for stores set to "Use GoFoodBase's account", and the account Automatic
+  /// The PLATFORM (central) Paystack gateway — the account Sheez collects
+  /// into for stores set to "Use Sheez's account", and the account Automatic
   /// Payouts sweeps out of. Platform-wide, NOT a single store's own keys.
   Future<PaystackGateway> paystackGateway() => _api.get<PaystackGateway>(
         '/system/paystack-gateway',
@@ -2525,7 +2525,7 @@ class AgentKey {
       );
 }
 
-/// One GoFoodBase staff member and their atomic grants
+/// One Sheez staff member and their atomic grants
 /// (section → {read, edit, delete}).
 class PlatformStaff {
   const PlatformStaff({
@@ -3034,7 +3034,7 @@ class PlatformAuditEntry {
 // MARKETPLACE — which stores Asetena (the WhatsApp ordering agent) may see.
 //
 // A store is not on the marketplace until platform staff publish it: being a
-// GoFoodBase customer means a shop bought a till, not that it agreed to take
+// Sheez customer means a shop bought a till, not that it agreed to take
 // orders from strangers on WhatsApp. Individual dishes can also be held back
 // without touching the shop's own catalogue — its POS and its own storefront
 // are unaffected either way.

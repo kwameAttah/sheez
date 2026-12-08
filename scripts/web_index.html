@@ -22,7 +22,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="goFoodBase — point of sale & inventory for food retail.">
+  <meta name="description" content="Sheez — point of sale & inventory for food retail.">
   <!-- The engine installs its own viewport once it boots; this one exists so the
        pre-boot splash renders at phone scale instead of a zoomed-out 980px page. -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -38,13 +38,13 @@
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="goFoodBase">
+  <meta name="apple-mobile-web-app-title" content="Sheez">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>goFoodBase</title>
+  <title>Sheez</title>
   <script>
     // White-label: on a tenant's custom domain the tab must carry the tenant's
     // host, not the shared brand, from the very first paint. The Flutter app
@@ -53,13 +53,12 @@
     // The splash label below follows the same rule.
     (function () {
       var h = location.hostname.toLowerCase();
-      var firstParty = ['gofoodbasev2.web.app', 'gofoodbasev2.firebaseapp.com',
-                        'gofoodbase.web.app', 'gofoodbase.firebaseapp.com',
+      var firstParty = ['sheez-app.web.app', 'sheez-app.firebaseapp.com',
                         'localhost', '127.0.0.1'];
       var custom = h && firstParty.indexOf(h) === -1 &&
           !/\.(web\.app|firebaseapp\.com)$/.test(h);
       if (custom) document.title = h;
-      window.__fbSplashLabel = custom ? h : 'goFoodBase';
+      window.__fbSplashLabel = custom ? h : 'Sheez';
     })();
   </script>
   <style>
@@ -98,7 +97,7 @@
 <body>
   <div id="fb-splash" role="status" aria-live="polite">
     <div id="fb-splash-spin" aria-hidden="true"></div>
-    <div id="fb-splash-label">goFoodBase</div>
+    <div id="fb-splash-label">Sheez</div>
     <div id="fb-splash-bar"><div id="fb-splash-fill"></div></div>
     <div id="fb-splash-sub">Loading…</div>
   </div>
@@ -123,7 +122,7 @@
           .then(function () { return caches.keys(); })
           .then(function (keys) {
             return Promise.all(keys
-              .filter(function (k) { return k.indexOf('gofoodbase-shell-') === 0; })
+              .filter(function (k) { return k.indexOf('sheez-shell-') === 0; })
               .map(function (k) { return caches.delete(k); }));
           })
           .then(settle, settle);

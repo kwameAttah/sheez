@@ -234,7 +234,7 @@ class _SignupDialogState extends ConsumerState<_SignupDialog> {
           const SizedBox(height: 8),
           Text(
             "Thanks${firstName.isEmpty ? '' : ', $firstName'}! We'll reach out shortly "
-            "to get ${company.isEmpty ? 'your business' : company} set up on goFoodBase.",
+            "to get ${company.isEmpty ? 'your business' : company} set up on Sheez.",
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.charcoal400,

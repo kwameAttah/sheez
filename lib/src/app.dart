@@ -20,8 +20,8 @@ class FoodbaseApp extends ConsumerWidget {
     return MaterialApp.router(
       // White-label: on a tenant's custom domain the browser tab carries the
       // tenant's host, not the shared brand (index.html applies the same rule
-      // pre-boot, so the title never flashes "goFoodBase").
-      title: AppConfig.isCustomHost ? Uri.base.host : 'goFoodBase',
+      // pre-boot, so the title never flashes "Sheez").
+      title: AppConfig.isCustomHost ? Uri.base.host : 'Sheez',
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: scaffoldMessengerKey,
       theme: AppTheme.light,

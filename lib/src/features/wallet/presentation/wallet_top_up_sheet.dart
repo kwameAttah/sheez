@@ -193,7 +193,7 @@ class _WalletTopUpSheetState extends ConsumerState<WalletTopUpSheet> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'TEST MODE — the GoFoodBase gateway is on Paystack test '
+                        'TEST MODE — the Sheez gateway is on Paystack test '
                         'keys. No real money is taken, and the credit you get is '
                         'not paid for.',
                         style: TextStyle(

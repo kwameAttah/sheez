@@ -716,7 +716,7 @@ class LandingBenefits extends StatelessWidget {
       color: AppColors.cream50,
       child: Column(
         children: [
-          const _SectionHeader(eyebrow: 'Why goFoodBase', title: 'Built different'),
+          const _SectionHeader(eyebrow: 'Why Sheez', title: 'Built different'),
           const SizedBox(height: 48),
           LayoutBuilder(
             builder: (context, c) {
@@ -808,7 +808,7 @@ class LandingBusinesses extends StatelessWidget {
         children: [
           const _SectionHeader(
             title: 'Built for every food business',
-            subtitle: 'From street food to sit-down dining, goFoodBase fits your kitchen.',
+            subtitle: 'From street food to sit-down dining, Sheez fits your kitchen.',
           ),
           const SizedBox(height: 48),
           LayoutBuilder(
@@ -980,7 +980,7 @@ class LandingFooter extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
       child: Column(
         children: [
-          Text('goFoodBase', style: AppTypography.display(size: 20, color: Colors.white)),
+          Text('Sheez', style: AppTypography.display(size: 20, color: Colors.white)),
           const SizedBox(height: 16),
           // Discreet sign-in for already-registered users (kept out of the navbar).
           Material(
@@ -1004,7 +1004,7 @@ class LandingFooter extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            '© $year goFoodBase. All rights reserved.',
+            '© $year Sheez. All rights reserved.',
             style: const TextStyle(color: AppColors.charcoal600, fontSize: 12),
           ),
           const SizedBox(height: 6),

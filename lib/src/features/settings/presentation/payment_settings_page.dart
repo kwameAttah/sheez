@@ -16,7 +16,7 @@ import 'settings_shell.dart';
 ///   - the storefront, per fulfilment type (delivery / pickup / dine-in),
 ///   - link-only pre-orders, when that module is on.
 ///
-/// Deliberately NOT here: the collecting account (own Paystack keys vs GoFoodBase's
+/// Deliberately NOT here: the collecting account (own Paystack keys vs Sheez's
 /// central gateway) and the online processing fee. Both decide whose bank account the
 /// money lands in, and both are SYSTEM_ADMIN-only in the System Console.
 class PaymentSettingsPage extends ConsumerWidget {
@@ -105,7 +105,7 @@ class _EditorState extends ConsumerState<_Editor> {
   /// The owner's save: the payment-mode matrix.
   ///
   /// It deliberately does NOT touch the collecting account (own Paystack keys vs
-  /// GoFoodBase's central gateway) — that moved to the System Console, because it
+  /// Sheez's central gateway) — that moved to the System Console, because it
   /// decides whose bank account the money lands in and picking it wrong takes
   /// checkout down. The server enforces this too: PUT /api/payment-settings/keys
   /// is SYSTEM_ADMIN-only.

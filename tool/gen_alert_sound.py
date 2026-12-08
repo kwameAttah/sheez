@@ -5,7 +5,7 @@ Produces a loud, attention-grabbing two-tone klaxon (alternating high/low
 beeps) as a 16-bit mono WAV. The KDS plays this on loop until acknowledged,
 so the clip is kept short (~1.6s = four beeps) and loops seamlessly.
 
-Run from foodbase-mobile/:  python3 tool/gen_alert_sound.py
+Run from the repo root:  python3 tool/gen_alert_sound.py
 Output: assets/sounds/new_order_alert.wav
 """
 import math

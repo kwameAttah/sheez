@@ -57,7 +57,7 @@ class _SplashPageState extends ConsumerState<SplashPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Image.asset(
-                    'assets/go-foodbase-logo.png',
+                    'assets/sheez-logo.png',
                     width: 240,
                     fit: BoxFit.contain,
                   ),

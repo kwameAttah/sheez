@@ -196,7 +196,7 @@ class _BrandBar extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Image.asset('assets/go-foodbase-logo.png',
+                Image.asset('assets/sheez-logo.png',
                     height: 28, fit: BoxFit.contain),
                 TextButton(
                   onPressed: () => context.go('/login'),
@@ -334,7 +334,7 @@ class _Body extends StatelessWidget {
                   const _Notice(
                     icon: Icons.info_outline_rounded,
                     text: 'We need to confirm your renewal price before you can '
-                        'pay online. Please contact goFoodBase support.',
+                        'pay online. Please contact Sheez support.',
                   ),
                 const SizedBox(height: 16),
                 if (error != null) ...[
@@ -393,7 +393,7 @@ class _Body extends StatelessWidget {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: const Text('Open goFoodBase'),
+                  child: const Text('Open Sheez'),
                 ),
             ],
           ),
@@ -432,7 +432,7 @@ class _AmountCard extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                         color: AppColors.charcoal500)),
                 const SizedBox(height: 3),
-                Text('$months month${months == 1 ? '' : 's'} of goFoodBase',
+                Text('$months month${months == 1 ? '' : 's'} of Sheez',
                     style: const TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,

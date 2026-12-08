@@ -262,7 +262,7 @@ class PayoutBreakdown {
   /// The platform's cut deducted from the shop (0 when the shop keeps the full order cost).
   final int platformFeeCents;
 
-  /// The customer-side online processing fee, charged ON TOP and kept by GoFoodBase
+  /// The customer-side online processing fee, charged ON TOP and kept by Sheez
   /// (NOT part of the payout).
   final int processingFeeCents;
 

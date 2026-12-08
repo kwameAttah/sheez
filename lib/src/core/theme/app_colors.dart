@@ -8,7 +8,7 @@ class AppColors {
   const AppColors._();
 
   // ---- brand (terracotta) — primary ----
-  // Re-centered on the goFoodBase logo terracotta (#E04818); the darkest stop
+  // Re-centered on the Sheez logo terracotta (#E04818); the darkest stop
   // is the logo's wordmark/bowl brown (#381000).
   static const brand50 = Color(0xFFFEF3EE);
   static const brand100 = Color(0xFFFCE1D4);
@@ -23,7 +23,7 @@ class AppColors {
   static const brand950 = Color(0xFF381000);
 
   // ---- sage (green) — secondary ----
-  // Re-centered on the goFoodBase logo leaf green (#186838).
+  // Re-centered on the Sheez logo leaf green (#186838).
   static const sage50 = Color(0xFFEEF6F0);
   static const sage100 = Color(0xFFD6EADD);
   static const sage200 = Color(0xFFABD3B9);
