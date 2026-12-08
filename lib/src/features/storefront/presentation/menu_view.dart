@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
+import '../../../core/config/app_config.dart';
 import '../application/storefront_cart_controller.dart';
 import '../application/storefront_providers.dart';
 import '../data/storefront_models.dart';
@@ -273,7 +274,7 @@ class _MenuBody extends ConsumerWidget {
                   cartCount: cart.itemCount,
                   onCart: onCart,
                   onBack: onBack,
-                  subtitle: browseOnly ? 'Call to order' : 'Pickup · Delivery',
+                  subtitle: browseOnly ? 'Call to order' : AppConfig.slogan,
                   trailing: browseOnly ? SfCallButton(phone: phone) : null,
                 ),
                 if (wide)

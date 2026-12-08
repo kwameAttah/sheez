@@ -185,6 +185,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(child: _LogoTile(size: narrow ? 132 : 148)),
+            const SizedBox(height: 14),
+            Center(
+              child: Text(
+                AppConfig.slogan,
+                style: AppTypography.display(size: 18, color: _leaf),
+              ),
+            ),
             SizedBox(height: narrow ? 22 : 28),
             Text(
               'Staff sign in',

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_config.dart';
 import '../application/storefront_cart_controller.dart';
 import '../data/storefront_models.dart';
 import 'modifier_sheet.dart';
@@ -21,7 +22,7 @@ class SfMenuHeader extends StatelessWidget {
     required this.cartCount,
     required this.onCart,
     this.onBack,
-    this.subtitle = 'Pickup · Delivery',
+    this.subtitle = AppConfig.slogan,
     this.statusDot = false,
     this.trailing,
   });
@@ -32,7 +33,7 @@ class SfMenuHeader extends StatelessWidget {
   final VoidCallback onCart;
   final VoidCallback? onBack;
 
-  /// The line under the store name. Classic keeps 'Pickup · Delivery'.
+  /// The line under the store name. Defaults to the store's slogan.
   final String subtitle;
 
   /// A small green "open" dot before [subtitle].
@@ -56,14 +57,43 @@ class SfMenuHeader extends StatelessWidget {
     return '${words[0][0]}${words[1][0]}'.toUpperCase();
   }
 
+  static const _logoSize = 54.0;
+
+  /// White tile behind the logo, so a transparent or white-edged logo reads
+  /// on the tinted page.
+  Widget _logoTile(Widget image) {
+    return Container(
+      width: _logoSize,
+      height: _logoSize,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: Sf.cream200),
+        boxShadow: Sf.warmShadow,
+      ),
+      child: image,
+    );
+  }
+
+  /// Shown when the store has no logo, or its logo fails to load: the bundled
+  /// Sheez logo. (This deployment serves a single store.)
+  Widget _bundledLogo(BrandPalette brand) {
+    return _logoTile(
+      Image.asset(
+        'assets/sheez-logo.png',
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => _monogramBox(brand),
+      ),
+    );
+  }
+
   Widget _monogramBox(BrandPalette brand) {
     return Container(
-      width: 40,
-      height: 40,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         gradient: brand.gradient,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(11),
       ),
       child: Text(_monogram, style: Sf.display(16, color: Colors.white)),
     );
@@ -92,18 +122,17 @@ class SfMenuHeader extends StatelessWidget {
             const SizedBox(width: 6),
           ],
           if (logoUrl != null && logoUrl!.isNotEmpty)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(13),
-              child: Image.network(
-                logoUrl!,
-                width: 40,
-                height: 40,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _monogramBox(brand),
-              ),
+            Image.network(
+              logoUrl!,
+              width: _logoSize,
+              height: _logoSize,
+              fit: BoxFit.contain,
+              frameBuilder: (_, child, frame, sync) =>
+                  frame == null && !sync ? _bundledLogo(brand) : _logoTile(child),
+              errorBuilder: (_, __, ___) => _bundledLogo(brand),
             )
           else
-            _monogramBox(brand),
+            _bundledLogo(brand),
           const SizedBox(width: 11),
           Expanded(
             child: Column(

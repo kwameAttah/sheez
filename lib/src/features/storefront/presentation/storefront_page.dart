@@ -516,12 +516,29 @@ class _WelcomeView extends ConsumerWidget {
       return ClipRRect(
         borderRadius: BorderRadius.circular(26),
         child: Image.network(branding.logo!, width: 92, height: 92, fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => _monogram(branding, brand)),
+            errorBuilder: (_, __, ___) => _bundledLogo()),
       );
     }
-    return _monogram(branding, brand);
+    return _bundledLogo();
   }
 
+  /// The bundled Sheez logo, for a store with no logo or one that fails to
+  /// load. (This deployment serves a single store.)
+  Widget _bundledLogo() {
+    return Container(
+      width: 92,
+      height: 92,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: Sf.warmShadow,
+      ),
+      child: Image.asset('assets/sheez-logo.png', fit: BoxFit.contain),
+    );
+  }
+
+  // ignore: unused_element
   Widget _monogram(StoreBranding? branding, BrandPalette brand) {
     final name = branding?.name ?? 'Store';
     final parts = name.trim().split(RegExp(r'\s+'));

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../auth/application/auth_controller.dart';
@@ -63,7 +64,7 @@ class _SplashPageState extends ConsumerState<SplashPage> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    'The heart of your food business',
+                    AppConfig.slogan,
                     style: AppTypography.display(size: 16)
                         .copyWith(color: AppColors.charcoal500),
                     textAlign: TextAlign.center,

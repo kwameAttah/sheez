@@ -458,7 +458,7 @@ class LandingHero extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
           child: Text(
-            'The heart of your food business',
+            'Delicious Delicacies',
             style: TextStyle(
               fontSize: wide ? 20 : 17,
               color: AppColors.charcoal400,

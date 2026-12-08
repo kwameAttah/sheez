@@ -52,6 +52,13 @@ class AppConfig {
     defaultValue: 'sheez',
   );
 
+  /// The store's slogan, shown under its name on the storefront, splash and
+  /// sign-in screens.
+  static const String slogan = String.fromEnvironment(
+    'STORE_SLOGAN',
+    defaultValue: 'Delicious Delicacies',
+  );
+
   /// The base origin customer-facing links are built on. Prefers the tenant's
   /// active custom domain ([customHost], e.g. `app.acme.com`) so shared links
   /// stay on the tenant's branded host; otherwise the shared public site.
